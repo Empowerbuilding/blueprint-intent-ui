@@ -74,10 +74,27 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
         setPhase('offline')
         return
       }
-      const json = (await res.json()) as StudioStateV16
-      setState(json)
+      const raw = (await res.json()) as Partial<StudioStateV16> | null
+      // Normalize hard: never trust the wire shape enough to crash render on a
+      // missing array/object (engine contract drift → friendly UI, not a crash page).
+      const lib = raw?.library
+      const safe = {
+        ...(raw ?? {}),
+        constraints: raw?.constraints ?? { revitWrites: 0, frozenRoomsProtected: false },
+        rooms: Array.isArray(raw?.rooms) ? raw.rooms : [],
+        library: {
+          patternCount: Array.isArray(lib?.patterns) ? lib.patterns.length : lib?.patternCount ?? 0,
+          roomSettingsFileCount: lib?.roomSettingsFileCount ?? 0,
+          totalSettingsKeys: lib?.totalSettingsKeys ?? 0,
+          primitiveCount: lib?.primitiveCount ?? 0,
+          patterns: Array.isArray(lib?.patterns) ? lib.patterns : [],
+          settingsByType: lib?.settingsByType ?? {},
+          primitives: Array.isArray(lib?.primitives) ? lib.primitives : [],
+        },
+      } as StudioStateV16
+      setState(safe)
       setPhase('ready')
-      setActiveRoomId((cur) => cur ?? json.defaultRoomId ?? json.rooms[0]?.id ?? null)
+      setActiveRoomId((cur) => cur ?? safe.defaultRoomId ?? safe.rooms[0]?.id ?? null)
     } catch {
       setPhase('offline')
     }
@@ -246,7 +263,12 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
           if (!cancelled) setVectorsCache((c) => ({ ...c, [activeRoom.id]: null }))
           return
         }
-        const json = (await res.json()) as VectorsResponse
+        const raw = (await res.json()) as Partial<VectorsResponse> | null
+        const json = {
+          ...(raw ?? {}),
+          elements: Array.isArray(raw?.elements) ? raw.elements : [],
+          views: Array.isArray(raw?.views) ? raw.views : [],
+        } as VectorsResponse
         if (!cancelled) setVectorsCache((c) => ({ ...c, [activeRoom.id]: json }))
       } catch {
         if (!cancelled) setVectorsCache((c) => ({ ...c, [activeRoom.id]: null }))
@@ -404,7 +426,7 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
                       {r.status === 'draft' && <span title="Draft — unlocked for editing"> ✎</span>}
                     </span>
                     <span className="block text-[10px] text-slate-500 truncate">
-                      {r.name.split('—')[1] ?? r.name}
+                      {(r.name ?? '').split('—')[1] ?? r.name}
                     </span>
                   </button>
                 ))}
@@ -608,20 +630,20 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
                   <div>
                     <div className="text-[10px] uppercase tracking-[0.18em] text-slate-500 mb-1">Shell dimensions</div>
                     <div className="font-mono text-slate-300 bg-bh-black rounded-lg border border-bh-border p-2.5">
-                      {activeRoom.shellAndNotes.dimensions}
+                      {activeRoom.shellAndNotes?.dimensions ?? '—'}
                     </div>
                   </div>
                   <div>
                     <div className="text-[10px] uppercase tracking-[0.18em] text-slate-500 mb-1">Revit elements</div>
                     <div className="flex flex-wrap gap-1.5">
-                      {activeRoom.shellAndNotes.revitElements.map((el) => (
+                      {(activeRoom.shellAndNotes?.revitElements ?? []).map((el) => (
                         <span key={el} className="pill pill-outline font-mono text-[10px]">{el}</span>
                       ))}
                     </div>
                   </div>
                   <div>
                     <div className="text-[10px] uppercase tracking-[0.18em] text-slate-500 mb-1">Redline notes → resolutions</div>
-                    {activeRoom.shellAndNotes.planNotes.map((n, i) => (
+                    {(activeRoom.shellAndNotes?.planNotes ?? []).map((n, i) => (
                       <div key={i} className="rounded-lg border border-bh-border bg-bh-black p-2.5 mb-1.5">
                         <div className="text-slate-400">{n.note}</div>
                         <div className="text-emerald-300/80 mt-0.5">→ {n.resolution}</div>
@@ -636,13 +658,13 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
                   <div>
                     <div className="text-[10px] uppercase tracking-[0.18em] text-slate-500 mb-1">Standard doc</div>
                     <div className="font-mono text-gold-light bg-bh-black rounded-lg border border-bh-border p-2.5">
-                      {activeRoom.knowledgeBase.standardDoc}
+                      {activeRoom.knowledgeBase?.standardDoc ?? '—'}
                     </div>
                   </div>
                   <div>
                     <div className="text-[10px] uppercase tracking-[0.18em] text-slate-500 mb-1">Rules in force</div>
                     <ul className="list-disc pl-4 text-slate-400 space-y-1">
-                      {activeRoom.knowledgeBase.rules.map((r, i) => <li key={i}>{r}</li>)}
+                      {(activeRoom.knowledgeBase?.rules ?? []).map((r, i) => <li key={i}>{r}</li>)}
                     </ul>
                   </div>
                   <div>
@@ -651,7 +673,7 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
                     </div>
                     <table className="w-full text-[11px]">
                       <tbody className="text-slate-400">
-                        {activeRoom.knowledgeBase.preCommandedRevitCalls.map((c) => (
+                        {(activeRoom.knowledgeBase?.preCommandedRevitCalls ?? []).map((c) => (
                           <tr key={c.call} className="border-b border-bh-border/60">
                             <td className="py-1 pr-2 text-slate-500 tabular-nums">#{c.call}</td>
                             <td className="py-1 pr-2 text-slate-300">{c.op}</td>
