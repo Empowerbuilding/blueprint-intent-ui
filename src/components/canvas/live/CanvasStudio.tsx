@@ -689,6 +689,7 @@ function SpecControls({
   locked,
   dirtyCount,
   redrawing,
+  lockBusy,
   notice,
   onRedraw,
   onUnlock,
