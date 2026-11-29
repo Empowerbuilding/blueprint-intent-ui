@@ -80,10 +80,16 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
   const [showVectors, setShowVectors] = useState(false)
   // Per-view panel navigation (contract v2.1 — v30 sheets A441+): null = full sheet
   const [viewId, setViewId] = useState<string | null>(null)
+  // Natural size of the displayed sheet — vectors map 1:1 on ANY resolution
+  // (v31 sheets are 3840×2560, not the old 3200×2240).
+  const [sheetNat, setSheetNat] = useState<{ w: number; h: number } | null>(null)
+  // Overlays are opt-in — the sheet itself is the primary view (Michael
+  // 2026-11-29: "weird lines on pages" = overlays drawn over the sheets).
+  const [showHotspots, setShowHotspots] = useState(false)
 
   const stageRef = useRef<HTMLDivElement | null>(null)
   const imgRef = useRef<HTMLImageElement | null>(null)
-  const dragRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null)
+  const dragRef = useRef<{ x: number; y: number; panX: number; panY: number; armed: boolean } | null>(null)
 
   // ---- data loading -------------------------------------------------------
 
@@ -159,6 +165,7 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
     setPan({ x: 0, y: 0 })
     setSelectedEl(null)
     setViewId(null)
+    setSheetNat(null)
     setNotice(null)
     setFocusSpecKey(null)
   }, [activeRoom])
@@ -337,19 +344,53 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
   // NOTE: deps matter — the stage element only exists once phase==='ready' and
   // mode==='rooms'; with [] the listener attached to nothing and wheel-zoom never worked.
 
+  // A press that starts on an interactive child (gold hotspot, CAD vector
+  // shape, the minimap) must NOT arm a pan-drag: setPointerCapture() retargets
+  // the release to the stage, which steals the child's click outright. That
+  // was the "nothing clicks / canvas locks up" bug — every press armed a drag,
+  // child clicks never landed, and a native drag ghost (the 🚫 cursor) could
+  // swallow the pointerup entirely, leaving the pan glued to the pointer.
+  const INTERACTIVE_SELECTOR = 'button, a, input, svg'
+
   function onPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
     if (e.button !== 0) return
-    e.currentTarget.setPointerCapture(e.pointerId)
-    dragRef.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y }
+    if ((e.target as HTMLElement | null)?.closest?.(INTERACTIVE_SELECTOR)) return
+    dragRef.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y, armed: false }
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      // capture is best-effort — the window listeners below are the safety net
+    }
   }
   function onPointerMove(e: ReactPointerEvent<HTMLDivElement>) {
     const d = dragRef.current
     if (!d) return
+    if (!d.armed) {
+      // threshold: a click's micro-jitter must never pan the sheet
+      if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) < 4) return
+      d.armed = true
+    }
     setPan({ x: d.panX + (e.clientX - d.x), y: d.panY + (e.clientY - d.y) })
   }
   function onPointerUp() {
     dragRef.current = null
   }
+
+  // Safety net: if the pointerup is lost (native drag ghost, alt-tab, window
+  // blur), clear the drag so the sheet never sticks to the pointer.
+  useEffect(() => {
+    const clear = () => {
+      dragRef.current = null
+    }
+    window.addEventListener('pointerup', clear)
+    window.addEventListener('pointercancel', clear)
+    window.addEventListener('blur', clear)
+    return () => {
+      window.removeEventListener('pointerup', clear)
+      window.removeEventListener('pointercancel', clear)
+      window.removeEventListener('blur', clear)
+    }
+  }, [])
 
   // ---- view panels (contract v2.1) -----------------------------------------
 
@@ -529,6 +570,15 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
                 </button>
               )}
               {showVectors && roomVectors === null && <Pill tone="outline">vectors unavailable</Pill>}
+              {(activeRoom?.hotspots?.length ?? 0) > 0 && (
+                <button
+                  className={`btn-secondary-sm ${showHotspots ? 'border-gold text-gold-light' : ''}`}
+                  onClick={() => setShowHotspots((v) => !v)}
+                  title="Gold hotspot regions — click one to jump to its spec control"
+                >
+                  Hotspots ({activeRoom?.hotspots?.length})
+                </button>
+              )}
               <div className="flex items-center gap-1">
                 <button className="btn-secondary-sm" onClick={() => setZoom((z) => Math.max(0.25, z / 1.25))}>−</button>
                 <span className="text-slate-500 tabular-nums w-10 text-center">{Math.round(zoom * 100)}%</span>
@@ -573,12 +623,14 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
 
             <div
               ref={stageRef}
-              className="relative flex-1 min-h-[420px] lg:min-h-0 overflow-hidden rounded-xl border border-bh-border bg-bh-panel cursor-grab active:cursor-grabbing flex items-center justify-center"
+              className="relative flex-1 min-h-[420px] lg:min-h-0 overflow-hidden rounded-xl border border-bh-border bg-bh-panel cursor-grab active:cursor-grabbing flex items-center justify-center select-none"
               style={{ touchAction: 'none' }}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerUp}
+              onLostPointerCapture={onPointerUp}
+              onDragStart={(e) => e.preventDefault()}
             >
               {activeRoom && (
                 <div
@@ -595,8 +647,16 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
                     alt={activeRoom.name}
                     className="block max-h-[calc(100vh-13rem)] max-w-full w-auto select-none rounded-lg"
                     draggable={false}
+                    onLoad={(e) => {
+                      const img = e.currentTarget
+                      setSheetNat(
+                        img.naturalWidth && img.naturalHeight
+                          ? { w: img.naturalWidth, h: img.naturalHeight }
+                          : null,
+                      )
+                    }}
                   />
-                  {(!showVectors || !roomVectors) && (
+                  {showHotspots && (!showVectors || !roomVectors) && (
                     <div className="absolute inset-0">
                       {(activeRoom.hotspots ?? []).map((h) => (
                         <button
@@ -621,7 +681,10 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
                   )}
                   {showVectors && roomVectors && (
                     <svg
-                      viewBox={roomVectors.viewBox || '0 0 3200 2240'}
+                      viewBox={
+                        roomVectors.viewBox ??
+                        (sheetNat ? `0 0 ${sheetNat.w} ${sheetNat.h}` : '0 0 3200 2240')
+                      }
                       className="absolute inset-0 h-full w-full"
                       style={{ pointerEvents: 'none' }}
                     >
@@ -689,7 +752,7 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
               )}
             </div>
             <p className="text-[10px] text-slate-600">
-              drag to pan · wheel to zoom · click a CAD element (or gold hotspot) to jump to its spec control
+              drag to pan · wheel to zoom · overlays (Hotspots / CAD vectors) are opt-in toggles above
             </p>
             {notice && <Pill tone={notice.tone}>{notice.text}</Pill>}
             <div className="flex gap-2">
