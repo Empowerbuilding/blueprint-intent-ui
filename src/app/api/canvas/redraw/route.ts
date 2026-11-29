@@ -17,9 +17,10 @@ export async function POST(req: Request) {
   } catch {
     return Response.json({ ok: false, error: 'invalid json' }, { status: 400 })
   }
-  const { roomId, specUpdates, updateComposite, instruction } = (body ?? {}) as {
+  const { roomId, specUpdates, spec, updateComposite, instruction } = (body ?? {}) as {
     roomId?: unknown
     specUpdates?: unknown
+    spec?: unknown
     updateComposite?: unknown
     instruction?: unknown
   }
@@ -33,6 +34,9 @@ export async function POST(req: Request) {
   const result = await engineRedraw({
     roomId,
     specUpdates: (specUpdates ?? {}) as Record<string, number | string>,
+    ...(spec !== undefined && typeof spec === 'object' && spec !== null
+      ? { spec: spec as Record<string, number | string> }
+      : {}),
     updateComposite: updateComposite === true,
     ...(typeof instruction === 'string' && instruction.trim() ? { instruction: instruction.trim() } : {}),
   })

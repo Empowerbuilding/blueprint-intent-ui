@@ -203,7 +203,10 @@ export interface VectorElement {
   pct?: { xPct: number; yPct: number; wPct: number; hPct: number }
   stroke?: string
   fill?: string
+  /** Human-readable dimension string. */
   dimensions?: string
+  /** Contract v2.2: structured millwork sizing. */
+  lwd?: { l?: number; w?: number; d?: number; h?: number; unit?: string; label?: string }
 }
 
 export interface VectorsResponse {

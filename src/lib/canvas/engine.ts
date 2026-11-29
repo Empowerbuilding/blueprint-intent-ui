@@ -75,6 +75,8 @@ export function engineState(): Promise<EngineResult<Record<string, unknown>>> {
 export function engineRedraw(body: {
   roomId: string
   specUpdates: Record<string, number | string>
+  /** v2.2 alias — sent alongside specUpdates until the canonical name is confirmed. */
+  spec?: Record<string, number | string>
   /** Free-text "tell it what to change" note — engine should honor if present. */
   instruction?: string
   updateComposite?: boolean
@@ -138,6 +140,57 @@ export function engineSketchesPost(body: {
   note?: string
 }): Promise<EngineResult<Record<string, unknown>>> {
   return engineFetch<Record<string, unknown>>('/api/sketches', {
+    method: 'POST',
+    body,
+    timeoutMs: 10000,
+  })
+}
+
+/** Contract v2.2: GET /api/scan-view/:roomId — raw scanned shell + grids + datums. */
+export function engineScanView(roomId: string): Promise<EngineResult<Record<string, unknown>>> {
+  return engineFetch<Record<string, unknown>>(`/api/scan-view/${encodeURIComponent(roomId)}`, {
+    timeoutMs: 10000,
+  })
+}
+
+/** Contract v2.2: GET /api/views/:roomId/:viewId.png — per-view cropped PNG. */
+export async function engineViewCrop(
+  roomId: string,
+  viewId: string,
+): Promise<
+  { ok: true; body: ArrayBuffer; contentType: string; cacheControl?: string }
+  | { ok: false; status: number; error: string }
+> {
+  const path = `${encodeURIComponent(roomId)}/${encodeURIComponent(viewId.replace(/\.png$/i, ''))}.png`
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 20000)
+  try {
+    const res = await fetch(`${ENGINE_URL}/api/views/${path}`, {
+      headers: engineHeaders(),
+      signal: controller.signal,
+      cache: 'no-store',
+    })
+    if (!res.ok) return { ok: false, status: res.status, error: `view crop failed (${res.status})` }
+    const contentType = res.headers.get('content-type') || 'image/png'
+    const rawCache = res.headers.get('cache-control') || ''
+    const cacheControl = /immutable/i.test(rawCache)
+      ? 'public, max-age=31536000, immutable'
+      : rawCache || undefined
+    const body = await res.arrayBuffer()
+    return { ok: true, body, contentType, cacheControl }
+  } catch {
+    return { ok: false, status: 504, error: 'engine unreachable' }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** Contract v2.2: POST /api/sketches/ops — offset (OF) / trim (TR) geometry helpers. */
+export function engineSketchOps(body: {
+  op: string
+  [key: string]: unknown
+}): Promise<EngineResult<Record<string, unknown>>> {
+  return engineFetch<Record<string, unknown>>('/api/sketches/ops', {
     method: 'POST',
     body,
     timeoutMs: 10000,

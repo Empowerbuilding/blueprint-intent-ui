@@ -40,6 +40,16 @@ function fmtStamp(iso?: string): string {
   }
 }
 
+function formatLwd(lwd: { l?: number; w?: number; d?: number; h?: number; unit?: string }): string {
+  const u = lwd.unit && lwd.unit !== 'in' ? ` ${lwd.unit}` : '″'
+  const parts: string[] = []
+  if (lwd.l != null) parts.push(`L ${lwd.l}${u}`)
+  if (lwd.w != null) parts.push(`W ${lwd.w}${u}`)
+  if (lwd.d != null) parts.push(`D ${lwd.d}${u}`)
+  if (lwd.h != null) parts.push(`H ${lwd.h}${u}`)
+  return parts.join(' × ')
+}
+
 export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
   const [phase, setPhase] = useState<'loading' | 'ready' | 'offline'>('loading')
   const [state, setState] = useState<StudioStateV16 | null>(null)
@@ -173,12 +183,15 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
     setRedrawing(true)
     setNotice(null)
     try {
+      const dirtySpec = Object.fromEntries(dirtyKeys.map((k) => [k, specDraft[k]]))
       const res = await fetch('/api/canvas/redraw', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           roomId: activeRoom.id,
-          specUpdates: Object.fromEntries(dirtyKeys.map((k) => [k, specDraft[k]])),
+          specUpdates: dirtySpec,
+          // v2.2 alias — send both until the canonical field name is confirmed.
+          spec: dirtySpec,
           ...(instruction.trim() ? { instruction: instruction.trim() } : {}),
         }),
       })
@@ -624,7 +637,12 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
                             focusSpec(el.specKey)
                           },
                         }
-                        const label = el.dimensions ? `${el.label} — ${el.dimensions}` : el.label
+                        const label =
+                          el.dimensions
+                            ? `${el.label} — ${el.dimensions}`
+                            : el.lwd
+                              ? `${el.label} — ${formatLwd(el.lwd)}`
+                              : el.label
                         return el.svgPath ? (
                           <path key={el.id} d={el.svgPath} {...shapeProps}>
                             <title>{label}</title>
@@ -877,8 +895,10 @@ function SpecControls({
           <div className="flex flex-wrap gap-1.5">
             <span className="pill pill-outline text-[10px]">{selectedEl.type}</span>
             {selectedEl.view && <span className="pill pill-outline text-[10px]">{selectedEl.view}</span>}
-            {selectedEl.dimensions && (
-              <span className="pill pill-blue text-[10px] font-mono">{selectedEl.dimensions}</span>
+            {(selectedEl.lwd || selectedEl.dimensions) && (
+              <span className="pill pill-blue text-[10px] font-mono">
+                {selectedEl.lwd ? formatLwd(selectedEl.lwd) : selectedEl.dimensions}
+              </span>
             )}
           </div>
           {selectedEl.specKey && (
