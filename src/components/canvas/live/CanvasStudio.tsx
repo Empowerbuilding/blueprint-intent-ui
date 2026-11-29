@@ -358,7 +358,7 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
     const img = imgRef.current
     const stage = stageRef.current
     if (!img || !stage) return
-    const raw = view.bbox
+    const raw = view.rect ?? view.bbox
     const box = Array.isArray(raw)
       ? { x: raw[0] ?? 0, y: raw[1] ?? 0, w: raw[2] ?? 0, h: raw[3] ?? 0 }
       : { x: raw?.x ?? 0, y: raw?.y ?? 0, w: raw?.w ?? 0, h: raw?.h ?? 0 }
@@ -434,7 +434,7 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
   }
 
   return (
-    <div className="app-container pb-10 flex flex-col gap-4">
+    <div className="w-full px-4 pb-10 lg:px-6 flex flex-col gap-4">
       {/* header: mode switcher + engine badge */}
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex rounded-lg border border-bh-border bg-bh-card p-1">
@@ -558,10 +558,14 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
                   <button
                     key={v.id}
                     className={`btn-secondary-sm ${viewId === v.id ? 'border-gold text-gold-light' : ''}`}
-                    title={v.kind ? `${v.title} (${v.kind})` : v.title}
+                    title={
+                      v.kind || v.scale
+                        ? `${v.title ?? v.label} (${v.kind ?? v.scale})`
+                        : (v.title ?? v.label)
+                    }
                     onClick={() => fitView(v)}
                   >
-                    {v.title}
+                    {v.title ?? v.label ?? v.id}
                   </button>
                 ))}
               </div>
@@ -589,7 +593,7 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
                     ref={imgRef}
                     src={sheetSrc(activeRoom.sheetFile)}
                     alt={activeRoom.name}
-                    className="block max-h-[calc(100vh-12rem)] max-w-full w-auto select-none rounded-lg"
+                    className="block max-h-[calc(100vh-13rem)] max-w-full w-auto select-none rounded-lg"
                     draggable={false}
                   />
                   {(!showVectors || !roomVectors) && (
@@ -675,7 +679,7 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
                   <img
                     src={sheetSrc(houseRoom.sheetFile)}
                     alt="Whole house floor plan"
-                    className="block w-40 rounded"
+                    className="block w-52 rounded"
                     draggable={false}
                   />
                   <span className="absolute bottom-2.5 left-2.5 rounded bg-bh-black/85 px-1.5 py-0.5 text-[9px] font-semibold text-gold-light opacity-0 transition-opacity group-hover:opacity-100">
@@ -687,6 +691,38 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
             <p className="text-[10px] text-slate-600">
               drag to pan · wheel to zoom · click a CAD element (or gold hotspot) to jump to its spec control
             </p>
+            {notice && <Pill tone={notice.tone}>{notice.text}</Pill>}
+            <div className="flex gap-2">
+              <input
+                className="field min-w-0 flex-1 text-xs"
+                placeholder="Tell the canvas what to change…"
+                maxLength={500}
+                value={instruction}
+                onChange={(e) => setInstruction(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void redraw()
+                }}
+              />
+              {roomLocked ? (
+                <button
+                  className="btn-primary shrink-0"
+                  disabled={lockBusy}
+                  onClick={() => void setRoomStatus('draft')}
+                  title="Lift the freeze-lock so this room can be edited"
+                >
+                  🔒 Unlock to edit
+                </button>
+              ) : (
+                <button
+                  className="btn-primary shrink-0"
+                  disabled={(dirtyKeys.length === 0 && instruction.trim() === '') || redrawing}
+                  onClick={() => void redraw()}
+                  title="Re-render the sheet (spec changes + your note)"
+                >
+                  {redrawing ? 'Redrawing…' : dirtyKeys.length > 0 ? `Redraw (${dirtyKeys.length})` : 'Redraw'}
+                </button>
+              )}
+            </div>
           </section>
 
           {/* right: inspector */}
@@ -713,16 +749,10 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
                 draft={specDraft}
                 setDraft={setSpecDraft}
                 locked={roomLocked}
-                dirtyCount={dirtyKeys.length}
-                redrawing={redrawing}
                 lockBusy={lockBusy}
-                notice={notice}
                 selectedEl={selectedEl}
                 onClearSelected={() => setSelectedEl(null)}
-                onLockedEdit={() => setNotice({ tone: 'gold', text: 'Room is freeze-locked — dropdowns are view-only. Unlock below to edit.' })}
-                instruction={instruction}
-                setInstruction={setInstruction}
-                onRedraw={() => void redraw()}
+                onLockedEdit={() => setNotice({ tone: 'gold', text: 'Room is freeze-locked — dropdowns are view-only. Unlock in the bar below the canvas.' })}
                 onUnlock={() => void setRoomStatus('draft')}
                 onRelock={() => void setRoomStatus('frozen')}
                 focusKey={focusSpecKey}
@@ -831,16 +861,10 @@ function SpecControls({
   draft,
   setDraft,
   locked,
-  dirtyCount,
-  redrawing,
   lockBusy,
-  notice,
   selectedEl,
   onClearSelected,
   onLockedEdit,
-  instruction,
-  setInstruction,
-  onRedraw,
   onUnlock,
   onRelock,
   focusKey,
@@ -849,16 +873,10 @@ function SpecControls({
   draft: Record<string, number | string>
   setDraft: (d: Record<string, number | string>) => void
   locked: boolean
-  dirtyCount: number
-  redrawing: boolean
   lockBusy: boolean
-  notice: { tone: 'green' | 'red' | 'gold'; text: string } | null
   selectedEl: VectorElement | null
   onClearSelected: () => void
   onLockedEdit?: () => void
-  instruction: string
-  setInstruction: (v: string) => void
-  onRedraw: () => void
   onUnlock: () => void
   onRelock: () => void
   focusKey: string | null
@@ -924,8 +942,6 @@ function SpecControls({
           </button>
         </div>
       )}
-
-      {notice && <Pill tone={notice.tone}>{notice.text}</Pill>}
 
       {groups.map(([group, fields]) => (
         <div key={group}>

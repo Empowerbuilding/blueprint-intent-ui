@@ -69,10 +69,14 @@ export type RoomStatus = 'frozen' | 'updated' | 'approved' | 'draft'
 /** Contract v2.1: per-view panels inside a composite sheet (v30+ sheets A441+). */
 export interface SheetView {
   id: string
-  title: string
-  kind: string
-  /** Region of the sheet PNG in natural pixels — object or [x, y, w, h]. */
-  bbox: { x: number; y: number; w: number; h: number } | number[]
+  title?: string
+  /** v2.2 field name for the chip label. */
+  label?: string
+  kind?: string
+  scale?: string
+  /** Region of the sheet PNG in natural pixels — object or [x, y, w, h]. v2.2 sends `rect`. */
+  bbox?: { x: number; y: number; w: number; h: number } | number[]
+  rect?: { x: number; y: number; w: number; h: number } | number[]
   pxPerInch?: number
 }
 
