@@ -999,27 +999,6 @@ function SpecControls({
           </div>
         </div>
       ))}
-
-      <input
-        className="field text-xs"
-        placeholder="Tell the canvas what to change (optional)…"
-        maxLength={500}
-        value={instruction}
-        onChange={(e) => setInstruction(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') onRedraw()
-        }}
-      />
-      <button
-        className="btn-primary"
-        disabled={locked || (dirtyCount === 0 && instruction.trim() === '') || redrawing}
-        onClick={onRedraw}
-        title={locked ? 'Unlock the room first' : 'Re-render the sheet (spec changes + your note)'}
-      >
-        {redrawing
-          ? 'Redrawing…'
-          : `Redraw Sheet${dirtyCount > 0 ? ` (${dirtyCount} change${dirtyCount === 1 ? '' : 's'})` : instruction.trim() ? ' with note' : ''}`}
-      </button>
     </div>
   )
 }
