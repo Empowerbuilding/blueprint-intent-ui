@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Pill } from '@/components/pill'
 import {
-  sheetProxyUrl,
+  sheetSrc,
   type PatternEntry,
   type PatternLibraryCatalog,
   type TunableSetting,
@@ -114,7 +114,7 @@ export function PatternLibrary({ library }: { library: PatternLibraryCatalog }) 
             <article key={p.id} className="flex flex-col gap-2 rounded-xl border border-bh-border bg-bh-card p-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={sheetProxyUrl(p.imageFile) + (bust[p.id] ? `?v=${bust[p.id]}` : '')}
+                src={sheetSrc(p.imageFile) + (bust[p.id] ? `?v=${bust[p.id]}` : '')}
                 alt={`${p.name} — ${p.title}`}
                 className="w-full rounded-lg border border-bh-border bg-bh-black"
                 draggable={false}

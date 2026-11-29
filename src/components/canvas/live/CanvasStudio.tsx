@@ -10,10 +10,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { Pill } from '@/components/pill'
 import {
-  sheetProxyUrl,
+  sheetSrc,
   type EditableSpecField,
   type RoomCanvasEntry,
   type RoomStatus,
+  type SheetView,
   type StudioStateV16,
   type VectorElement,
   type VectorsResponse,
@@ -67,8 +68,11 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
   // (most rooms only carry coarse outline geometry so far — Room 109 has the full set).
   const [vectorsCache, setVectorsCache] = useState<Record<string, VectorsResponse | null>>({})
   const [showVectors, setShowVectors] = useState(false)
+  // Per-view panel navigation (contract v2.1 — v30 sheets A441+): null = full sheet
+  const [viewId, setViewId] = useState<string | null>(null)
 
   const stageRef = useRef<HTMLDivElement | null>(null)
+  const imgRef = useRef<HTMLImageElement | null>(null)
   const dragRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null)
 
   // ---- data loading -------------------------------------------------------
@@ -144,6 +148,7 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
     setZoom(1)
     setPan({ x: 0, y: 0 })
     setSelectedEl(null)
+    setViewId(null)
     setNotice(null)
     setFocusSpecKey(null)
   }, [activeRoom])
@@ -333,6 +338,38 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
     dragRef.current = null
   }
 
+  // ---- view panels (contract v2.1) -----------------------------------------
+
+  // Zoom/pan the stage so a sheet's sub-view bbox fills the canvas.
+  const fitView = useCallback((view: SheetView) => {
+    const img = imgRef.current
+    const stage = stageRef.current
+    if (!img || !stage) return
+    const raw = view.bbox
+    const box = Array.isArray(raw)
+      ? { x: raw[0] ?? 0, y: raw[1] ?? 0, w: raw[2] ?? 0, h: raw[3] ?? 0 }
+      : { x: raw?.x ?? 0, y: raw?.y ?? 0, w: raw?.w ?? 0, h: raw?.h ?? 0 }
+    if (!box.w || !box.h) return
+    const natW = img.naturalWidth || 3200
+    const natH = img.naturalHeight || 2240
+    const dispW = img.clientWidth || natW
+    const dispH = img.clientHeight || natH
+    const sx = dispW / natW
+    const sy = dispH / natH
+    const boxW = box.w * sx
+    const boxH = box.h * sy
+    const stageW = stage.clientWidth
+    const stageH = stage.clientHeight
+    if (!stageW || !stageH) return
+    // 0.96 margin so the view breathes inside the stage.
+    const z = Math.min(stageW / boxW, stageH / boxH) * 0.96
+    const dx = (box.x + box.w / 2) * sx - dispW / 2
+    const dy = (box.y + box.h / 2) * sy - dispH / 2
+    setZoom(Math.min(6, Math.max(0.25, z)))
+    setPan({ x: -dx * z, y: -dy * z })
+    setViewId(view.id)
+  }, [])
+
   function focusSpec(specKey?: string) {
     setInspectorTab('spec')
     setFocusSpecKey(specKey ?? null)
@@ -492,6 +529,31 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
               </div>
             </div>
 
+            {(activeRoom?.views ?? []).length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  className={`btn-secondary-sm ${viewId == null ? 'border-gold text-gold-light' : ''}`}
+                  onClick={() => {
+                    setViewId(null)
+                    setZoom(1)
+                    setPan({ x: 0, y: 0 })
+                  }}
+                >
+                  Full Sheet
+                </button>
+                {(activeRoom?.views ?? []).map((v) => (
+                  <button
+                    key={v.id}
+                    className={`btn-secondary-sm ${viewId === v.id ? 'border-gold text-gold-light' : ''}`}
+                    title={v.kind ? `${v.title} (${v.kind})` : v.title}
+                    onClick={() => fitView(v)}
+                  >
+                    {v.title}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <div
               ref={stageRef}
               className="relative flex-1 min-h-[420px] lg:min-h-0 overflow-hidden rounded-xl border border-bh-border bg-bh-panel cursor-grab active:cursor-grabbing flex items-center justify-center"
@@ -511,7 +573,8 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={sheetProxyUrl(activeRoom.sheetFile)}
+                    ref={imgRef}
+                    src={sheetSrc(activeRoom.sheetFile)}
                     alt={activeRoom.name}
                     className="block max-h-[calc(100vh-12rem)] max-w-full w-auto select-none rounded-lg"
                     draggable={false}
@@ -592,7 +655,7 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={sheetProxyUrl(houseRoom.sheetFile)}
+                    src={sheetSrc(houseRoom.sheetFile)}
                     alt="Whole house floor plan"
                     className="block w-40 rounded"
                     draggable={false}

@@ -66,6 +66,16 @@ export interface Hotspot {
 
 export type RoomStatus = 'frozen' | 'updated' | 'approved' | 'draft'
 
+/** Contract v2.1: per-view panels inside a composite sheet (v30+ sheets A441+). */
+export interface SheetView {
+  id: string
+  title: string
+  kind: string
+  /** Region of the sheet PNG in natural pixels — object or [x, y, w, h]. */
+  bbox: { x: number; y: number; w: number; h: number } | number[]
+  pxPerInch?: number
+}
+
 export interface RoomCanvasEntry {
   id: string
   code: string
@@ -90,6 +100,8 @@ export interface RoomCanvasEntry {
   status?: RoomStatus
   /** Contract v2: per-room sheet version, e.g. "v23" / "v23-r1". */
   roomVersion?: string
+  /** Contract v2.1: per-view panels (v30+ sheets) — powers view chips + zoom-to-region. */
+  views?: SheetView[]
 }
 
 export interface TunableSetting {
@@ -276,4 +288,9 @@ export function sheetProxyUrl(file: string): string {
     .map((seg) => encodeURIComponent(seg))
     .join('/')
   return `/api/canvas/sheets/${safe}`
+}
+
+/** Helper — sheet source: absolute URLs pass through, engine-relative paths go via the proxy. */
+export function sheetSrc(file: string): string {
+  return /^https?:\/\//i.test(file) ? file : sheetProxyUrl(file)
 }
