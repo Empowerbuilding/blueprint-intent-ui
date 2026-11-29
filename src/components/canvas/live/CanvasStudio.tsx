@@ -254,6 +254,16 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
     (state.constraints?.revitWrites === 0 ||
       /zero/i.test(String(state.constraints?.revitWrites ?? '')))
 
+  // The whole-house floor plan sheet — pinned as a persistent mini-map so it's
+  // "always there" (Michael 2026-11-29), one click away from any room.
+  const houseRoom = useMemo(
+    () =>
+      state?.rooms.find((r) => /floor\s*plan|whole[-\s]?house/i.test(`${r.name} ${r.category}`)) ??
+      state?.rooms.find((r) => r.id === state?.defaultRoomId) ??
+      null,
+    [state],
+  )
+
   useEffect(() => {
     if (!showVectors || !activeRoom) return
     const cached = vectorsCache[activeRoom.id]
@@ -299,7 +309,9 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [])
+  }, [phase, mode])
+  // NOTE: deps matter — the stage element only exists once phase==='ready' and
+  // mode==='rooms'; with [] the listener attached to nothing and wheel-zoom never worked.
 
   function onPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
     if (e.button !== 0) return
@@ -408,9 +420,9 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
       {mode === 'library' && state ? (
         <PatternLibrary library={state.library} />
       ) : state ? (
-        <div className="flex flex-col lg:grid lg:grid-cols-[230px_minmax(0,1fr)_340px] gap-4">
+        <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[230px_minmax(0,1fr)_340px] lg:h-[calc(100vh-9rem)]">
           {/* left: room navigator */}
-          <nav className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-y-auto lg:max-h-[78vh] rounded-xl border border-bh-border bg-bh-card p-2">
+          <nav className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-y-auto lg:max-h-none rounded-xl border border-bh-border bg-bh-card p-2">
             {categories.map(([category, rooms]) => (
               <div key={category} className="flex lg:flex-col gap-1.5 shrink-0">
                 <div className="hidden lg:block text-[10px] uppercase tracking-[0.18em] text-slate-500 px-1 pt-1 pb-0.5">
@@ -442,8 +454,8 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
             ))}
           </nav>
 
-          {/* center: stage */}
-          <section className="flex flex-col gap-2 min-w-0">
+          {/* center: stage — full-bleed, sheet dominates */}
+          <section className="flex flex-col gap-2 min-w-0 lg:min-h-0">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="font-semibold text-slate-200">{activeRoom?.code}</span>
               <span className="text-slate-500 truncate flex-1 min-w-0">{activeRoom?.name}</span>
@@ -465,8 +477,9 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
                 <button
                   className={`btn-secondary-sm ${compareBaseline ? 'border-gold text-gold-light' : ''}`}
                   onClick={() => setCompareBaseline((c) => !c)}
+                  title="Flip between this sheet and the last approved version of it"
                 >
-                  {compareBaseline ? 'Showing baseline' : 'Compare baseline'}
+                  {compareBaseline ? 'Before / After: approved' : 'Before / After'}
                 </button>
               )}
               <div className="flex items-center gap-1">
@@ -484,7 +497,7 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
 
             <div
               ref={stageRef}
-              className="relative flex-1 overflow-hidden rounded-xl border border-bh-border bg-bh-panel cursor-grab active:cursor-grabbing min-h-[420px] max-h-[70vh] flex items-center justify-center"
+              className="relative flex-1 min-h-[420px] lg:min-h-0 overflow-hidden rounded-xl border border-bh-border bg-bh-panel cursor-grab active:cursor-grabbing flex items-center justify-center"
               style={{ touchAction: 'none' }}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
@@ -507,7 +520,7 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
                         : activeRoom.sheetFile,
                     )}
                     alt={activeRoom.name}
-                    className="block max-h-[70vh] w-auto select-none rounded-lg"
+                    className="block max-h-[calc(100vh-12rem)] max-w-full w-auto select-none rounded-lg"
                     draggable={false}
                   />
                   {(!showVectors || !roomVectors) && (
@@ -520,7 +533,7 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
                             e.stopPropagation()
                             focusSpec(h.specKey)
                           }}
-                          className="absolute rounded border border-gold-light/70 bg-gold/20 hover:bg-gold/45 text-[10px] leading-tight text-gold-light px-1 truncate"
+                          className="absolute rounded border border-gold-light/40 bg-gold/10 hover:bg-gold/40 text-[9px] leading-tight text-gold-light/90 hover:text-gold-light px-1 truncate"
                           style={{
                             left: `${h.xPct}%`,
                             top: `${h.yPct}%`,
@@ -575,6 +588,25 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
                   )}
                 </div>
               )}
+              {houseRoom && activeRoom && houseRoom.id !== activeRoom.id && (
+                <button
+                  onClick={() => setActiveRoomId(houseRoom.id)}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  title="Back to the whole-house floor plan"
+                  className="group absolute bottom-2 left-2 rounded-lg border border-bh-border bg-bh-black/90 p-1 transition-colors hover:border-gold"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={sheetProxyUrl(houseRoom.sheetFile)}
+                    alt="Whole house floor plan"
+                    className="block w-40 rounded"
+                    draggable={false}
+                  />
+                  <span className="absolute bottom-2.5 left-2.5 rounded bg-bh-black/85 px-1.5 py-0.5 text-[9px] font-semibold text-gold-light opacity-0 transition-opacity group-hover:opacity-100">
+                    Whole House Plan
+                  </span>
+                </button>
+              )}
             </div>
             <p className="text-[10px] text-slate-600">
               drag to pan · wheel to zoom · click a CAD element (or gold hotspot) to jump to its spec control
@@ -582,7 +614,7 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
           </section>
 
           {/* right: inspector */}
-          <section className="flex flex-col rounded-xl border border-bh-border bg-bh-card min-w-0">
+          <section className="flex flex-col rounded-xl border border-bh-border bg-bh-card min-w-0 lg:min-h-0">
             <div className="flex flex-wrap border-b border-bh-border">
               {INSPECTOR_TABS.map((t) => (
                 <button
@@ -599,7 +631,7 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
               ))}
             </div>
 
-            <div className="overflow-y-auto max-h-[70vh] p-3 flex flex-col gap-3">
+            <div className="flex-1 min-h-0 overflow-y-auto p-3 flex flex-col gap-3 max-h-[70vh] lg:max-h-none">
               {inspectorTab === 'spec' && <SpecControls
                 room={activeRoom}
                 draft={specDraft}
