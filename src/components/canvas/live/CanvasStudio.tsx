@@ -58,9 +58,11 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
   const [redrawing, setRedrawing] = useState(false)
   const [notice, setNotice] = useState<{ tone: 'green' | 'red' | 'gold'; text: string } | null>(null)
 
-  // CAD vector overlay (contract v2), cached per room — null = fetch failed
+  // CAD vector overlay (contract v2), cached per room — null = fetch failed.
+  // OFF by default: the sheet is the primary view; vectors are an opt-in tool
+  // (most rooms only carry coarse outline geometry so far — Room 109 has the full set).
   const [vectorsCache, setVectorsCache] = useState<Record<string, VectorsResponse | null>>({})
-  const [showVectors, setShowVectors] = useState(true)
+  const [showVectors, setShowVectors] = useState(false)
 
   const stageRef = useRef<HTMLDivElement | null>(null)
   const dragRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null)
