@@ -206,6 +206,63 @@ export interface VectorsResponse {
   elements: VectorElement[]
 }
 
+// ---- Contract v2.1: datum-snap grids + persistent sketches (Blueprint DL module) ----
+
+export interface BayGrid {
+  id: string
+  axis: 'x' | 'y'
+  pos: number
+  label: string
+}
+
+export interface DatumLine {
+  id: string
+  inches?: number
+  y?: number
+  label: string
+}
+
+export interface DatumsResponse {
+  ok: boolean
+  roomId: string
+  viewBox: string
+  pxPerInch: number
+  bayGrids: BayGrid[]
+  datums: DatumLine[]
+}
+
+/** Reference DL module element: line/horiz/vert (x1..y2), rect (x,y,w,h), circle/arc (cx,cy,r), spline/tag (pts). */
+export interface SketchElement {
+  id: string
+  type: string
+  style?: string
+  x1?: number
+  y1?: number
+  x2?: number
+  y2?: number
+  x?: number
+  y?: number
+  w?: number
+  h?: number
+  cx?: number
+  cy?: number
+  r?: number
+  pts?: Array<{ x: number; y: number }>
+  lengthPx?: number
+  lengthFormatted?: string
+  angleDeg?: number
+  [key: string]: unknown
+}
+
+export interface SketchDoc {
+  roomId: string
+  scale?: string
+  elements: SketchElement[]
+  note?: string
+  updatedAt?: string
+  [key: string]: unknown
+}
+
 export interface EngineError {
   ok: false
   error: string

@@ -115,6 +115,35 @@ export function engineVectors(roomId: string): Promise<EngineResult<Record<strin
   })
 }
 
+/** Contract v2.1: GET /api/datums/:roomId — bay grids + AFF datum lines for snapping. */
+export function engineDatums(roomId: string): Promise<EngineResult<Record<string, unknown>>> {
+  return engineFetch<Record<string, unknown>>(`/api/datums/${encodeURIComponent(roomId)}`, {
+    timeoutMs: 8000,
+  })
+}
+
+/** Contract v2.1: GET /api/sketches?room=<id> — persisted sketch per room. */
+export function engineSketchesGet(roomId: string): Promise<EngineResult<Record<string, unknown>>> {
+  return engineFetch<Record<string, unknown>>(`/api/sketches?room=${encodeURIComponent(roomId)}`, {
+    timeoutMs: 8000,
+  })
+}
+
+/** Contract v2.1: POST /api/sketches — persist sketch elements + note (secret honored). */
+export function engineSketchesPost(body: {
+  roomId: string
+  mode?: 'replace' | 'append'
+  scale?: string
+  elements: unknown[]
+  note?: string
+}): Promise<EngineResult<Record<string, unknown>>> {
+  return engineFetch<Record<string, unknown>>('/api/sketches', {
+    method: 'POST',
+    body,
+    timeoutMs: 10000,
+  })
+}
+
 /** GET /sheets/<file> — room PNGs + library_patterns/*.png (binary passthrough). */
 export async function engineSheet(
   file: string,
