@@ -17,10 +17,11 @@ export async function POST(req: Request) {
   } catch {
     return Response.json({ ok: false, error: 'invalid json' }, { status: 400 })
   }
-  const { roomId, specUpdates, updateComposite } = (body ?? {}) as {
+  const { roomId, specUpdates, updateComposite, instruction } = (body ?? {}) as {
     roomId?: unknown
     specUpdates?: unknown
     updateComposite?: unknown
+    instruction?: unknown
   }
   if (typeof roomId !== 'string' || !roomId) {
     return Response.json({ ok: false, error: 'roomId required' }, { status: 400 })
@@ -33,6 +34,7 @@ export async function POST(req: Request) {
     roomId,
     specUpdates: (specUpdates ?? {}) as Record<string, number | string>,
     updateComposite: updateComposite === true,
+    ...(typeof instruction === 'string' && instruction.trim() ? { instruction: instruction.trim() } : {}),
   })
   if (!result.ok) {
     // Pass the engine's status + code through so the UI can react to

@@ -75,6 +75,8 @@ export function engineState(): Promise<EngineResult<Record<string, unknown>>> {
 export function engineRedraw(body: {
   roomId: string
   specUpdates: Record<string, number | string>
+  /** Free-text "tell it what to change" note — engine should honor if present. */
+  instruction?: string
   updateComposite?: boolean
 }): Promise<EngineResult<Record<string, unknown>>> {
   return engineFetch<Record<string, unknown>>('/api/redraw', { method: 'POST', body, timeoutMs: 20000 })
