@@ -246,6 +246,12 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
 
   const roomVectors = activeRoom ? vectorsCache[activeRoom.id] : undefined
 
+  // Engine reports zero writes as 0 OR a "ZERO (...)" string — accept both.
+  const revitWritesZero =
+    state != null &&
+    (state.constraints?.revitWrites === 0 ||
+      /zero/i.test(String(state.constraints?.revitWrites ?? '')))
+
   useEffect(() => {
     if (!showVectors || !activeRoom) return
     const cached = vectorsCache[activeRoom.id]
@@ -389,7 +395,7 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
           {engineLive != null && (
             <Pill tone={engineLive ? 'green' : 'red'}>{engineLive ? 'engine live' : 'engine offline'}</Pill>
           )}
-          {state?.constraints.revitWrites === 0 && (
+          {revitWritesZero && (
             <Pill tone="outline" title="The canvas never writes to Revit — pre-commanded calls are queued, display only.">
               revit writes: 0
             </Pill>
@@ -695,7 +701,8 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
 
       {state && (
         <p className="text-[10px] text-slate-600">
-          {state.version} · generated {fmtStamp(state.generatedAt)} · engine {state.constraints.frozenRoomsProtected ? 'protects' : 'does not protect'} frozen rooms
+          {state.version} · generated {fmtStamp(state.generatedAt)}
+          {state.constraints?.frozenRoomsProtected ? ' · frozen rooms protected' : ''}
         </p>
       )}
     </div>
@@ -788,9 +795,12 @@ function SpecControls({
                     value={String(draft[key] ?? field.value)}
                     onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
                   >
-                    {(field.options ?? []).map((o) => (
-                      <option key={o} value={o}>{o}</option>
-                    ))}
+                    {(field.options ?? []).map((o) => {
+                      const opt = typeof o === 'string' ? { value: o, label: o } : o
+                      return (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      )
+                    })}
                   </select>
                 ) : (
                   <input

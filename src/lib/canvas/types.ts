@@ -8,8 +8,10 @@
 //  #2 redraw on a frozen room should answer { ok:false, code:"room_frozen" }.
 
 export interface StudioConstraints {
-  revitWrites: number
-  frozenRoomsProtected: boolean
+  /** Engine sends either 0 or a string like "ZERO (Standing Hold Active)". */
+  revitWrites: number | string
+  frozenRoomsProtected?: boolean
+  clientPii?: string
 }
 
 /** A single editable spec control on a room sheet (4-Input Inspector — tab 1). */
@@ -20,7 +22,7 @@ export interface EditableSpecField {
   min?: number
   max?: number
   step?: number
-  options?: string[]
+  options?: Array<string | { value: string; label: string }>
   unit?: string
   group?: string
 }
@@ -30,6 +32,7 @@ export interface TranscriptEntry {
   meeting: string
   topic: string
   quote: string
+  kind?: string
 }
 
 export interface PlanNote {
@@ -46,7 +49,7 @@ export interface ShellAndNotes {
 export interface KnowledgeBase {
   standardDoc: string
   rules: string[]
-  preCommandedRevitCalls: Array<{ call: number; op: string; target: string }>
+  preCommandedRevitCalls?: Array<{ call: number; op: string; target: string }>
 }
 
 export interface Hotspot {
@@ -73,6 +76,8 @@ export interface RoomCanvasEntry {
   sheetFile: string
   /** Approved baseline PNG for the 1-click before/after compare toggle. */
   baselineFile: string
+  /** Engine duplicate of sheetFile observed in live data — same filename so far. */
+  sheetImage?: string
   engine: string
   lastRedrawMs?: number
   lastUpdatedAt?: string
