@@ -24,7 +24,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   } catch {
     return Response.json({ ok: false, error: 'invalid json' }, { status: 400 })
   }
-  const { status, by, reason } = (body ?? {}) as { status?: unknown; by?: unknown; reason?: unknown }
+  const { status, by, reason, projectId } = (body ?? {}) as { status?: unknown; by?: unknown; reason?: unknown; projectId?: unknown }
   if (typeof status !== 'string' || !STATUSES.includes(status as Status)) {
     return Response.json(
       { ok: false, error: `status must be one of ${STATUSES.join(', ')}` },
@@ -44,5 +44,20 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       { status: result.status >= 400 && result.status < 600 ? result.status : 502 },
     )
   }
+
+  // Synchronize canvas room approval with intent_rooms.review_state
+  if (status === 'approved' || status === 'frozen' || status === 'draft') {
+    try {
+      const reviewState = status === 'approved' ? '2d_approved' : 'confirmed'
+      let query = supabase.from('intent_rooms').update({ review_state: reviewState }).eq('section_code', id)
+      if (typeof projectId === 'string' && projectId) {
+        query = query.eq('project_id', projectId)
+      }
+      await query
+    } catch {
+      // Non-blocking sync error
+    }
+  }
+
   return Response.json(result.data)
 }

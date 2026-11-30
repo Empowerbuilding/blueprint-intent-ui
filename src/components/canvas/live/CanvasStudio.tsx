@@ -171,9 +171,9 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
   }, [activeRoom])
 
   // ---- freeze lock --------------------------------------------------------
-  // Contract v2: the ENGINE is the lock authority — status "frozen" = locked,
+  // Contract v2/v2.1: the ENGINE is the lock authority — status "frozen" or "approved" = locked,
   // redraw gets HTTP 423 room_frozen until POST /api/rooms/:id/lock lifts it.
-  const roomLocked = activeRoom?.status === 'frozen'
+  const roomLocked = activeRoom?.status === 'frozen' || activeRoom?.status === 'approved'
 
   // ---- spec draft / dirty keys --------------------------------------------
 
@@ -261,9 +261,11 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
         setNotice({
           tone: 'green',
           text:
-            status === 'frozen'
-              ? `${updated.code} re-locked (frozen).`
-              : `${updated.code} unlocked — edits enabled.`,
+            status === 'approved'
+              ? `${updated.code} design approved (✓ locked).`
+              : status === 'frozen'
+                ? `${updated.code} re-locked (frozen).`
+                : `${updated.code} unlocked — edits enabled.`,
         })
       } else {
         setNotice({ tone: 'red', text: json.error || `Lock change failed (${res.status})` })
@@ -766,24 +768,58 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
                   if (e.key === 'Enter') void redraw()
                 }}
               />
-              {roomLocked ? (
-                <button
-                  className="btn-primary shrink-0"
-                  disabled={lockBusy}
-                  onClick={() => void setRoomStatus('draft')}
-                  title="Lift the freeze-lock so this room can be edited"
-                >
-                  🔒 Unlock to edit
-                </button>
+              {activeRoom?.status === 'approved' ? (
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs font-semibold text-emerald-400 bg-emerald-950/60 border border-emerald-800/80 px-2.5 py-1 rounded-md">
+                    ✓ Approved
+                  </span>
+                  <button
+                    className="btn-secondary text-xs shrink-0"
+                    disabled={lockBusy}
+                    onClick={() => void setRoomStatus('draft')}
+                    title="Unlock this approved room to edit specs"
+                  >
+                    Unlock to edit
+                  </button>
+                </div>
+              ) : roomLocked ? (
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    className="btn-primary shrink-0"
+                    disabled={lockBusy}
+                    onClick={() => void setRoomStatus('approved')}
+                    title="Mark room design as approved (v2.1 contract input)"
+                  >
+                    ✓ Approve Room
+                  </button>
+                  <button
+                    className="btn-secondary text-xs shrink-0"
+                    disabled={lockBusy}
+                    onClick={() => void setRoomStatus('draft')}
+                    title="Lift the freeze-lock so this room can be edited"
+                  >
+                    🔒 Unlock
+                  </button>
+                </div>
               ) : (
-                <button
-                  className="btn-primary shrink-0"
-                  disabled={(dirtyKeys.length === 0 && instruction.trim() === '') || redrawing}
-                  onClick={() => void redraw()}
-                  title="Re-render the sheet (spec changes + your note)"
-                >
-                  {redrawing ? 'Redrawing…' : dirtyKeys.length > 0 ? `Redraw (${dirtyKeys.length})` : 'Redraw'}
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    className="btn-primary shrink-0"
+                    disabled={(dirtyKeys.length === 0 && instruction.trim() === '') || redrawing}
+                    onClick={() => void redraw()}
+                    title="Re-render the sheet (spec changes + your note)"
+                  >
+                    {redrawing ? 'Redrawing…' : dirtyKeys.length > 0 ? `Redraw (${dirtyKeys.length})` : 'Redraw'}
+                  </button>
+                  <button
+                    className="btn-secondary text-xs shrink-0"
+                    disabled={lockBusy}
+                    onClick={() => void setRoomStatus('approved')}
+                    title="Mark room design as approved"
+                  >
+                    ✓ Approve
+                  </button>
+                </div>
               )}
             </div>
           </section>

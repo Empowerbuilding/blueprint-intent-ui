@@ -291,6 +291,7 @@ export async function buildAndEmit(
   const portalKey = process.env.PORTAL_SUPABASE_SERVICE_KEY
   if (portalUrl && portalKey) {
     try {
+      const v2InlineJson = v2.ok && v2.contract ? `\n\n\`\`\`json\n${JSON.stringify(v2.contract)}\n\`\`\`` : ''
       const res = await fetch(`${portalUrl}/rest/v1/portal_messages`, {
         method: 'POST',
         headers: {
@@ -304,7 +305,9 @@ export async function buildAndEmit(
           org_id: '1c466ccb-ef35-4ba4-bf00-5fcabf20edec',
           sender_type: 'user',
           sender_name: 'WorkOrderUI',
-          content: `📋 **Intent contract v${version} for ${project.name} locked & emitted.** Every room reviewed, blocking questions resolved, images assigned. Fetch the contract: GET /api/contract/${projectId}?version=${version} (header x-prefill-secret) — intent.json + BRIEF.md inside. Compile the work order from it per the runbook. Do NOT set approved:true until Mitch says go in-thread.${v2Line}`,
+          content: `📋 **Intent contract v${version} for ${project.name} locked & emitted.** Every room reviewed, blocking questions resolved, images assigned. Fetch the contract: GET /api/contract/${projectId}?version=${version} (header x-prefill-secret) — intent.json + BRIEF.md inside. Compile the work order from it per the runbook. Do NOT set approved:true until Mitch says go in-thread.${v2Line}${v2InlineJson}`,
+          attachments: [],
+          metadata: {},
           processed: false,
         }),
       })

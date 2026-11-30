@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto'
 import { CONTEXT_KIND, SHELL_KINDS, isHouseSection, normaliseRole, tidyName } from './vocab.ts'
 import { tidyLayoutDetails } from './inspo-analysis.ts'
 
-export const V2_SCHEMA = 'intent-contract/2.0'
+export const V2_SCHEMA = 'intent-contract/2.1'
 
 export type KindRow = { kind: string; family: string; label: string; executable: boolean; status: string; stage_scope: string | null; active: boolean }
 export type ModelRuleRow = { rule_key: string; status: string; kinds: string[] | null }
@@ -30,6 +30,13 @@ export type V2RoomIn = {
   level?: string | null
   /** the interior sheet group a person chose. null = nobody has said; '' = no interior sheet */
   sheet_group?: string | null
+  /** canvas engine state projection (v2.1) */
+  canvas?: {
+    approved: boolean
+    roomVersion: string
+    sheet_url: string
+    spec: Record<string, unknown>
+  } | null
 }
 export type V2DecisionIn = {
   id: string
@@ -71,6 +78,12 @@ export type V2Room = {
   /** the room group whose interior sheet this room is drawn on. null = no interior sheet, or nobody has said */
   sheet_group: string | null
   model_state: Record<string, unknown>
+  canvas?: {
+    approved: boolean
+    roomVersion: string
+    sheet_url: string
+    spec: Record<string, unknown>
+  } | null
   work_items: WorkItem[]
   context: ContextLine[]
   opens: V2Open[]
@@ -78,7 +91,7 @@ export type V2Room = {
   inspo: { storage_path: string; notes: string | null; tags: string[]; layout_details: string[] }[]
 }
 export type ContractV2 = {
-  schema: typeof V2_SCHEMA
+  schema: string
   project: { name: string; slug: string; doc: string | null; client: string | null }
   version: number
   emitted_at: string
@@ -243,7 +256,12 @@ export function buildContractV2(input: {
       level,
       sheet_group: sheetGroup,
       model_state: { ...ms, scanned_at: ms.scanned_at ?? null, bridge_build: ms.bridge_build ?? null },
-      work_items: mine,
+      work_items: mine.map((w) =>
+        r.canvas?.approved && r.canvas?.roomVersion
+          ? { ...w, acceptance: Array.from(new Set([...w.acceptance, `match locked sheet ${r.canvas.roomVersion}`])) }
+          : w,
+      ),
+      canvas: r.canvas || null,
       context: context.get(r.section_code) || [],
       opens: opensOf((o) => !!o.room_id && roomById.get(o.room_id)?.section_code === r.section_code),
       inspo: input.images
@@ -292,7 +310,7 @@ export function validateContractV2(contract: unknown, kinds: { kind: string }[])
   const out: string[] = []
   const c = contract as ContractV2
   if (!c || typeof c !== 'object') return ['not an object']
-  if (c.schema !== V2_SCHEMA) out.push('schema is not ' + V2_SCHEMA)
+  if (c.schema !== 'intent-contract/2.0' && c.schema !== 'intent-contract/2.1') out.push('schema is not intent-contract/2.0 or 2.1')
   if (!c.project || !c.project.name || !c.project.slug) out.push('project.name and project.slug are required')
   if (typeof c.version !== 'number' || c.version < 1) out.push('version must be a number from 1')
   if (!c.emitted_at) out.push('emitted_at is required')
