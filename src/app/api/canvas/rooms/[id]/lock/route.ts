@@ -6,6 +6,7 @@ export const dynamic = 'force-dynamic'
 
 import { createClient } from '@/lib/supabase/server'
 import { engineRoomLock } from '@/lib/canvas/engine'
+import { snapshotMatrix } from '@/lib/canvas-matrix'
 
 const STATUSES = ['frozen', 'updated', 'approved', 'draft'] as const
 type Status = (typeof STATUSES)[number]
@@ -37,6 +38,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     status as Status,
     typeof by === 'string' ? by : undefined,
     typeof reason === 'string' ? reason : undefined,
+    typeof projectId === 'string' && projectId ? projectId : undefined,
   )
   if (!result.ok) {
     return Response.json(
@@ -57,6 +59,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     } catch {
       // Non-blocking sync error
     }
+  }
+
+  // Phase 1b: persist the project's canvas state after every lock/approve.
+  if (typeof projectId === 'string' && projectId) {
+    void snapshotMatrix(projectId)
   }
 
   return Response.json(result.data)

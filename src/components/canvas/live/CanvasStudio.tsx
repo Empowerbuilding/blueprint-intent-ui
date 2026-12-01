@@ -50,7 +50,19 @@ function formatLwd(lwd: { l?: number; w?: number; d?: number; h?: number; unit?:
   return parts.join(' × ')
 }
 
-export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
+export function CanvasStudio({
+  projectLabel,
+  projectId,
+  projectStatus,
+  knownRoomIds,
+}: {
+  projectLabel?: string
+  /** Phase 1b: scopes all engine calls to this project (?project_id=). */
+  projectId?: string
+  projectStatus?: string
+  /** intent_rooms.section_code list — engine rooms not in it are flagged ⚠ unmapped (never guessed). */
+  knownRoomIds?: string[]
+}) {
   const [phase, setPhase] = useState<'loading' | 'ready' | 'offline'>('loading')
   const [state, setState] = useState<StudioStateV16 | null>(null)
   const [engineLive, setEngineLive] = useState<boolean | null>(null)
@@ -95,12 +107,16 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
 
   const refresh = useCallback(async () => {
     try {
-      const res = await fetch('/api/canvas/state', { cache: 'no-store' })
+      const res = await fetch(
+        projectId ? `/api/canvas/state?project_id=${encodeURIComponent(projectId)}` : '/api/canvas/state',
+        { cache: 'no-store' },
+      )
       if (!res.ok) {
         setPhase('offline')
         return
       }
       const raw = (await res.json()) as Partial<StudioStateV16> | null
+      const hydratedFromDb = (raw as Record<string, unknown> | null)?.hydratedFromDb === true
       // Normalize hard: never trust the wire shape enough to crash render on a
       // missing array/object (engine contract drift → friendly UI, not a crash page).
       const lib = raw?.library
@@ -121,10 +137,16 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
       setState(safe)
       setPhase('ready')
       setActiveRoomId((cur) => cur ?? safe.defaultRoomId ?? safe.rooms[0]?.id ?? null)
+      if (hydratedFromDb) {
+        setNotice({
+          tone: 'gold',
+          text: 'Engine had no live state for this project — showing the last saved canvas snapshot. Read-only until the engine returns.',
+        })
+      }
     } catch {
       setPhase('offline')
     }
-  }, [])
+  }, [projectId])
 
   useEffect(() => {
     void refresh()
@@ -200,6 +222,7 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
           // v2.2 alias — send both until the canonical field name is confirmed.
           spec: dirtySpec,
           ...(instruction.trim() ? { instruction: instruction.trim() } : {}),
+          ...(projectId ? { projectId } : {}),
         }),
       })
       const json = (await res.json()) as {
@@ -229,7 +252,7 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
     } finally {
       setRedrawing(false)
     }
-  }, [activeRoom, dirtyKeys, specDraft, instruction, redrawing])
+  }, [activeRoom, dirtyKeys, specDraft, instruction, redrawing, projectId])
 
   // ---- engine-side room lock (contract v2) --------------------------------
 
@@ -247,7 +270,7 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
       const res = await fetch(`/api/canvas/rooms/${encodeURIComponent(activeRoom.id)}/lock`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ status, by: 'design-intent-ui' }),
+        body: JSON.stringify({ status, by: 'design-intent-ui', ...(projectId ? { projectId } : {}) }),
       })
       const json = (await res.json()) as {
         ok?: boolean
@@ -275,7 +298,7 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
     } finally {
       setLockBusy(false)
     }
-  }, [activeRoom])
+  }, [activeRoom, projectId])
 
   // ---- CAD vector overlay (contract v2) ------------------------------------
 
@@ -495,9 +518,16 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
           </button>
         </div>
         {state && (
-          <div className="text-xs text-slate-500 min-w-0">
+          <div className="text-xs text-slate-500 min-w-0 flex items-center gap-2">
+            {projectId && projectLabel ? (
+              <span className="px-2 py-0.5 rounded-md bg-gold/15 border border-gold/30 text-gold-light text-[11px] font-semibold truncate max-w-[220px]" title={`Project: ${projectLabel}`}>
+                {projectLabel}
+              </span>
+            ) : null}
+            {projectId && projectStatus ? (
+              <span className="px-2 py-0.5 rounded-md border border-bh-border text-slate-400 text-[11px]">{projectStatus}</span>
+            ) : null}
             <span className="text-slate-300 font-medium truncate">
-              {projectLabel ? `${projectLabel} · ` : ''}
               {state.project}
             </span>{' '}
             · {state.subtitle} · {state.rooms.length} rooms · {state.library.patternCount} patterns ·{' '}
@@ -527,28 +557,40 @@ export function CanvasStudio({ projectLabel }: { projectLabel?: string }) {
                 <div className="hidden lg:block text-[10px] uppercase tracking-[0.18em] text-slate-500 px-1 pt-1 pb-0.5">
                   {category}
                 </div>
-                {rooms.map((r) => (
-                  <button
-                    key={r.id}
-                    onClick={() => setActiveRoomId(r.id)}
-                    className={`text-left rounded-lg border px-2.5 py-1.5 min-w-[130px] transition-colors ${
-                      r.id === activeRoom?.id
-                        ? 'border-gold bg-gold/10'
-                        : 'border-transparent hover:border-bh-border'
-                    }`}
-                  >
-                    <span className="block text-xs font-semibold text-slate-200">
-                      {r.code}
-                      {r.status === 'frozen' && <span title="Freeze-locked — unlock to edit"> 🔒</span>}
-                      {r.status === 'updated' && <span title="Updated since baseline"> ⟳</span>}
-                      {r.status === 'approved' && <span title="Approved"> ✓</span>}
-                      {r.status === 'draft' && <span title="Draft — unlocked for editing"> ✎</span>}
-                    </span>
-                    <span className="block text-[10px] text-slate-500 truncate">
-                      {(r.name ?? '').split('—')[1] ?? r.name}
-                    </span>
-                  </button>
-                ))}
+                {rooms.map((r) => {
+                  const unmapped =
+                    knownRoomIds != null && knownRoomIds.length > 0 && !knownRoomIds.includes(r.id)
+                  return (
+                    <button
+                      key={r.id}
+                      onClick={() => setActiveRoomId(r.id)}
+                      className={`text-left rounded-lg border px-2.5 py-1.5 min-w-[130px] transition-colors ${
+                        r.id === activeRoom?.id
+                          ? 'border-gold bg-gold/10'
+                          : 'border-transparent hover:border-bh-border'
+                      }`}
+                    >
+                      <span className="block text-xs font-semibold text-slate-200">
+                        {r.code}
+                        {r.status === 'frozen' && <span title="Freeze-locked — unlock to edit"> 🔒</span>}
+                        {r.status === 'updated' && <span title="Updated since baseline"> ⟳</span>}
+                        {r.status === 'approved' && <span title="Approved"> ✓</span>}
+                        {r.status === 'draft' && <span title="Draft — unlocked for editing"> ✎</span>}
+                        {unmapped && (
+                          <span
+                            className="text-amber-400"
+                            title="No intent room with this code — canvas-only room (sheet/set level). Never auto-mapped."
+                          >
+                            {' '}⚠
+                          </span>
+                        )}
+                      </span>
+                      <span className="block text-[10px] text-slate-500 truncate">
+                        {(r.name ?? '').split('—')[1] ?? r.name}
+                      </span>
+                    </button>
+                  )
+                })}
               </div>
             ))}
           </nav>

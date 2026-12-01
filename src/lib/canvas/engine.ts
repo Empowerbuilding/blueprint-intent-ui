@@ -13,6 +13,10 @@ function engineHeaders(extra?: Record<string, string>): Record<string, string> {
   return headers
 }
 
+/** Phase 1b: append ?project_id=<id> for per-project engine scoping (fail-open — engine ignores it until Blueprint ships scoping). */
+const withProject = (path: string, projectId?: string): string =>
+  projectId ? `${path}${path.includes('?') ? '&' : '?'}project_id=${encodeURIComponent(projectId)}` : path
+
 export type EngineResult<T> =
   | { ok: true; data: T }
   | { ok: false; status: number; error: string; code?: string }
@@ -63,9 +67,9 @@ export function engineHealth(): Promise<EngineResult<Record<string, unknown>>> {
   return engineFetch<Record<string, unknown>>('/api/health', { timeoutMs: 3000 })
 }
 
-/** GET /api/state — full StudioStateV16. */
-export function engineState(): Promise<EngineResult<Record<string, unknown>>> {
-  return engineFetch<Record<string, unknown>>('/api/state', { timeoutMs: 10000 })
+/** GET /api/state — full StudioStateV16. Phase 1b: optional per-project scoping. */
+export function engineState(projectId?: string): Promise<EngineResult<Record<string, unknown>>> {
+  return engineFetch<Record<string, unknown>>(withProject('/api/state', projectId), { timeoutMs: 10000 })
 }
 
 /**
@@ -80,16 +84,20 @@ export function engineRedraw(body: {
   /** Free-text "tell it what to change" note — engine should honor if present. */
   instruction?: string
   updateComposite?: boolean
-}): Promise<EngineResult<Record<string, unknown>>> {
-  return engineFetch<Record<string, unknown>>('/api/redraw', { method: 'POST', body, timeoutMs: 20000 })
+},
+projectId?: string,
+): Promise<EngineResult<Record<string, unknown>>> {
+  return engineFetch<Record<string, unknown>>(withProject('/api/redraw', projectId), { method: 'POST', body, timeoutMs: 20000 })
 }
 
 /** POST /api/redraw-pattern — sub-second pattern re-render. */
 export function engineRedrawPattern(body: {
   patternId: string
   overrides: { wallWidthIn?: number; ceilingIn?: number; settings?: Record<string, number | string> }
-}): Promise<EngineResult<Record<string, unknown>>> {
-  return engineFetch<Record<string, unknown>>('/api/redraw-pattern', {
+},
+projectId?: string,
+): Promise<EngineResult<Record<string, unknown>>> {
+  return engineFetch<Record<string, unknown>>(withProject('/api/redraw-pattern', projectId), {
     method: 'POST',
     body,
     timeoutMs: 15000,
@@ -102,8 +110,9 @@ export function engineRoomLock(
   status: 'frozen' | 'updated' | 'approved' | 'draft',
   by?: string,
   reason?: string,
+  projectId?: string,
 ): Promise<EngineResult<Record<string, unknown>>> {
-  return engineFetch<Record<string, unknown>>(`/api/rooms/${encodeURIComponent(roomId)}/lock`, {
+  return engineFetch<Record<string, unknown>>(withProject(`/api/rooms/${encodeURIComponent(roomId)}/lock`, projectId), {
     method: 'POST',
     body: { status, by, reason },
     timeoutMs: 8000,
