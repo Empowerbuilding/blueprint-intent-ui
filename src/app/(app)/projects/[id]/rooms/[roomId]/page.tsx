@@ -13,19 +13,15 @@ import {
   setReviewState,
 } from '@/app/actions'
 import { UnsavedGuard } from '@/components/unsaved-guard'
-import { approveOutline, approveAllOutlines, rejectOutline, rerunOutlineChecks, set2dApproved, restoreOutline, unapproveOutline } from '@/app/outlines-actions'
 import { setDecisionKind, setRedlineKind, setRoomTyping, setTopicKind } from '@/app/typing-actions'
 import { analyseImageAgain } from '@/app/emit-actions'
-import { detailState, inspoUse, tidyLayoutDetails } from '@/lib/inspo-analysis'
+import { tidyLayoutDetails } from '@/lib/inspo-analysis'
 import { loadKinds, type KindOption } from '@/lib/model-rules'
 import { ROOM_ROLES, isHouseSection, roleLabel, suggestKind, suggestNeeds2d, type ScanEvidence, suggestRedlineKind, suggestRole, suggestSheetGroup } from '@/lib/vocab'
 import { defaultsForRoom, loadDefaults } from '@/lib/defaults'
-import { INSPO_BUCKET, OUTLINES_BUCKET, signedUrls } from '@/lib/storage'
-import { summariseChecks, ago, type CheckSummary, type MathResult, type VisionResult } from '@/lib/outline-summary'
+import { INSPO_BUCKET, signedUrls } from '@/lib/storage'
 import { Pill } from '@/components/pill'
-import { OutlineLightbox } from '@/components/outline-lightbox'
 import { PageHeader } from '@/components/page-header'
-import { VisionPoller } from '@/components/vision-poller'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
@@ -44,14 +40,6 @@ const SOURCE_LABEL: Record<string, string> = {
   manual: 'manual',
 }
 const NOTE_TYPES = ['beam', 'cabinet_run', 'delete', 'move', 'keep', 'note']
-
-const TONE_TEXT: Record<CheckSummary['visionTone'], string> = {
-  red: 'text-red-400',
-  gold: 'text-amber-400',
-  green: 'text-emerald-400',
-  blue: 'text-sky-400',
-  neutral: 'text-slate-500',
-}
 
 type Decision = {
   id: string
@@ -238,310 +226,6 @@ function LineEditor({ d, projectId, roomId, cancelHref, kinds }: { d: Decision; 
   )
 }
 
-function RuleRow({ r, tone }: { r: MathResult; tone: 'red' | 'green' | 'neutral' }) {
-  return (
-    <div className="flex items-start gap-2 text-xs leading-relaxed">
-      <span className={tone === 'red' ? 'text-red-400' : tone === 'green' ? 'text-emerald-400' : 'text-slate-600'}>
-        {tone === 'red' ? '✗' : tone === 'green' ? '✓' : '–'}
-      </span>
-      <span className={tone === 'red' ? 'text-slate-200' : 'text-slate-400'}>
-        {r.description}
-        {r.measured && r.status !== 'na' ? (
-          <span className={tone === 'red' ? 'text-red-300' : 'text-slate-300'}>
-            {' '}
-            — drawn {r.measured}
-            {r.required ? ', needs ' + r.required : ''}
-          </span>
-        ) : null}
-        {r.detail ? <span className="text-slate-600"> · {r.detail}</span> : null}
-      </span>
-    </div>
-  )
-}
-
-function VerdictRow({ v, tone }: { v: VisionResult; tone: 'red' | 'gold' | 'green' | 'neutral' }) {
-  return (
-    <div className="flex items-start gap-2 text-xs leading-relaxed">
-      <span className={TONE_TEXT[tone]}>{tone === 'red' ? '✗' : tone === 'green' ? '✓' : tone === 'gold' ? '?' : '–'}</span>
-      <span className={tone === 'red' ? 'text-slate-200' : 'text-slate-400'}>
-        <span className="font-mono text-[10px] text-slate-500">{v.topic}</span>
-        {v.note ? ' — ' + v.note : ''}
-      </span>
-    </div>
-  )
-}
-
-// imageUrl is a signed link that expires (lib/storage.ts); null = the file could not be signed
-function OutlineCard({ o, projectId, roomId, imageUrl, pictures, replacedApprovedAt }: { o: Outline; projectId: string; roomId: string; imageUrl: string | null; pictures: Picture[]; replacedApprovedAt?: string | null }) {
-  const c = summariseChecks(o.checks)
-  // what this drawing says it took from the room's pictures (geometry.meta.inspo, spec A97)
-  const use = inspoUse(o.geometry)
-  const unsaid = use.said ? pictures.flatMap((p) => p.details.filter((d) => detailState(use, p.storage_path, d).state === 'unsaid')) : []
-  const elements = Array.isArray(o.geometry?.elements) ? o.geometry!.elements!.length : 0
-  const visionResults = c.vision?.status === 'ok' ? c.vision.results || [] : []
-  const notDrawable = visionResults.filter((v) => v.verdict === 'na')
-  const hidden = (
-    <>
-      <input type="hidden" name="project_id" value={projectId} />
-      <input type="hidden" name="room_id" value={roomId} />
-      <input type="hidden" name="outline_id" value={o.id} />
-    </>
-  )
-
-  const actions = (
-    <div className="border-t border-bh-border pt-4 space-y-3">
-            {o.status === 'approved' && (
-              <form action={unapproveOutline}>
-                {hidden}
-                <button className="btn-secondary-sm w-full" title="Back to awaiting review. The room leaves 2D-approved if it was.">
-                  ↩ Undo approval — back to review
-                </button>
-              </form>
-            )}
-            {o.status === 'pushed' && (
-              <>
-                {c.mathFails.length === 0 ? (
-                  <form action={approveOutline}>
-                    {hidden}
-                    <button className="btn-success-sm w-full !py-2">✓ Approve this drawing</button>
-                  </form>
-                ) : (
-                  <form action={approveOutline} className="space-y-2">
-                    {hidden}
-                    <input
-                      name="override_reason"
-                      required
-                      placeholder="Why is this OK despite the failed rule?"
-                      className="field !py-1.5 !text-xs"
-                    />
-                    <button className="btn-danger-sm w-full">
-                      Approve anyway ({c.mathFails.length} failed {c.mathFails.length === 1 ? 'rule' : 'rules'})
-                    </button>
-                  </form>
-                )}
-                <form action={rejectOutline} className="space-y-2">
-                  {hidden}
-                  <input
-                    name="feedback"
-                    required
-                    placeholder="Reject — what should change? (wakes Blueprint to redraw)"
-                    className="field !py-1.5 !text-xs"
-                  />
-                  <button className="btn-secondary-sm w-full">✗ Reject and send back</button>
-                </form>
-              </>
-            )}
-            <form action={rerunOutlineChecks}>
-              {hidden}
-              <button className="text-xs text-slate-500 hover:text-white transition-colors">↻ Re-run both checks</button>
-            </form>
-    </div>
-  )
-
-  return (
-    <div id={'o-' + o.id} className="card scroll-mt-32 overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-bh-border px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <Pill tone="violet">{o.outline_type}</Pill>
-          {o.label && <span className="text-sm font-medium text-slate-100">{o.label}</span>}
-          <span className="text-[11px] text-slate-600">
-            {elements} elements · pushed {ago(o.pushed_at)}
-            {o.pushed_by ? ' by ' + o.pushed_by : ''}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {replacedApprovedAt && (
-            <Pill
-              tone="gold"
-              title={'The draft this one replaced was approved ' + replacedApprovedAt + ' — that approval was reset when the redraw arrived. Review this version on its own merits.'}
-            >
-              ↻ replaced an approved draft
-            </Pill>
-          )}
-          <Pill tone={o.status === 'approved' ? 'green' : 'gold'}>{o.status === 'pushed' ? 'awaiting review' : o.status}</Pill>
-        </div>
-      </div>
-
-      <div className="grid gap-0 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        {/* drawing */}
-        <div className="bg-bh-black border-b lg:border-b-0 lg:border-r border-bh-border">
-          {imageUrl ? (
-            <OutlineLightbox
-              src={imageUrl}
-              alt={o.outline_type + ' ' + (o.label || '')}
-              typeLabel={o.outline_type}
-              label={o.label}
-              statusLabel={o.status === 'pushed' ? 'awaiting review' : o.status}
-              approved={o.status === 'approved'}
-              actions={actions}
-            />
-          ) : (
-            <div className="p-10 text-center text-sm text-slate-600">
-              {o.storage_path ? 'The drawing could not be loaded. Refresh the page; if it stays missing, tell Blueprint.' : 'No image was pushed with this outline.'}
-            </div>
-          )}
-        </div>
-
-        {/* checks */}
-        <div className="p-4 space-y-5">
-          <div className="space-y-2">
-            <div className="flex items-baseline justify-between gap-3">
-              <span className="section-title">Rules</span>
-              <span className={'text-xs font-medium ' + TONE_TEXT[c.mathTone]}>
-                {c.mathText}
-                {c.math?.rulebook_version ? (
-                  <span className="text-slate-600 font-normal"> · rulebook v{c.math.rulebook_version}</span>
-                ) : null}
-              </span>
-            </div>
-            {c.mathFails.map((r) => (
-              <RuleRow key={r.rule_key} r={r} tone="red" />
-            ))}
-            {c.mathPasses.length > 0 && (
-              <details>
-                <summary className="cursor-pointer text-xs text-slate-500 hover:text-slate-300">
-                  {c.mathPasses.length} passed
-                </summary>
-                <div className="mt-2 space-y-1">
-                  {c.mathPasses.map((r) => (
-                    <RuleRow key={r.rule_key} r={r} tone="green" />
-                  ))}
-                </div>
-              </details>
-            )}
-            {c.mathNa.length > 0 && (
-              <details>
-                <summary className="cursor-pointer text-xs text-slate-600 hover:text-slate-300">
-                  {c.mathNa.length} had nothing to measure here
-                </summary>
-                <div className="mt-2 space-y-1">
-                  {c.mathNa.map((r) => (
-                    <RuleRow key={r.rule_key} r={r} tone="neutral" />
-                  ))}
-                </div>
-              </details>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex items-baseline justify-between gap-3">
-              <span className="section-title">Decisions</span>
-              <span className={'text-xs font-medium ' + TONE_TEXT[c.visionTone] + (c.visionRunning ? ' animate-pulse' : '')}>
-                {c.visionText}
-              </span>
-            </div>
-            {c.vision?.status === 'error' && c.vision.error && (
-              <div className="text-xs text-slate-600">{c.vision.error}</div>
-            )}
-            {c.vision?.status === 'skipped' && c.vision.skipped && (
-              <div className="text-xs text-slate-600">{c.vision.skipped}</div>
-            )}
-            {c.conflicts.map((v, i) => (
-              <VerdictRow key={'c' + i} v={v} tone="red" />
-            ))}
-            {c.missing.length > 0 && (
-              <details>
-                <summary className="cursor-pointer text-xs text-amber-400/90 hover:text-amber-300">
-                  {c.missing.length} not shown in this drawing
-                </summary>
-                <div className="mt-2 space-y-1">
-                  {c.missing.map((v, i) => (
-                    <VerdictRow key={'m' + i} v={v} tone="gold" />
-                  ))}
-                </div>
-              </details>
-            )}
-            {c.confirmed.length > 0 && (
-              <details>
-                <summary className="cursor-pointer text-xs text-slate-500 hover:text-slate-300">
-                  {c.confirmed.length} confirmed
-                </summary>
-                <div className="mt-2 space-y-1">
-                  {c.confirmed.map((v, i) => (
-                    <VerdictRow key={'k' + i} v={v} tone="green" />
-                  ))}
-                </div>
-              </details>
-            )}
-            {notDrawable.length > 0 && (
-              <details>
-                <summary className="cursor-pointer text-xs text-slate-600 hover:text-slate-300">
-                  {notDrawable.length} not something a drawing can show
-                </summary>
-                <div className="mt-2 space-y-1">
-                  {notDrawable.map((v, i) => (
-                    <VerdictRow key={'n' + i} v={v} tone="neutral" />
-                  ))}
-                </div>
-              </details>
-            )}
-          </div>
-
-          {/* inspiration pictures beside the drawing: which of their details it used, which not and why */}
-          {(pictures.length > 0 || use.said) && (
-            <div className="space-y-2">
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="section-title">Inspiration pictures</span>
-                <span className="text-xs text-slate-500">
-                  {use.said ? use.used.length + ' used · ' + use.not_used.length + ' not used' : 'not said by this drawing'}
-                </span>
-              </div>
-              {pictures.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {pictures.map((p) =>
-                    p.url ? (
-                      <a key={p.storage_path} href={p.url} target="_blank" rel="noreferrer" title={p.notes || 'Open the picture in a new tab'}>
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={p.url} alt={p.notes || 'inspiration picture'} className="h-16 w-24 rounded border border-bh-border object-cover" />
-                      </a>
-                    ) : (
-                      <div key={p.storage_path} className="h-16 w-24 rounded border border-bh-border flex items-center justify-center text-[10px] text-slate-600">
-                        picture unavailable
-                      </div>
-                    )
-                  )}
-                </div>
-              )}
-              {!use.said && (
-                <p className="text-xs text-slate-500">
-                  This drawing does not say what it took from the pictures: it was drawn before pictures fed the drawings, or the room had none then.
-                </p>
-              )}
-              {use.used.map((u, i) => (
-                <div key={'u' + i} className="text-xs text-slate-300">
-                  ✓ {u.detail}
-                  {u.source === 'blueprint' ? <span className="text-slate-500"> · seen in the picture by Blueprint</span> : null}
-                </div>
-              ))}
-              {use.not_used.map((u, i) => (
-                <div key={'n' + i} className="text-xs text-slate-400">
-                  – {u.detail}
-                  <span className="text-slate-500"> · not used: {u.reason}</span>
-                </div>
-              ))}
-              {unsaid.length > 0 && (
-                <div className="text-xs text-amber-300/90">Read from a picture after this drawing was made: {unsaid.join('; ')}</div>
-              )}
-              {o.status === 'pushed' && use.said && (
-                <p className="text-[11px] text-slate-600">Approving the drawing approves what it took from the pictures.</p>
-              )}
-            </div>
-          )}
-
-          {c.override && (
-            <div className="rounded-lg border border-amber-900/60 bg-amber-950/20 px-3 py-2 text-xs text-amber-200/90">
-              Approved despite a failed rule — “{c.override.reason}”
-              {c.override.by ? <span className="text-slate-500"> · {c.override.by}</span> : null}
-            </div>
-          )}
-
-          {actions}
-        </div>
-      </div>
-    </div>
-  )
-}
-
 export default async function RoomPage({
   params,
   searchParams,
@@ -573,7 +257,7 @@ export default async function RoomPage({
     .limit(1)
   const latestMeeting = (latestMeetingRow?.[0] as { meeting_date?: string } | undefined)?.meeting_date || null
 
-  const [projectRes, decisionsRes, opensRes, redlinesRes, imagesRes, outlinesRes, roomsRes, pendingRes] =
+  const [projectRes, decisionsRes, opensRes, redlinesRes, imagesRes, roomsRes] =
     await Promise.all([
       supabase.from('intent_projects').select('name, emitted_version').eq('id', id).single(),
       supabase
@@ -589,9 +273,7 @@ export default async function RoomPage({
         .order('created_at'),
       supabase.from('intent_redline_notes').select('id, note_type, text, source_ref, kind').eq('room_id', roomId).order('created_at'),
       supabase.from('intent_inspo_images').select('id, storage_path, notes, layout_details, analyzed_at').eq('room_id', roomId).order('created_at'),
-      supabase.from('intent_outlines').select('*').eq('room_id', roomId).order('pushed_at', { ascending: false }),
       supabase.from('intent_rooms').select('id, section_code, name, review_state, sheet_group').eq('project_id', id).order('sort_order'),
-      supabase.from('intent_outlines').select('room_id').eq('project_id', id).eq('status', 'pushed'),
     ])
 
   const project = projectRes.data as { name: string; emitted_version: number | null } | null
@@ -599,7 +281,6 @@ export default async function RoomPage({
   const opens = (opensRes.data || []) as OpenQuestion[]
   const redlines = (redlinesRes.data || []) as Redline[]
   const images = (imagesRes.data || []) as Inspo[]
-  const outlines = (outlinesRes.data || []) as Outline[]
   const rooms = (roomsRes.data || []) as RoomLite[]
   // typing for contract v2: the kinds of work, and what is still untyped in this room
   const kinds = ((await loadKinds(supabase)) || []).filter((k) => k.active)
@@ -617,11 +298,7 @@ export default async function RoomPage({
   const untypedNotes = redlines.filter((n) => !n.kind).length
   const roomTyped = isHouse || (!!room.role && (room.needs_2d === true || room.needs_2d === false))
   // signed links for this render only; nothing here is a public URL
-  const [outlineUrls, inspoUrls] = await Promise.all([
-    signedUrls(supabase, OUTLINES_BUCKET, outlines.map((o) => o.storage_path)),
-    signedUrls(supabase, INSPO_BUCKET, images.map((i) => i.storage_path)),
-  ])
-  const pendingElsewhere = ((pendingRes.data || []) as { room_id: string }[]).filter((p) => p.room_id !== roomId)
+  const inspoUrls = await signedUrls(supabase, INSPO_BUCKET, images.map((i) => i.storage_path))
   const pictures: Picture[] = images.map((i) => ({ storage_path: i.storage_path, notes: i.notes, details: tidyLayoutDetails(i.layout_details), url: inspoUrls.get(i.storage_path) || null }))
 
   // ---- decisions + defaults, one list ----
@@ -659,29 +336,11 @@ export default async function RoomPage({
   const unresolved = opens.filter((q) => !q.answer)
   const blockingOpen = unresolved.filter((q) => q.blocking).length
 
-  // ---- outlines ----
-  const pending = outlines.filter((o) => o.status === 'pushed')
-  const approved = outlines.filter((o) => o.status === 'approved')
-  const rejected = outlines.filter((o) => o.status === 'rejected')
-  const superseded = outlines.filter((o) => o.status === 'superseded')
-  // a current drawing that replaced an APPROVED draft reset that approval — the card says so
-  const outlineById = new Map(outlines.map((o) => [o.id, o]))
-  const replacedApproved = new Map<string, string>()
-  for (const o of outlines) {
-    if ((o.status === 'pushed' || o.status === 'approved') && o.replaces) {
-      const old = outlineById.get(o.replaces)
-      if (old?.approved_at) replacedApproved.set(o.id, ago(old.approved_at))
-    }
-  }
-  const summaries = [...pending, ...approved].map((o) => summariseChecks(o.checks))
-  const visionRunning = summaries.some((s) => s.visionRunning)
-
+  // ---- 2D state (the Designer Canvas owns drawing + approval now) ----
   const is2dApproved = room.review_state === '2d_approved'
-  const canApprove2d = room.review_state === 'confirmed' && pending.length === 0 && approved.length > 0
 
   // ---- which view ----
-  const defaultView = pending.length + approved.length > 0 || is2dApproved ? '2d' : 'decide'
-  const view = viewParam === 'decide' || viewParam === '2d' ? viewParam : defaultView
+  const view = viewParam === 'decide' || viewParam === '2d' ? viewParam : 'decide'
   const here = '/projects/' + id + '/rooms/' + roomId
 
   // ---- neighbours ----
@@ -690,8 +349,6 @@ export default async function RoomPage({
   const next = idx >= 0 && idx < rooms.length - 1 ? rooms[idx + 1] : null
   const after = idx >= 0 ? [...rooms.slice(idx + 1), ...rooms.slice(0, idx)] : []
   const nextUnreviewed = after.find((r) => r.review_state === 'unreviewed') || null
-  const pendingRoomIds = new Set(pendingElsewhere.map((p) => p.room_id))
-  const nextWithOutlines = after.find((r) => pendingRoomIds.has(r.id)) || null
 
   const modelBits: string[] = []
   if (room.area_sf) modelBits.push(Math.round(room.area_sf) + ' SF')
@@ -701,7 +358,6 @@ export default async function RoomPage({
 
   return (
     <div>
-      {visionRunning && <VisionPoller />}
       <UnsavedGuard />
       <main>
         <PageHeader
@@ -759,11 +415,6 @@ export default async function RoomPage({
               {(
                 [
                   { key: 'decide', label: 'Decide', note: blockingOpen ? blockingOpen + ' blocking' : activeCount + ' decided' },
-                  {
-                    key: '2d',
-                    label: '2D review',
-                    note: pending.length ? pending.length + ' to review' : approved.length ? approved.length + ' approved' : 'none yet',
-                  },
                 ] as const
               ).map((t) => (
                 <Link
@@ -781,6 +432,13 @@ export default async function RoomPage({
                   </span>
                 </Link>
               ))}
+              <Link
+                href={'/projects/' + id + '/canvas'}
+                title="2D design, drawing and approval live in the Designer Canvas"
+                className="rounded-full px-3.5 py-1.5 text-xs font-semibold text-slate-400 hover:text-white hover:bg-bh-card transition-colors"
+              >
+                2D — Canvas →
+              </Link>
             </div>
             {modelBits.length > 0 && (
               <div className="text-[11px] text-slate-500 truncate" title="What exists in the model now (from the intake scan)">
@@ -1218,132 +876,30 @@ export default async function RoomPage({
 
           {view === '2d' && (
             <section className="space-y-5">
-              {is2dApproved && (
-                <div className="card border-violet-500/50 p-4 flex flex-wrap items-center justify-between gap-3">
-                  <div className="text-sm text-slate-200">
-                    ✓ This room is 2D approved — its drawings are in the build.
-                    <span className="block text-xs text-slate-500 mt-0.5">Reopen to change or re-review any drawing.</span>
-                  </div>
-                  <form action={reopenRoom.bind(null, roomId, id)}>
-                    <button className="btn-secondary-sm">Reopen room</button>
-                  </form>
-                </div>
-              )}
-              {canApprove2d && (
-                <div className="card border-violet-500/50 p-4 flex flex-wrap items-center justify-between gap-3">
-                  <div className="text-sm text-slate-200">
-                    Every drawing in this room has been reviewed.
-                    <span className="block text-xs text-slate-500 mt-0.5">
-                      Marking the room 2D approved lets Blueprint include it in the build.
+              <div className="card border-gold/30 p-6 space-y-3">
+                <div className="text-base font-semibold text-white">2D design has moved to the Designer Canvas</div>
+                <p className="text-sm text-slate-400 leading-relaxed">
+                  This room is drawn, redlined and approved in the project&apos;s Designer Canvas — not here anymore.
+                  The canvas sheet is the room&apos;s 2D: approve it there with{' '}
+                  <span className="text-gold-light font-medium">✓ Approve</span> and the emitted contract builds to
+                  match that locked sheet (version + URL + spec ride on the room&apos;s contract block).
+                </p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link href={'/projects/' + id + '/canvas'} className="btn-primary">
+                    Open this project&apos;s canvas →
+                  </Link>
+                  {is2dApproved ? (
+                    <span className="text-xs text-violet-300">✓ This room is 2D approved (set from the canvas).</span>
+                  ) : (
+                    <span className="text-xs text-slate-500">
+                      Approval status appears here once the room is ✓ approved in the canvas.
                     </span>
-                  </div>
-                  <form action={set2dApproved.bind(null, roomId, id)}>
-                    <button className="btn-primary">Mark room 2D approved →</button>
-                  </form>
-                </div>
-              )}
-              {!canApprove2d && !is2dApproved && pending.length + approved.length > 0 && room.review_state !== 'confirmed' && (
-                <div className="text-xs text-slate-500">
-                  This room must be marked “confirmed” (top right) before it can be 2D approved.
-                </div>
-              )}
-
-              {pending.length > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="section-title">To review ({pending.length})</h2>
-                  {pending.length > 1 && (
-                    <form action={approveAllOutlines}>
-                      <input type="hidden" name="project_id" value={id} />
-                      <input type="hidden" name="room_id" value={roomId} />
-                      <button
-                        className="btn-secondary-sm"
-                        title="Approves every awaiting-review drawing in this room. Drawings with failed rules stay for individual review."
-                      >
-                        ✓ Approve all {pending.length}
-                      </button>
-                    </form>
                   )}
                 </div>
-              )}
-              {pending.map((o) => (
-                <OutlineCard key={o.id} o={o} projectId={id} roomId={roomId} imageUrl={(o.storage_path && outlineUrls.get(o.storage_path)) || null} pictures={pictures} replacedApprovedAt={replacedApproved.get(o.id) || null} />
-              ))}
-
-              {approved.length > 0 && <h2 className="section-title pt-2">Approved ({approved.length})</h2>}
-              {approved.map((o) => (
-                <OutlineCard key={o.id} o={o} projectId={id} roomId={roomId} imageUrl={(o.storage_path && outlineUrls.get(o.storage_path)) || null} pictures={pictures} replacedApprovedAt={replacedApproved.get(o.id) || null} />
-              ))}
-
-              {rejected.length > 0 && (
-                <details>
-                  <summary className="cursor-pointer text-xs text-slate-500 hover:text-slate-300">
-                    {rejected.length} rejected {rejected.length === 1 ? 'draft' : 'drafts'} waiting on a redraw
-                  </summary>
-                  <div className="mt-3 space-y-2">
-                    {rejected.map((o) => (
-                      <div key={o.id} className="bg-bh-panel/40 border border-red-900/40 rounded-xl p-3 text-xs">
-                        <div className="flex flex-wrap items-center gap-2 mb-1">
-                          <Pill tone="violet">{o.outline_type}</Pill>
-                          {o.label && <span className="text-slate-400">{o.label}</span>}
-                          <span className="text-slate-600">{ago(o.pushed_at)}</span>
-                        </div>
-                        <div className="text-red-300/90">“{o.feedback}”</div>
-                      </div>
-                    ))}
-                  </div>
-                </details>
-              )}
-
-              {superseded.length > 0 && (
-                <details className="border border-bh-border rounded-xl">
-                  <summary className="cursor-pointer text-xs text-slate-500 hover:text-slate-300 px-4 py-3">
-                    {superseded.length} earlier {superseded.length === 1 ? 'version was' : 'versions were'} replaced by redraws — open to compare or restore
-                  </summary>
-                  <div className="space-y-3 p-3 pt-0">
-                    {superseded.map((o) => (
-                      <div key={o.id} className="bg-bh-panel/40 border border-bh-border rounded-xl p-3">
-                        <div className="flex flex-wrap items-center gap-2 mb-2 text-xs">
-                          <Pill tone="violet">{o.outline_type}</Pill>
-                          {o.label && <span className="text-slate-400">{o.label}</span>}
-                          <span className="text-slate-600">pushed {ago(o.pushed_at)}</span>
-                          {o.approved_at && <span className="text-slate-600">· was approved {ago(o.approved_at)}</span>}
-                          <form action={restoreOutline} className="ml-auto">
-                            <input type="hidden" name="project_id" value={id} />
-                            <input type="hidden" name="room_id" value={roomId} />
-                            <input type="hidden" name="outline_id" value={o.id} />
-                            <button
-                              className="btn-secondary-sm"
-                              title="Brings this version back as the one awaiting review. The redraws that replaced it go back to history. The room leaves 2D-approved if it was."
-                            >
-                              ↩ Restore this version
-                            </button>
-                          </form>
-                        </div>
-                        {o.feedback && <div className="text-red-300/90 mb-2">rejected then: &ldquo;{o.feedback}&rdquo;</div>}
-                        {o.storage_path && outlineUrls.get(o.storage_path) ? (
-                          <a href={outlineUrls.get(o.storage_path)} target="_blank" rel="noreferrer">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={outlineUrls.get(o.storage_path)}
-                              alt={'superseded ' + o.outline_type + ' ' + (o.label || '')}
-                              className="max-h-64 w-full object-contain rounded-lg border border-bh-border bg-bh-black"
-                            />
-                          </a>
-                        ) : o.storage_path ? (
-                          <div className="text-xs text-slate-600">image unavailable</div>
-                        ) : null}
-                      </div>
-                    ))}
-                  </div>
-                </details>
-              )}
-
-              {outlines.length === 0 && (
-                <div className="text-sm text-slate-600 border border-dashed border-bh-border rounded-xl p-8 text-center">
-                  No 2D drawings yet. After the contract is locked, Blueprint drafts plans and elevations for this room
-                  and pushes them here for review.
-                </div>
-              )}
+                <p className="text-[11px] text-slate-600 leading-relaxed">
+                  Earlier pushed drawings remain stored in the project&apos;s history; the old review cards are retired.
+                </p>
+              </div>
             </section>
           )}
 
@@ -1360,11 +916,6 @@ export default async function RoomPage({
               {view === 'decide' && nextUnreviewed && (
                 <Link href={'/projects/' + id + '/rooms/' + nextUnreviewed.id + '?view=decide'} className="btn-secondary-sm">
                   Next unreviewed: {nextUnreviewed.section_code} {nextUnreviewed.name} →
-                </Link>
-              )}
-              {view === '2d' && nextWithOutlines && (
-                <Link href={'/projects/' + id + '/rooms/' + nextWithOutlines.id + '?view=2d'} className="btn-secondary-sm">
-                  Next to review: {nextWithOutlines.section_code} {nextWithOutlines.name} →
                 </Link>
               )}
               {next && (

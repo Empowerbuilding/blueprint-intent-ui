@@ -278,10 +278,10 @@ export default async function EmitPage({
             required before it builds.
           </p>
           <p className="text-xs text-slate-600 leading-relaxed">
-            After emit — the 2D-first stage: Blueprint drafts zone maps + elevations and pushes them to
-            each room (math + vision gates run automatically). Michael approves or rejects in the room
-            cards; rooms go <span className="text-violet-300">2D approved</span>; the work order compiles
-            from approved 2D.
+            After emit — the canvas-first stage: rooms are drawn and ✓ approved in the project&apos;s
+            Designer Canvas. Each approved room&apos;s locked sheet (version + URL + spec) rides on its
+            contract block, so the work order compiles to match the locked sheets — a room whose 2D is
+            already locked is never asked to generate 2D again.
           </p>
         </section>
 

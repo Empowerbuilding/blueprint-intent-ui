@@ -2,7 +2,6 @@ export const dynamic = 'force-dynamic'
 
 import Link from 'next/link'
 import { loadOverview, type ProjectOverview } from '@/lib/overview'
-import { summariseChecks, ago, type CheckSummary } from '@/lib/outline-summary'
 import { Pill } from '@/components/pill'
 import { PageHeader } from '@/components/page-header'
 import { createClient } from '@/lib/supabase/server'
@@ -10,18 +9,12 @@ import { approverNames, loadApprovers, loadLessons } from '@/lib/lessons'
 
 // INBOX — everything waiting on a person, across all projects, grouped by project.
 // One card per project that needs you: the single next step, plus the individual
-// outlines and blocking questions behind it. Projects waiting on Blueprint are
-// listed underneath so nothing looks forgotten.
-
-const TONE_TEXT: Record<CheckSummary['visionTone'], string> = {
-  red: 'text-red-400',
-  gold: 'text-amber-400',
-  green: 'text-emerald-400',
-  blue: 'text-sky-400',
-  neutral: 'text-slate-500',
-}
+// blocking questions behind it. Projects waiting on Blueprint are
+// listed underneath so nothing looks forgotten. (2D outline review retired —
+// the Designer Canvas owns drawing + approval now; Phase 4, 2026-12-01.)
 
 const MAX_ROWS = 8
+
 
 function ProjectCard({ o }: { o: ProjectOverview }) {
   const { project, progress } = o
@@ -30,7 +23,6 @@ function ProjectCard({ o }: { o: ProjectOverview }) {
     const r = id ? roomById.get(id) : null
     return r ? r.section_code + ' ' + r.name : 'House-level'
   }
-  const pending = o.outlines.filter((x) => x.status === 'pushed')
   const blocking = o.openQuestions.filter((q) => q.blocking)
 
   return (
@@ -50,41 +42,6 @@ function ProjectCard({ o }: { o: ProjectOverview }) {
           {progress.next.label} →
         </Link>
       </div>
-
-      {pending.length > 0 && (
-        <div className="border-t border-bh-border px-4 py-3">
-          <div className="section-title mb-2">2D outlines to review ({pending.length})</div>
-          <div className="divide-y divide-slate-800/60">
-            {pending.slice(0, MAX_ROWS).map((x) => {
-              const c = summariseChecks(x.checks)
-              return (
-                <Link
-                  key={x.id}
-                  href={'/projects/' + project.id + '/rooms/' + x.room_id + '?view=2d#o-' + x.id}
-                  className="group flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-sm"
-                >
-                  <span className="min-w-0 text-slate-200 group-hover:text-gold-light transition-colors">
-                    {roomLabel(x.room_id)}
-                    <span className="text-slate-500">
-                      {' '}
-                      · {x.outline_type}
-                      {x.label ? ' “' + x.label + '”' : ''}
-                    </span>
-                  </span>
-                  <span className="flex flex-wrap items-center gap-x-3 text-xs shrink-0">
-                    <span className={TONE_TEXT[c.mathTone]}>{c.mathText}</span>
-                    <span className={TONE_TEXT[c.visionTone]}>{c.visionText}</span>
-                    <span className="text-slate-600">{ago(x.pushed_at)}</span>
-                  </span>
-                </Link>
-              )
-            })}
-          </div>
-          {pending.length > MAX_ROWS && (
-            <div className="text-xs text-slate-600 pt-2">+ {pending.length - MAX_ROWS} more in this project</div>
-          )}
-        </div>
-      )}
 
       {blocking.length > 0 && (
         <div className="border-t border-bh-border px-4 py-3">
