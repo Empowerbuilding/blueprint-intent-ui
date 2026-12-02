@@ -20,8 +20,9 @@ import {
   type VectorsResponse,
 } from '@/lib/canvas/types'
 import { PatternLibrary } from './PatternLibrary'
+import { ThreeStageStudio } from './ThreeStageStudio'
 
-type Mode = 'rooms' | 'library'
+type Mode = 'rooms' | 'library' | '3stage'
 type InspectorTab = 'spec' | 'transcripts' | 'shell' | 'standards'
 
 const INSPECTOR_TABS: Array<{ key: InspectorTab; label: string }> = [
@@ -511,6 +512,12 @@ export function CanvasStudio({
             Project Room Studio
           </button>
           <button
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md ${mode === '3stage' ? 'bg-gold text-slate-950' : 'text-slate-300 hover:text-white'}`}
+            onClick={() => setMode('3stage')}
+          >
+            3-Stage Benchmark &amp; S-26 Studio
+          </button>
+          <button
             className={`px-3 py-1.5 text-xs font-semibold rounded-md ${mode === 'library' ? 'bg-gold text-slate-950' : 'text-slate-300 hover:text-white'}`}
             onClick={() => setMode('library')}
           >
@@ -546,7 +553,9 @@ export function CanvasStudio({
         </div>
       </div>
 
-      {mode === 'library' && state ? (
+      {mode === '3stage' ? (
+        <ThreeStageStudio onSwitchToRooms={() => setMode('rooms')} />
+      ) : mode === 'library' && state ? (
         <PatternLibrary library={state.library} />
       ) : state ? (
         <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[230px_minmax(0,1fr)_340px] lg:h-[calc(100vh-9rem)]">

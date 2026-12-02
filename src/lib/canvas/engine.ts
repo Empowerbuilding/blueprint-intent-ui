@@ -72,6 +72,11 @@ export function engineState(projectId?: string): Promise<EngineResult<Record<str
   return engineFetch<Record<string, unknown>>(withProject('/api/state', projectId), { timeoutMs: 10000 })
 }
 
+/** GET /intent_3stage_state_v1.json — 3-Stage Design Intent Studio state contract. */
+export function engine3StageState(): Promise<EngineResult<Record<string, unknown>>> {
+  return engineFetch<Record<string, unknown>>('/intent_3stage_state_v1.json', { timeoutMs: 6000 })
+}
+
 /**
  * POST /api/redraw — re-render one room from spec updates.
  * Contract ask #2: frozen rooms must answer { ok:false, code:"room_frozen" }.
