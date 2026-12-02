@@ -11,6 +11,7 @@
 
 import { createHash } from 'node:crypto'
 import { CONTEXT_KIND, SHELL_KINDS, isHouseSection, normaliseRole, tidyName } from './vocab.ts'
+import { WORKER_MODEL_DEFAULT, housePack, packForRole, type PackRef } from './context-pack.ts'
 import { tidyLayoutDetails } from './inspo-analysis.ts'
 
 export const V2_SCHEMA = 'intent-contract/2.1'
@@ -89,6 +90,9 @@ export type V2Room = {
   opens: V2Open[]
   /** the pictures attached to the room. layout_details: what a floor plan can show of the picture, read by the vision analysis (spec A97); empty = not read, or nothing a plan can draw */
   inspo: { storage_path: string; notes: string | null; tags: string[]; layout_details: string[] }[]
+  /** additive (2026-12-02): the learned standards docs this room's worker receives. References only —
+   *  content stays in intent_standards; the runner fetches by slug at dispatch. Older contracts do not carry it. */
+  context_pack?: PackRef[]
 }
 export type ContractV2 = {
   schema: string
@@ -96,9 +100,13 @@ export type ContractV2 = {
   version: number
   emitted_at: string
   sha256_intent: string
+  /** additive (2026-12-02): the model every build worker must run on. Pinned here so the pin is
+   *  visible and versioned with the contract — not a field in ephemeral job config (S-26 postmortem).
+   *  Older contracts do not carry it: the runner defaults to the anthropic lane on absence. */
+  worker_model?: string
   vocabulary: { status: 'draft' | 'locked'; kinds: number }
   rooms: V2Room[]
-  house: { work_items: WorkItem[]; context: ContextLine[]; opens: V2Open[]; defaults_applied: string[] }
+  house: { work_items: WorkItem[]; context: ContextLine[]; opens: V2Open[]; defaults_applied: string[]; context_pack?: PackRef[] }
   site: { work_items: WorkItem[] }
 }
 export type V2Result =
@@ -139,6 +147,9 @@ export function buildContractV2(input: {
   kinds: KindRow[]
   modelRules: ModelRuleRow[]
   defaultTopics: string[]
+  /** additive (2026-12-02): live intent_standards rows (slug, title, version) so the emitted pack
+   *  references carry version pins. Optional and pure: without it the pack is slug references only. */
+  standards?: { slug: string; title?: string | null; version?: number | null }[]
 }): V2Result {
   const errors: string[] = []
   const warnings: string[] = []
@@ -228,6 +239,15 @@ export function buildContractV2(input: {
   const opensOf = (pick: (o: V2OpenIn) => boolean): V2Open[] =>
     input.opens.filter(pick).map((o) => ({ question: o.question, default: o.default_if_unanswered, blocking: o.blocking, answer: o.answer }))
 
+  // ---- worker context packs (additive, 2026-12-02): room file by role + project standards.
+  // References only; titles and version pins attach when the caller passes the live standards rows. ----
+  const stdBySlug = new Map((input.standards || []).map((s) => [s.slug, s]))
+  const refine = (refs: PackRef[]): PackRef[] =>
+    refs.map((p) => {
+      const s = stdBySlug.get(p.slug)
+      return s ? { slug: p.slug, title: s.title || undefined, version: s.version ?? undefined } : p
+    })
+
   // ---- rooms ----
   const rooms: V2Room[] = []
   const noLevel: string[] = []
@@ -264,6 +284,7 @@ export function buildContractV2(input: {
       canvas: r.canvas || null,
       context: context.get(r.section_code) || [],
       opens: opensOf((o) => !!o.room_id && roomById.get(o.room_id)?.section_code === r.section_code),
+      context_pack: refine(packForRole(role)),
       inspo: input.images
         .filter((i) => !!i.room_id && roomById.get(i.room_id)?.section_code === r.section_code)
         .map((i) => ({ storage_path: i.storage_path, notes: i.notes, tags: i.tags || [], layout_details: tidyLayoutDetails(i.layout_details) })),
@@ -288,6 +309,7 @@ export function buildContractV2(input: {
     version: input.version,
     emitted_at: input.emittedAt,
     sha256_intent: '',
+    worker_model: WORKER_MODEL_DEFAULT,
     // the context marker is not a kind of work, so it is not counted as one
     vocabulary: { status: kindsOfWork.every((k) => k.status === 'locked') ? 'locked' : 'draft', kinds: kindsOfWork.length },
     rooms,
@@ -296,6 +318,7 @@ export function buildContractV2(input: {
       context: context.get('HOUSE') || [],
       opens: opensOf((o) => isHouse(o.room_id)),
       defaults_applied: input.defaultTopics.map((t) => 'default:' + t),
+      context_pack: refine(housePack()),
     },
     site: { work_items: houseItems.filter((w) => w.kind.startsWith('site.')) },
   }
@@ -349,6 +372,13 @@ export function validateContractV2(contract: unknown, kinds: { kind: string }[])
       const ld = (p as Record<string, unknown>)?.layout_details
       if (ld !== undefined && (!Array.isArray(ld) || ld.some((x) => typeof x !== 'string'))) out.push(at + ': layout_details of a picture must be a list of texts')
     }
+    // additive (2026-12-02): worker context pack. Old contracts do not carry it.
+    if (r.context_pack !== undefined && !Array.isArray(r.context_pack)) out.push(at + ': context_pack must be a list')
+    if (Array.isArray(r.context_pack)) {
+      for (const ref of r.context_pack) {
+        if (!ref || typeof ref !== 'object' || !ref.slug || typeof ref.slug !== 'string') out.push(at + ': every context_pack entry must carry a slug')
+      }
+    }
     for (const w of r.work_items) {
       checkItem(w, at)
       if (w.room !== r.section_code) out.push(at + ' ' + w.id + ': room field says ' + w.room)
@@ -356,6 +386,14 @@ export function validateContractV2(contract: unknown, kinds: { kind: string }[])
   }
   for (const w of c.house?.work_items || []) checkItem(w, 'house')
   for (const w of c.site?.work_items || []) checkItem(w, 'site')
+  // additive (2026-12-02): the pinned worker model and the house pack. Old contracts do not carry them.
+  if (c.worker_model !== undefined && (typeof c.worker_model !== 'string' || !c.worker_model.trim())) out.push('worker_model must be a model name')
+  if (c.house?.context_pack !== undefined && !Array.isArray(c.house.context_pack)) out.push('house.context_pack must be a list')
+  if (Array.isArray(c.house?.context_pack)) {
+    for (const ref of c.house.context_pack) {
+      if (!ref || typeof ref !== 'object' || !ref.slug || typeof ref.slug !== 'string') out.push('house.context_pack entries must carry a slug')
+    }
+  }
   if (c.sha256_intent !== contractSha(c)) out.push('sha256_intent does not match the contract')
   return out
 }

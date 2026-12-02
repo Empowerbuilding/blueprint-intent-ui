@@ -4,10 +4,14 @@ import { NextResponse, type NextRequest } from 'next/server'
 // /api/standards — machine access to the modeling + construction-docs standards.
 // Auth: x-prefill-secret header (PREFILL_SECRET env) — same as the other machine routes.
 //
-// GET  /api/standards            → all active standards
-// GET  /api/standards?slug=...   → one standard (404 if unknown)
-// POST /api/standards            → upsert by slug (Blueprint pushes its own doc
-//                                  updates back so the UI stays current as it learns)
+// GET  /api/standards                      → all active standards
+// GET  /api/standards?slug=...             → one standard (404 if unknown), current live version
+// GET  /api/standards?slug=...&version=N   → that exact version's content, from the version history.
+//                                             The contract's context_pack pins versions; the runner fetches
+//                                             by slug+version at dispatch and hard-stops on a missing pin
+//                                             (never falls back to latest, never summarizes — 2026-12-02).
+// POST /api/standards                      → upsert by slug (Blueprint pushes its own doc
+//                                             updates back so the UI stays current as it learns)
 //   body: { slug, content, title?, description?, category?, note?, source_path?, stage? }
 //   stage: the stage pack the document is a part of (d1_to_d2); a push that does not name one keeps what the document has
 //   categories: modeling | construction_docs | process | components
@@ -32,6 +36,26 @@ export async function GET(request: NextRequest) {
   if (!supabase) return NextResponse.json({ error: 'server not configured' }, { status: 500 })
 
   const slug = request.nextUrl.searchParams.get('slug')
+  const versionParam = request.nextUrl.searchParams.get('version')
+
+  // a pinned fetch: the exact version from the history, for a worker context pack reference.
+  // Missing pin/standard/version = 404 so the runner hard-stops instead of silently reading latest.
+  if (slug && versionParam) {
+    const version = Number(versionParam)
+    if (!Number.isInteger(version) || version < 1) return NextResponse.json({ error: 'version must be a whole number from 1' }, { status: 400 })
+    const { data: std } = await supabase.from('intent_standards').select('id, slug, title').eq('slug', slug).maybeSingle()
+    if (!std) return NextResponse.json({ error: `unknown slug: ${slug}` }, { status: 404 })
+    const { data: ver, error: verErr } = await supabase
+      .from('intent_standards_versions')
+      .select('version, content, note, created_at')
+      .eq('standard_id', std.id)
+      .eq('version', version)
+      .maybeSingle()
+    if (verErr) return NextResponse.json({ error: verErr.message }, { status: 500 })
+    if (!ver) return NextResponse.json({ error: `unknown version: ${slug} v${version}` }, { status: 404 })
+    return NextResponse.json({ slug: std.slug, title: std.title, version: ver.version, content: ver.content, note: ver.note, created_at: ver.created_at })
+  }
+
   let query = supabase
     .from('intent_standards')
     .select('slug, category, title, description, content, format, source_path, stage, version, updated_at')

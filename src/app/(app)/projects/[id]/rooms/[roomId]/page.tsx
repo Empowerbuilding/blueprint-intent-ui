@@ -18,6 +18,7 @@ import { analyseImageAgain } from '@/app/emit-actions'
 import { tidyLayoutDetails } from '@/lib/inspo-analysis'
 import { loadKinds, type KindOption } from '@/lib/model-rules'
 import { ROOM_ROLES, isHouseSection, roleLabel, suggestKind, suggestNeeds2d, type ScanEvidence, suggestRedlineKind, suggestRole, suggestSheetGroup } from '@/lib/vocab'
+import { WORKER_MODEL_DEFAULT, housePack, packForRole, roomFileForRole } from '@/lib/context-pack'
 import { defaultsForRoom, loadDefaults } from '@/lib/defaults'
 import { INSPO_BUCKET, signedUrls } from '@/lib/storage'
 import { Pill } from '@/components/pill'
@@ -301,6 +302,19 @@ export default async function RoomPage({
   const inspoUrls = await signedUrls(supabase, INSPO_BUCKET, images.map((i) => i.storage_path))
   const pictures: Picture[] = images.map((i) => ({ storage_path: i.storage_path, notes: i.notes, details: tidyLayoutDetails(i.layout_details), url: inspoUrls.get(i.storage_path) || null }))
 
+  // worker context pack (2026-12-02): what this room's build agent reads. Derived from the role —
+  // the room file plus the project standards — resolved against the live standards library.
+  const packRefs = isHouse ? housePack() : packForRole(room.role || roleGuess)
+  const { data: packRows } = await supabase
+    .from('intent_standards')
+    .select('slug, title, category, version, updated_at')
+    .in('slug', packRefs.map((p) => p.slug))
+    .eq('active', true)
+  const packBySlug = new Map(((packRows || []) as { slug: string; title: string | null; category: string | null; version: number | null }[]).map((p) => [p.slug, p]))
+  const packDocs = packRefs.map((p) => ({ ...p, ...(packBySlug.get(p.slug) || { title: null, category: null, version: null }) }))
+  const packMissing = packRefs.filter((p) => !packBySlug.has(p.slug)).length
+  const roomFile = isHouse ? null : roomFileForRole(room.role || roleGuess)
+
   // ---- decisions + defaults, one list ----
   const byTopic = new Map<string, Decision[]>()
   for (const d of decisions) byTopic.set(d.topic, [...(byTopic.get(d.topic) || []), d])
@@ -527,6 +541,40 @@ export default async function RoomPage({
                   )}
                 </section>
               )}
+
+              {/* WORKER CONTEXT PACK — what this room's build agent receives (2026-12-02). Derived from the role; baked into the contract at Lock & Emit. */}
+              <section id="pack" className="scroll-mt-32 space-y-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <h2 className="section-title">Worker context pack</h2>
+                  <span className="text-[11px] text-slate-500">what this {isHouse ? 'house build' : 'room\u2019s'} worker reads · attached at Lock &amp; Emit</span>
+                </div>
+                <div className="card p-4 space-y-3 text-sm">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs text-slate-500">Builds on</span>
+                    <span className="px-2 py-0.5 rounded-md bg-gold/15 border border-gold/30 text-gold-light text-[11px] font-semibold">{WORKER_MODEL_DEFAULT}</span>
+                    <span className="text-[11px] text-slate-600">pinned in the contract — the runner must use this model (anthropic every time for now)</span>
+                  </div>
+                  <ul className="divide-y divide-bh-border">
+                    {packDocs.map((d) => (
+                      <li key={d.slug} className="py-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                        <span className="text-slate-200 text-xs font-medium flex-1 min-w-[180px] break-words">{d.title || d.slug}</span>
+                        <span className="text-[11px] text-slate-600">{d.category || 'standard'}</span>
+                        {d.version != null ? <span className="text-[11px] text-gold-light/80">v{d.version}</span> : <span className="text-[11px] text-slate-700">not in library</span>}
+                        <span className="text-[11px] text-slate-700 font-mono">{d.slug}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {!isHouse && !roomFile && room.role ? (
+                    <p className="text-[11px] text-slate-600">
+                      No room-specific file for {roleLabel(room.role)} yet — the pack carries the project standards only. When a room file for
+                      this role is added to the standards library, it attaches here automatically.
+                    </p>
+                  ) : null}
+                  {packMissing > 0 && (
+                    <p className="text-[11px] text-amber-500/80">{packMissing} attached document{packMissing === 1 ? '' : 's'} could not be read from the standards library — fix the slug before emitting.</p>
+                  )}
+                </div>
+              </section>
 
               {/* DECISIONS + DEFAULTS */}
               <section id="decisions" className="scroll-mt-32 space-y-4">

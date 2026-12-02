@@ -62,6 +62,19 @@ export default async function ProjectPage({
   }
 
   const emitted = project.emitted_version || 0
+
+  // sheet-gate rows (2026-12-02): the runner posts per-sheet results as '<sheet>@v<emission>' —
+  // pass -> state 'done', fail -> state 'failed' (the table's own CHECK). Baking the emission version
+  // into the key means a re-emit never overwrites gate history. They render in their own board below,
+  // not in the run-phase list; this board shows the latest emission's gates.
+  const GATE_KEY = /^(.+)@v(\d+)$/
+  const runPhases = phases.filter((p) => !GATE_KEY.test(p.phase_key))
+  const gates = emitted
+    ? phases
+        .filter((p) => GATE_KEY.test(p.phase_key))
+        .filter((p) => Number((p.phase_key.match(GATE_KEY) || [])[2]) === emitted)
+    : []
+
   const processes = await loadProcesses(supabase)
   const proc = processOf(processes, project.process)
   const flow = flowOf(proc)
@@ -163,16 +176,16 @@ export default async function ProjectPage({
         </section>
 
         {/* run phases — live from the runner (POST /api/run-status): what the run is actually doing */}
-        {phases.length > 0 && (
+        {runPhases.length > 0 && (
           <section className="card p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs uppercase tracking-wide text-slate-500">Run phases</span>
               <span className="text-xs text-slate-600">
-                {phases.filter((p) => p.state === 'done').length}/{phases.length} done
+                {runPhases.filter((p) => p.state === 'done').length}/{runPhases.length} done
               </span>
             </div>
             <ol className="space-y-1.5">
-              {phases.map((p) => (
+              {runPhases.map((p) => (
                 <li key={p.phase_key} className="flex flex-wrap items-center gap-3 text-sm">
                   <span
                     className={
@@ -193,6 +206,56 @@ export default async function ProjectPage({
                 </li>
               ))}
             </ol>
+          </section>
+        )}
+
+        {/* sheet gates — per-sheet pass/fail with proof, posted by the runner for the latest emission.
+            A failed gate blocks the wave: the worker cannot mark its own sheet closed. */}
+        {gates.length > 0 && (
+          <section className="card p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs uppercase tracking-wide text-slate-500">Sheet gates · emission v{emitted}</span>
+              <span className="text-xs text-slate-600">
+                {gates.filter((g) => g.state === 'done').length}/{gates.length} passed · {gates.filter((g) => g.state === 'failed').length} failed
+              </span>
+            </div>
+            <ul className="space-y-1.5">
+              {gates.map((g) => {
+                const note = String(g.note || '')
+                const proof = note.startsWith('http')
+                return (
+                  <li key={g.phase_key} className="flex flex-wrap items-center gap-3 text-sm">
+                    <span
+                      className={
+                        'text-[10px] font-mono uppercase tracking-wide px-1.5 py-0.5 rounded ' +
+                        (g.state === 'done'
+                          ? 'bg-emerald-900/60 text-emerald-300'
+                          : g.state === 'failed'
+                            ? 'bg-red-950 text-red-300'
+                            : g.state === 'doing'
+                              ? 'bg-gold text-slate-950'
+                              : 'bg-bh-border/40 text-slate-600')
+                      }
+                    >
+                      {g.state === 'done' ? 'pass' : g.state === 'failed' ? 'fail' : g.state}
+                    </span>
+                    <span className={g.state === 'done' ? 'text-slate-400' : 'text-white font-medium'}>{g.label || g.phase_key.replace(/@v\d+$/, '')}</span>
+                    {note &&
+                      (proof ? (
+                        <a href={note} target="_blank" rel="noreferrer" className="text-xs text-gold-light/90 underline decoration-slate-700 hover:text-gold">
+                          proof
+                        </a>
+                      ) : (
+                        <span className="text-xs text-slate-500">{note}</span>
+                      ))}
+                  </li>
+                )
+              })}
+            </ul>
+            <p className="text-[11px] text-slate-600">
+              Failed gates block the wave from advancing — the worker cannot mark its own sheet closed. Gate rows survive re-emits
+              (keyed to the emission they judged).
+            </p>
           </section>
         )}
 

@@ -6,6 +6,7 @@ import { emitContract } from '@/app/emit-actions'
 import { acceptSuggested2d } from '@/app/typing-actions'
 import { isHouseSection, suggestNeeds2d } from '@/lib/vocab'
 import { buildAndEmit, buildV2 } from '@/lib/emit-core'
+import { WORKER_MODEL_DEFAULT } from '@/lib/context-pack'
 import { EmitButton } from '@/components/emit-button'
 import { loadModelRules } from '@/lib/model-rules'
 import { PageHeader } from '@/components/page-header'
@@ -316,6 +317,18 @@ export default async function EmitPage({
                   {v2.errors.length > 12 && <li className="text-slate-600">…and {v2.errors.length - 12} more</li>}
                 </ul>
               </>
+            )}
+            {v2.ok && v2.contract && (
+              <div className="mt-3 border-t border-bh-border pt-3 space-y-1.5 text-xs text-slate-400">
+                <div>
+                  Worker model: <span className="text-gold-light font-semibold">{v2.contract.worker_model || WORKER_MODEL_DEFAULT}</span> — pinned in the contract; every build worker must run on it.
+                </div>
+                <div>
+                  Context packs: every room carries its standards references —{' '}
+                  {new Set(v2.contract.rooms.flatMap((r) => r.context_pack || []).map((p) => p.slug)).size} documents across this contract
+                  (room files by role + the project standards; see each room card).
+                </div>
+              </div>
             )}
             {set2d != null && (
               <div className={'mt-3 text-xs ' + (set2dfailed ? 'text-amber-300' : 'text-emerald-300')}>

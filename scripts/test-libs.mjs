@@ -364,6 +364,32 @@ eq('inspo: one detail of one picture as the drawing treated it: used, not used w
   const bad = JSON.parse(JSON.stringify(withDetails.contract)); bad.rooms.find((r) => r.section_code === '201').inspo[0].layout_details = ['ok', 4]
   eq('v2 inspo: a contract emitted before the details existed is still valid; details that are not texts are not', [validateContractV2({ ...old, sha256_intent: contractSha(old) }, KINDS), validateContractV2({ ...bad, sha256_intent: contractSha(bad) }, KINDS)], [[], ['room 201: layout_details of a picture must be a list of texts']])
 }
+
+// ---- worker context packs + model pin (2026-12-02, Phase 1 of the card-by-card build) ----
+{
+  const built = buildContractV2(base)
+  const kitchen = built.ok && built.contract.rooms.find((r) => r.section_code === '201')
+  const bedroom = built.ok && built.contract.rooms.find((r) => r.section_code === '203')
+  eq('pack: a kitchen carries its room file plus the project standards; a bedroom carries the project standards only',
+    [kitchen.context_pack?.map((p) => p.slug), bedroom.context_pack?.map((p) => p.slug)],
+    [['room-kitchens', 'design-build-standard', 'd2-graphic-standard', 'detailed-2d-drawings'], ['design-build-standard', 'd2-graphic-standard', 'detailed-2d-drawings']])
+  eq('pack: the house worker carries the project standards, the playbook and the library; the model is pinned on the contract',
+    [built.contract.house.context_pack?.map((p) => p.slug), built.contract.worker_model],
+    [['design-build-standard', 'd2-graphic-standard', 'detailed-2d-drawings', 'd2-playbook', 'component-library', 'library-index'], 'anthropic/claude-fable-5-2'])
+  const pinned = buildContractV2({ ...base, standards: [{ slug: 'room-kitchens', title: 'Room file: Kitchens', version: 6 }] })
+  eq('pack: version pins and titles attach when the live standards rows are passed',
+    pinned.contract.rooms.find((r) => r.section_code === '201').context_pack.find((p) => p.slug === 'room-kitchens'),
+    { slug: 'room-kitchens', title: 'Room file: Kitchens', version: 6 })
+  const old = JSON.parse(JSON.stringify(built.contract))
+  for (const r of old.rooms) delete r.context_pack
+  delete old.worker_model
+  delete old.house.context_pack
+  const bad = JSON.parse(JSON.stringify(built.contract))
+  bad.rooms[0].context_pack = [{ title: 'no slug' }]
+  eq('pack: a contract from before packs existed is still valid; an entry without a slug is not',
+    [validateContractV2({ ...old, sha256_intent: contractSha(old) }, KINDS), validateContractV2({ ...bad, sha256_intent: contractSha(bad) }, KINDS)],
+    [[], ['room 201: every context_pack entry must carry a slug']])
+}
 console.log(fails ? 'FAILED ' + fails : 'ALL PASS')
 process.exit(fails ? 1 : 0)
 
