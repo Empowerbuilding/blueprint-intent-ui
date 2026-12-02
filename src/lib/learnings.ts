@@ -21,7 +21,9 @@ export const learningsSlug = (domain: LessonDomain) => 'learnings-' + (domain ==
 /** the domain docs that attach to a worker's pack: the layer between global and card */
 export const DOMAIN_DOC_SLUGS: Record<LessonDomain, string[]> = {
   interiors: ['interior-design-preplan', 'procedure-revit-bridge-live-casework-wall-build', 'procedure-revit-bridge-live-kitchen-build', 'procedure-revit-bridge-room-interior-sheet', learningsSlug('interiors')],
-  exterior: ['learnings-exterior'], // the elevation/cuts/details standards attach when Blueprint pushes them
+  // the taught Deubner exterior standards — existence-gated: they attach the moment Blueprint
+  // pushes them into the library (they live HERE, never only in his workspace — Michael 23:16)
+  exterior: ['exterior-elevations-cuts-details', 'details-standard', 'deubner-master-procedures', learningsSlug('exterior')],
   site: ['learnings-site'],
   global: [learningsSlug('global')],
 }

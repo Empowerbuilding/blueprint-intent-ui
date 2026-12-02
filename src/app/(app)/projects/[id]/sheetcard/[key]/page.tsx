@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { deriveSheetFacts, orderCards, sheetCards, type SheetCard } from '@/lib/sheet-cards'
 import { deriveCardImpact } from '@/lib/change-orders'
 import { WORKER_MODEL_DEFAULT, PROJECT_STANDARD_SLUGS } from '@/lib/context-pack'
+import { DOMAIN_DOC_SLUGS } from '@/lib/learnings'
 import { PageHeader } from '@/components/page-header'
 import type { ContractV2 } from '@/lib/emit-v2'
 import Link from 'next/link'
@@ -15,23 +16,13 @@ import { notFound } from 'next/navigation'
 // worker on one page — the pack with versions, the model pin, what it runs after,
 // what it feeds, its gates with proofs, and what changed since the last emission.
 
-// domain docs per card family. Interior-family cards already have theirs in the
-// library; the exterior family's standards live in Blueprint's workspace until he
-// pushes them (round 4) — the card says so plainly, never silently omits.
-const DOMAIN_DOCS: Record<string, { slug: string; pendingNote?: string }[]> = {
-  interiors: [
-    { slug: 'interior-design-preplan' },
-    { slug: 'procedure-revit-bridge-live-casework-wall-build' },
-    { slug: 'procedure-revit-bridge-live-kitchen-build' },
-    { slug: 'procedure-revit-bridge-room-interior-sheet' },
-  ],
-}
+// domain docs per card family, from the shared layer map. Interior-family cards already have
+// theirs in the library; the exterior family's taught standards attach the moment Blueprint
+// pushes them (existence-gated — the card says what's pending, never silently omits).
 const EXTERIOR_FAMILY = ['elevations', 'sections', 'details', 'materials', 'energy', 'roof', 'site', 'plans', 'dimensions']
-const EXTERIOR_PENDING = [
-  'EXTERIOR_ELEVATIONS_CUTS_DETAILS.md',
-  'DETAILS_STANDARD.md',
-  'DEUBNER_MASTER_PROCEDURES.md',
-]
+const domainDocSlugsFor = (key: string): string[] =>
+  key === 'interiors' ? DOMAIN_DOC_SLUGS.interiors : EXTERIOR_FAMILY.includes(key) ? DOMAIN_DOC_SLUGS.exterior : []
+const EXTERIOR_PENDING = ['exterior-elevations-cuts-details', 'details-standard', 'deubner-master-procedures']
 
 const PROFILE_LABEL: Record<SheetCard['profile'], string> = {
   additive: 'D1 produced it — additive work (rescan + cleanup)',
@@ -129,8 +120,8 @@ export default async function SheetCardPage({
   const myImpact = impact.get(card.key) || []
 
   // ---- the pack: global standards + domain docs, resolved live ----
-  const domainRefs = DOMAIN_DOCS[card.key] || []
-  const packSlugs: string[] = [...PROJECT_STANDARD_SLUGS, ...domainRefs.map((d) => d.slug)]
+  const domainRefs = domainDocSlugsFor(card.key)
+  const packSlugs: string[] = [...PROJECT_STANDARD_SLUGS, ...domainRefs]
   const { data: packRows } = await supabase
     .from('intent_standards')
     .select('slug, title, version, updated_at')
@@ -197,25 +188,34 @@ export default async function SheetCardPage({
               })}
             </ul>
             <div className="text-[11px] uppercase tracking-wide text-slate-600 pt-2">Domain layer — {card.key === 'interiors' ? 'all interior workers' : EXTERIOR_FAMILY.includes(card.key) ? 'exterior family' : 'this family'}</div>
-            {card.key === 'interiors' ? (
-              <ul className="divide-y divide-bh-border">
-                {domainRefs.map((d) => {
-                  const doc = packBySlug.get(d.slug) as { title?: string | null; version?: number | null } | undefined
-                  return (
-                    <li key={d.slug} className="py-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm">
-                      <span className="text-slate-200 text-xs font-medium flex-1 min-w-[180px]">{doc?.title || d.slug}</span>
-                      {doc?.version != null ? <span className="text-[11px] text-gold-light/80">v{doc.version}</span> : <span className="text-[11px] text-amber-500/80">not in library</span>}
-                      <span className="text-[11px] text-slate-700 font-mono">{d.slug}</span>
-                    </li>
-                  )
-                })}
-              </ul>
-            ) : EXTERIOR_FAMILY.includes(card.key) ? (
-              <p className="text-xs text-slate-500">
-                The exterior domain standards are not in the app library yet — they live in Blueprint&apos;s workspace until he pushes them:{' '}
-                {EXTERIOR_PENDING.join(', ')}. Once pushed, they attach here automatically. Until then this card runs on the global layer + its
-                per-page work orders from the runner&apos;s Deubner manifest.
-              </p>
+            {domainRefs.length ? (
+              <>
+                <ul className="divide-y divide-bh-border">
+                  {domainRefs.map((slug) => {
+                    const doc = packBySlug.get(slug) as { title?: string | null; version?: number | null } | undefined
+                    return (
+                      <li key={slug} className="py-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm">
+                        <span className="text-slate-200 text-xs font-medium flex-1 min-w-[180px]">{doc?.title || slug}</span>
+                        {slug.startsWith('learnings-') ? (
+                          doc?.version != null ? <span className="text-[11px] text-gold-light/80">learnings v{doc.version}</span> : <span className="text-[11px] text-slate-600">not compiled yet — Learnings tab</span>
+                        ) : doc?.version != null ? (
+                          <span className="text-[11px] text-gold-light/80">v{doc.version}</span>
+                        ) : (
+                          <span className="text-[11px] text-amber-500/80">pending push</span>
+                        )}
+                        <span className="text-[11px] text-slate-700 font-mono">{slug}</span>
+                      </li>
+                    )
+                  })}
+                </ul>
+                {EXTERIOR_FAMILY.includes(card.key) && EXTERIOR_PENDING.some((s) => !packBySlug.get(s)) && (
+                  <p className="text-xs text-slate-500">
+                    The taught Deubner exterior standards flagged <span className="text-amber-500/80">pending push</span> live in Blueprint&apos;s workspace
+                    until he pushes them here (POST /api/standards). Standing rule from tonight: standards LIVE in the app — his workspace is a source,
+                    never the home. They attach automatically the moment they land.
+                  </p>
+                )}
+              </>
             ) : (
               <p className="text-xs text-slate-500">No domain documents for this family yet — the global layer plus the runner&apos;s per-page manifest apply.</p>
             )}
