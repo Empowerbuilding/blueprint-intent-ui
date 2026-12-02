@@ -314,6 +314,11 @@ export default async function RoomPage({
   const packDocs = packRefs.map((p) => ({ ...p, ...(packBySlug.get(p.slug) || { title: null, category: null, version: null }) }))
   const packMissing = packRefs.filter((p) => !packBySlug.has(p.slug)).length
   const roomFile = isHouse ? null : roomFileForRole(room.role || roleGuess)
+  // FLAG C (Tony round 2): an open-space room must read as a decision, never as a miss.
+  // Content = scan evidence, active decision lines, or attached pictures.
+  const scan = (((room as { model_state?: ScanEvidence }).model_state || {}) as ScanEvidence) || ({} as ScanEvidence)
+  const hasModeledContent =
+    (scan?.casework || 0) > 0 || (scan?.plumbing_fixtures || 0) > 0 || (scan?.specialty_equipment || 0) > 0 || decisions.filter((d) => d.status === 'active').length > 0 || images.length > 0
 
   // ---- decisions + defaults, one list ----
   const byTopic = new Map<string, Decision[]>()
@@ -554,6 +559,23 @@ export default async function RoomPage({
                     <span className="px-2 py-0.5 rounded-md bg-gold/15 border border-gold/30 text-gold-light text-[11px] font-semibold">{WORKER_MODEL_DEFAULT}</span>
                     <span className="text-[11px] text-slate-600">pinned in the contract — the runner must use this model (anthropic every time for now)</span>
                   </div>
+                  {!isHouse && (
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="text-slate-500">This room:</span>
+                      {room.needs_2d === false ? (
+                        <span className="px-2 py-0.5 rounded-md bg-bh-card border border-bh-border text-slate-300">open space — dimensioned on the plan, no interior sheet</span>
+                      ) : room.sheet_group ? (
+                        <span className="px-2 py-0.5 rounded-md bg-gold/10 border border-gold/25 text-gold-light/90">interior sheet · {room.sheet_group}</span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-md bg-bh-card border border-bh-border text-slate-300">{room.needs_2d === true ? 'interior sheet — group not set yet' : '2D answer not saved yet'}</span>
+                      )}
+                      {room.needs_2d === false && (
+                        <span className="text-[11px] text-slate-600">
+                          {hasModeledContent ? 'your call — this room has content, re-enable 2D if you want it modeled' : 'no modeled content (no casework, fixtures, decisions or inspo found) — not a miss' }
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <ul className="divide-y divide-bh-border">
                     {packDocs.map((d) => (
                       <li key={d.slug} className="py-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">

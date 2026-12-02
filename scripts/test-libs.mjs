@@ -11,6 +11,7 @@ import { SOURCE_MAP, buildContractV2, contractSha, validateContractV2 } from '..
 import { UNREVIEWED, addedEntrySource, addedFolderSource, adoptRoles, adoptUnreviewed, adoptedRoleSource, changedFolderSource, changedPaletteSource, changedRoleSource, changedTextSource, checkText, colourChannel, folderPath, listEntry, missingNumbers, numberSource, roleName, roleNames, ruleFolders, ruleLists, ruleNumbers, rulePalette, ruleRoles, ruleTexts, sameEntry, sameFolder } from '../src/lib/model-rules.ts'
 import { contentOfV1, contentOfV2, sameAsBeingWritten, sameAsEmitted } from '../src/lib/emit-same.ts'
 import { ANALYSIS_PROMPT, LAYOUT_DETAILS_MAX, LAYOUT_DETAIL_CHARS, detailState, inspoUse, mergeTags, parseAnalysis, tidyLayoutDetails } from '../src/lib/inspo-analysis.ts'
+import { sheetCards, orderCards, deriveSheetFacts } from '../src/lib/sheet-cards.ts'
 import fs from 'node:fs'
 let fails = 0
 const canon = (v) => Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v
@@ -389,6 +390,28 @@ eq('inspo: one detail of one picture as the drawing treated it: used, not used w
   eq('pack: a contract from before packs existed is still valid; an entry without a slug is not',
     [validateContractV2({ ...old, sha256_intent: contractSha(old) }, KINDS), validateContractV2({ ...bad, sha256_intent: contractSha(bad) }, KINDS)],
     [[], ['room 201: every context_pack entry must carry a slug']])
+}
+
+// ---- sheet cards (2026-12-02, round 2): the non-interior half as cards, real deps ----
+{
+  const base = sheetCards({ twoStory: false, glassWall: false, balcony: false })
+  eq('cards: the board has the twelve families, core sheets only',
+    [base.length, base.find((c) => c.key === 'plans').sheets, base.find((c) => c.key === 'cover').track, base.find((c) => c.key === 'generalNotes').track, base.find((c) => c.key === 'interiors').track],
+    [12, ['A101.1'], 'terminal', 'terminal', 'interiors'])
+  eq('cards: dependencies are real, not positional (Tony FLAG A)',
+    [base.find((c) => c.key === 'materials').deps, base.find((c) => c.key === 'energy').deps, base.find((c) => c.key === 'sections').deps, base.find((c) => c.key === 'interiors').deps],
+    [['elevations'], ['details'], ['elevations'], ['plans', 'dimensions']])
+  const two = sheetCards({ twoStory: true, glassWall: true, balcony: true })
+  eq('cards: conditional sheets attach to their cards (2-story, glass wall, balcony)',
+    [two.find((c) => c.key === 'plans').sheets, two.find((c) => c.key === 'dimensions').sheets, two.find((c) => c.key === 'elevations').sheets, two.find((c) => c.key === 'details').sheets],
+    [['A101.1', 'A101.2'], ['A102.1', 'A102.2'], ['A104', 'A105', 'A106.2'], ['A106.3', 'A106.6', 'A106.7', 'A106.8', 'A106.7 (balcony)']])
+  const ordered = orderCards(base)
+  eq('cards: main chain first, interiors parallel, terminal pair last',
+    [ordered[0].key, ordered[8].key, ordered[9].key, ordered[10].key, ordered[11].key],
+    ['plans', 'energy', 'interiors', 'generalNotes', 'cover'])
+  eq('cards: facts derive from levels and intent lines',
+    deriveSheetFacts({ roomLevels: ['Level 1.0', 'Level 2.0', null], intentLines: ['window wall at the great room', '2nd floor balcony off the master'] }),
+    { twoStory: true, glassWall: true, balcony: true })
 }
 console.log(fails ? 'FAILED ' + fails : 'ALL PASS')
 process.exit(fails ? 1 : 0)

@@ -5,6 +5,7 @@ import { createStandardRooms, setProjectStatus, deleteProject, setProjectProcess
 import { loadProcesses, processOf, flowOf } from '@/lib/processes'
 import { decisionGaps, decisionFreshness } from '@/lib/decision-gaps'
 import { loadOverview } from '@/lib/overview'
+import { deriveSheetFacts, orderCards, sheetCards, type SheetCard } from '@/lib/sheet-cards'
 import { Pill, REVIEW_STATE_TONE } from '@/components/pill'
 import { PageHeader } from '@/components/page-header'
 import { ProgressTracker, NextStep } from '@/components/progress-tracker'
@@ -32,7 +33,7 @@ export default async function ProjectPage({
   const supabase = await createClient()
   const { data: decisionRows } = await supabase
     .from('intent_decisions')
-    .select('room_id')
+    .select('room_id, topic, value')
     .eq('project_id', id)
     .eq('status', 'active')
 
@@ -74,6 +75,24 @@ export default async function ProjectPage({
         .filter((p) => GATE_KEY.test(p.phase_key))
         .filter((p) => Number((p.phase_key.match(GATE_KEY) || [])[2]) === emitted)
     : []
+
+  // ---- sheet cards (round 2, Tony-approved): the card-per-family board for the
+  // non-interior half. Facts derived from the project itself are display suggestions —
+  // the runner's Deubner manifest stays authoritative.
+  const sheetFacts = deriveSheetFacts({
+    roomLevels: rooms.map((r) => (r as { level?: string | null }).level),
+    intentLines: (decisionRows || []).map((d) => String(d.topic || '') + ' ' + String(d.value || '')),
+  })
+  const board = orderCards(sheetCards(sheetFacts))
+  const cardTitle = new Map(board.map((c) => [c.key, c.title]))
+  const gateSheetOf = (phase_key: string) => String(phase_key || '').split('@')[0]
+  const cardGates = (c: SheetCard) => gates.filter((g) => c.sheets.some((s) => gateSheetOf(g.phase_key) === s.split(' ')[0]))
+  const gateState = (c: SheetCard): 'fail' | 'pass' | 'partial' | 'none' => {
+    const mine = cardGates(c)
+    if (!mine.length) return 'none'
+    if (mine.some((g) => g.state === 'failed')) return 'fail'
+    return mine.every((g) => g.state === 'done') && mine.length >= c.sheets.length ? 'pass' : 'partial'
+  }
 
   const processes = await loadProcesses(supabase)
   const proc = processOf(processes, project.process)
@@ -258,6 +277,57 @@ export default async function ProjectPage({
             </p>
           </section>
         )}
+
+        {/* sheet cards — one card per sheet family, deps encoded (round 2). The non-interior
+            half of the contract gets the same card treatment the rooms have. */}
+        <section className="card p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs uppercase tracking-wide text-slate-500">Sheet cards</span>
+            <span className="text-xs text-slate-600">
+              {board.filter((c) => gateState(c) === 'pass').length}/{board.length} gated · {sheetFacts.twoStory ? '2-story · ' : ''}
+              {sheetFacts.glassWall ? 'glass wall · ' : ''}
+              {sheetFacts.balcony ? 'balcony · ' : ''}
+              auto-detected
+            </span>
+          </div>
+          <ol className="space-y-1.5">
+            {board.map((c) => {
+              const gs = gateState(c)
+              return (
+                <li key={c.key} className="flex flex-wrap items-center gap-2.5 text-sm py-1 border-b border-bh-border/50 last:border-0">
+                  <span
+                    className={'text-[10px] font-mono uppercase tracking-wide px-1.5 py-0.5 rounded shrink-0 ' +
+                      (gs === 'fail'
+                        ? 'bg-red-950 text-red-300'
+                        : gs === 'pass'
+                          ? 'bg-emerald-900/60 text-emerald-300'
+                          : gs === 'partial'
+                            ? 'bg-gold/20 text-gold-light'
+                            : 'bg-bh-border/40 text-slate-600')}
+                  >
+                    {gs === 'fail' ? 'fail' : gs === 'pass' ? 'pass' : gs === 'partial' ? 'in gate' : c.track === 'terminal' ? 'last' : c.track === 'interiors' ? 'parallel' : c.profile}
+                  </span>
+                  <span className="text-white font-medium min-w-[140px]">{c.title}</span>
+                  <span className="flex flex-wrap gap-1">
+                    {c.sheets.map((s) => (
+                      <span key={s} className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-bh-card text-slate-400">{s}</span>
+                    ))}
+                  </span>
+                  <span className="text-[11px] text-slate-600">
+                    {c.deps.length ? 'after ' + c.deps.map((d) => cardTitle.get(d) || d).join(' + ') : c.track === 'terminal' ? 'terminal — own trigger' : 'independent'}
+                  </span>
+                  <span className="ml-auto text-[11px] text-slate-600 truncate max-w-[220px]" title={c.note + ' — gate: ' + c.benchmark}>
+                    {c.note}
+                  </span>
+                </li>
+              )
+            })}
+          </ol>
+          <p className="text-[11px] text-slate-600">
+            Each card = one worker + one gate set ({`D1 additive`} cards are rescan/cleanup; D2 cards build from scratch). Deps are real
+            dependencies, not just order. Gate results arrive here as the runner posts them (sheet@v{emitted || 'N'}).
+          </p>
+        </section>
 
         {gaps.length > 0 && (
           <div className="bg-amber-950/40 border border-amber-800/70 rounded-lg px-4 py-3 text-sm text-amber-200">
