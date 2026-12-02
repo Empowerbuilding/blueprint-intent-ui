@@ -44,6 +44,11 @@ const cardsForKind = (kind: string): string[] => {
   return ['interiors']
 }
 
+/** the inverse routing: does a line of this kind of work reach this card's worker? Exported for
+ *  the card pages — the SAME map drives drift amber and the fed-lines display, one truth. */
+export const cardAcceptsKind = (cardKey: string, kind: string): boolean =>
+  !!kind && cardsForKind(kind).includes(cardKey)
+
 export type CurrentRoom = {
   section_code: string
   name: string

@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { createClient } from '@/lib/supabase/server'
 import { deriveSheetFacts, orderCards, sheetCards, type SheetCard } from '@/lib/sheet-cards'
-import { deriveCardImpact } from '@/lib/change-orders'
+import { deriveCardImpact, cardAcceptsKind } from '@/lib/change-orders'
 import { WORKER_MODEL_DEFAULT, PROJECT_STANDARD_SLUGS } from '@/lib/context-pack'
 import { DOMAIN_DOC_SLUGS } from '@/lib/learnings'
 import { PageHeader } from '@/components/page-header'
@@ -51,7 +51,7 @@ export default async function SheetCardPage({
     .order('sort_order')
   const { data: decisionRows } = await supabase
     .from('intent_decisions')
-    .select('room_id, topic, value, kind')
+    .select('room_id, topic, value, kind, source, source_ref')
     .eq('project_id', id)
     .eq('status', 'active')
   const { data: phaseRows } = await supabase
@@ -160,6 +160,70 @@ export default async function SheetCardPage({
               <li className="text-slate-600">Re-emit to re-run and re-gate this card.</li>
             </ul>
           )}
+        </section>
+
+        {/* what feeds this card — the intent data, not just the standards (Michael 23:16:
+            'what all is going to be fed to the worker? I thought it was more than this'). Same
+            kind-routing that drives drift amber: one truth. */}
+        <section className="card p-5 space-y-3">
+          <h2 className="section-title">What feeds this card</h2>
+
+          {/* the specs anchor it depends on */}
+          {['elevations', 'sections', 'details', 'materials', 'energy'].includes(card.key) && (
+            <div className="space-y-1 text-sm">
+              <div className="text-[11px] uppercase tracking-wide text-slate-600">The build-specs anchor (this card hard-stops without it)</div>
+              {specConfirmed && Object.keys(specFields).length ? (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="px-1.5 py-0.5 rounded bg-gold text-slate-950 text-[10px] font-mono uppercase">confirmed</span>
+                  {['state', 'climate-zone', 'framing', 'envelope', 'roof'].filter((f) => specFields[f]).map((f) => (
+                    <span key={f} className="text-slate-300">{f.replace('-', ' ')}: <span className="text-slate-400">{specFields[f]}</span></span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-amber-400/90">The anchor is not confirmed yet — fill and confirm it on the House-Level card before this card can run.</p>
+              )}
+            </div>
+          )}
+
+          {/* the intent lines routed to this card by kind of work */}
+          {(() => {
+            const roomCode = new Map((rooms || []).map((r) => [String(r.id), String(r.section_code)]))
+            const fed = (decisionRows || []).filter((d) => cardAcceptsKind(card.key, (d as { kind?: string | null }).kind || ''))
+            return (
+              <div className="space-y-1 text-sm">
+                <div className="text-[11px] uppercase tracking-wide text-slate-600">
+                  The intent lines that drive this work{fed.length ? ' — ' + fed.length + ' line' + (fed.length === 1 ? '' : 's') : ''}
+                </div>
+                {fed.length ? (
+                  <ul className="divide-y divide-bh-border max-h-64 overflow-y-auto">
+                    {fed.map((d, i) => {
+                      const code = d.room_id ? roomCode.get(String(d.room_id)) || '' : 'HOUSE'
+                      const kind = (d as { kind?: string | null }).kind || 'untyped'
+                      return (
+                        <li key={i} className="py-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                          <span className="text-slate-200 text-xs">{String(d.topic || '')}: {String(d.value || '')}</span>
+                          <span className="text-[10px] font-mono px-1 rounded bg-bh-card text-slate-500">{code}</span>
+                          <span className="text-[10px] font-mono text-slate-600">{kind}</span>
+                          {(d as { source_ref?: string | null }).source_ref && <span className="text-[11px] text-slate-600">{(d as { source_ref?: string | null }).source_ref}</span>}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-slate-500">No intent lines route to this card yet — house-level lines and kind-matched lines appear here as they land.</p>
+                )}
+              </div>
+            )
+          })()}
+
+          {/* cross-cutting references: the plans every worker reads */}
+          <div className="space-y-1 text-sm">
+            <div className="text-[11px] uppercase tracking-wide text-slate-600">Cross-cutting references — every worker reads these</div>
+            <p className="text-xs text-slate-500">
+              The floor plan + dimension plan (where the notes and detail lines live), the model itself, and the worker&apos;s own working views for
+              sections. The runner references them at dispatch; the worker builds its own section views as standard practice.
+            </p>
+          </div>
         </section>
 
         {/* what the worker gets */}
