@@ -395,20 +395,20 @@ eq('inspo: one detail of one picture as the drawing treated it: used, not used w
 // ---- sheet cards (2026-12-02, round 2): the non-interior half as cards, real deps ----
 {
   const base = sheetCards({ twoStory: false, glassWall: false, balcony: false })
-  eq('cards: the board has the twelve families, core sheets only',
-    [base.length, base.find((c) => c.key === 'plans').sheets, base.find((c) => c.key === 'cover').track, base.find((c) => c.key === 'generalNotes').track, base.find((c) => c.key === 'interiors').track],
-    [12, ['A101.1'], 'terminal', 'terminal', 'interiors'])
+  eq('cards: the board has the thirteen families (specs anchor included), core sheets only',
+    [base.length, base.find((c) => c.key === 'plans').sheets, base.find((c) => c.key === 'buildSpecs').deps, base.find((c) => c.key === 'cover').track, base.find((c) => c.key === 'generalNotes').track, base.find((c) => c.key === 'interiors').track],
+    [13, ['A101.1'], ['plans', 'dimensions'], 'terminal', 'terminal', 'interiors'])
   eq('cards: dependencies are real, not positional (Tony FLAG A)',
-    [base.find((c) => c.key === 'materials').deps, base.find((c) => c.key === 'energy').deps, base.find((c) => c.key === 'sections').deps, base.find((c) => c.key === 'interiors').deps],
-    [['elevations'], ['details'], ['elevations'], ['plans', 'dimensions']])
+    [base.find((c) => c.key === 'materials').deps, base.find((c) => c.key === 'energy').deps, base.find((c) => c.key === 'sections').deps, base.find((c) => c.key === 'elevations').deps, base.find((c) => c.key === 'interiors').deps],
+    [['elevations'], ['details'], ['elevations'], ['buildSpecs'], ['plans', 'dimensions']])
   const two = sheetCards({ twoStory: true, glassWall: true, balcony: true })
   eq('cards: conditional sheets attach to their cards (2-story, glass wall, balcony)',
     [two.find((c) => c.key === 'plans').sheets, two.find((c) => c.key === 'dimensions').sheets, two.find((c) => c.key === 'elevations').sheets, two.find((c) => c.key === 'details').sheets],
     [['A101.1', 'A101.2'], ['A102.1', 'A102.2'], ['A104', 'A105', 'A106.2'], ['A106.3', 'A106.6', 'A106.7', 'A106.8', 'A106.7 (balcony)']])
   const ordered = orderCards(base)
   eq('cards: main chain first, interiors parallel, terminal pair last',
-    [ordered[0].key, ordered[8].key, ordered[9].key, ordered[10].key, ordered[11].key],
-    ['plans', 'energy', 'interiors', 'generalNotes', 'cover'])
+    [ordered[0].key, ordered[4].key, ordered[9].key, ordered[10].key, ordered[11].key, ordered[12].key],
+    ['plans', 'buildSpecs', 'energy', 'interiors', 'generalNotes', 'cover'])
   eq('cards: facts derive from levels and intent lines',
     deriveSheetFacts({ roomLevels: ['Level 1.0', 'Level 2.0', null], intentLines: ['window wall at the great room', '2nd floor balcony off the master'] }),
     { twoStory: true, glassWall: true, balcony: true })
