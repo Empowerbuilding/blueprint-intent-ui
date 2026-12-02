@@ -21,6 +21,8 @@ import { tidyLayoutDetails } from '@/lib/inspo-analysis'
 import { loadKinds, type KindOption } from '@/lib/model-rules'
 import { ROOM_ROLES, isHouseSection, roleLabel, suggestKind, suggestNeeds2d, type ScanEvidence, suggestRedlineKind, suggestRole, suggestSheetGroup } from '@/lib/vocab'
 import { WORKER_MODEL_DEFAULT, housePack, packForRole, roomFileForRole } from '@/lib/context-pack'
+import { engineState } from '@/lib/canvas/engine'
+import { sheetProxyUrl, type RoomCanvasEntry } from '@/lib/canvas/types'
 import { defaultsForRoom, loadDefaults } from '@/lib/defaults'
 import { INSPO_BUCKET, signedUrls } from '@/lib/storage'
 import { Pill } from '@/components/pill'
@@ -331,6 +333,29 @@ export default async function RoomPage({
   const hasModeledContent =
     (scan?.casework || 0) > 0 || (scan?.plumbing_fixtures || 0) > 0 || (scan?.specialty_equipment || 0) > 0 || decisions.filter((d) => d.status === 'active').length > 0 || images.length > 0
 
+  // current 2D intent, straight from the canvas engine (Michael 2026-12-02): the card shows the
+  // LATEST sheet — engine sheet files are versioned and immutable, so past intents can never mix
+  // in. Re-render or re-approve in the canvas and this card shows the new sheet. Engine down = the
+  // card says so; the page never breaks.
+  let canvasSheet: RoomCanvasEntry | null = null
+  let engineDown = false
+  try {
+    const engineRes = await engineState(id)
+    if (engineRes.ok) {
+      const data = engineRes.data as { rooms?: RoomCanvasEntry[]; defaultRoomId?: string }
+      const roomsArr = data.rooms || []
+      canvasSheet = isHouse
+        ? roomsArr.find((r) => /floor\s*plan|whole[-\s]?house/i.test(`${r.name} ${r.category}`)) ??
+          roomsArr.find((r) => r.id === data.defaultRoomId) ??
+          null
+        : roomsArr.find((r) => r.code === room.section_code) ?? null
+    } else {
+      engineDown = true
+    }
+  } catch {
+    engineDown = true
+  }
+
   // ---- decisions + defaults, one list ----
   const byTopic = new Map<string, Decision[]>()
   for (const d of decisions) byTopic.set(d.topic, [...(byTopic.get(d.topic) || []), d])
@@ -598,6 +623,42 @@ export default async function RoomPage({
                   </div>
                 </section>
               )}
+
+              {/* CURRENT 2D INTENT — the latest canvas sheet on the card itself (Michael 2026-12-02 22:48):
+                  no digging through the Canvas tab for the PNG. Versioned immutable files mean past
+                  intents never mix in; this updates automatically when the canvas changes. */}
+              <section id="intent-image" className="scroll-mt-32 space-y-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <h2 className="section-title">Current 2D intent</h2>
+                  <span className="text-[11px] text-slate-500">
+                    {canvasSheet
+                      ? [
+                          canvasSheet.roomVersion || '',
+                          canvasSheet.status === 'approved' ? 'approved ✓ locked' : canvasSheet.status === 'frozen' ? 'locked' : canvasSheet.status || 'draft',
+                        ]
+                            .filter(Boolean)
+                            .join(' · ')
+                      : engineDown
+                        ? 'canvas engine unreachable — open the Canvas tab'
+                        : 'not drawn yet'}
+                  </span>
+                </div>
+                {canvasSheet?.sheetFile ? (
+                  <a href={'/projects/' + id + '/canvas'} className="block card p-2 hover:border-gold/40 transition-colors">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={sheetProxyUrl(canvasSheet.sheetFile)} alt={'Latest canvas sheet for ' + room.name} className="w-full rounded-md" draggable={false} />
+                    <span className="block text-[11px] text-slate-600 pt-1.5 px-1">
+                      The latest sheet — always current on this card; past versions never mix in. Click to open the studio.
+                    </span>
+                  </a>
+                ) : (
+                  <p className="card p-4 text-xs text-slate-600">
+                    {engineDown
+                      ? 'The canvas engine could not be reached — this card shows the sheet again as soon as it is back.'
+                      : 'No canvas sheet for this room yet — draw it in the Canvas tab and it appears here automatically.'}
+                  </p>
+                )}
+              </section>
 
               {/* WORKER CONTEXT PACK — what this room's build agent receives (2026-12-02). Derived from the role; baked into the contract at Lock & Emit. */}
               <section id="pack" className="scroll-mt-32 space-y-3">
