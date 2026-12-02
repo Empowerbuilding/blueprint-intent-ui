@@ -11,7 +11,7 @@
 
 import { createHash } from 'node:crypto'
 import { CONTEXT_KIND, SHELL_KINDS, isHouseSection, normaliseRole, tidyName } from './vocab.ts'
-import { WORKER_MODEL_DEFAULT, housePack, packForRole, PROJECT_STANDARD_SLUGS, type PackRef } from './context-pack.ts'
+import { WORKER_MODEL_DEFAULT, housePack, packForRole, domainPackForRole, PROJECT_STANDARD_SLUGS, type PackRef } from './context-pack.ts'
 import { tidyLayoutDetails } from './inspo-analysis.ts'
 
 export const V2_SCHEMA = 'intent-contract/2.1'
@@ -93,6 +93,10 @@ export type V2Room = {
   /** additive (2026-12-02): the learned standards docs this room's worker receives. References only —
    *  content stays in intent_standards; the runner fetches by slug at dispatch. Older contracts do not carry it. */
   context_pack?: PackRef[]
+  /** additive (round 4): the DOMAIN layer — the docs every worker of this domain shares (interior pre-plan,
+   *  procedures, the compiled learnings-<domain> doc). The runner reads the hierarchy from the contract;
+   *  it never re-derives it. Older contracts do not carry it. */
+  domain_pack?: PackRef[]
 }
 export type ContractV2 = {
   schema: string
@@ -305,6 +309,13 @@ export function buildContractV2(input: {
       context: context.get(r.section_code) || [],
       opens: opensOf((o) => !!o.room_id && roomById.get(o.room_id)?.section_code === r.section_code),
       context_pack: refine(packForRole(role)),
+      domain_pack: (() => {
+        const d = domainPackForRole(role)
+        // the compiled learnings doc joins only when it exists in the live standards rows —
+        // a missing doc must never 404 a runner (progressive activation: compile it, next emit attaches it)
+        const learnings = d.optional.filter((s) => stdBySlug.has(s)).map((s) => ({ slug: s }))
+        return [...d.refs, ...learnings]
+      })(),
       inspo: input.images
         .filter((i) => !!i.room_id && roomById.get(i.room_id)?.section_code === r.section_code)
         .map((i) => ({ storage_path: i.storage_path, notes: i.notes, tags: i.tags || [], layout_details: tidyLayoutDetails(i.layout_details) })),
@@ -398,6 +409,13 @@ export function validateContractV2(contract: unknown, kinds: { kind: string }[])
     if (Array.isArray(r.context_pack)) {
       for (const ref of r.context_pack) {
         if (!ref || typeof ref !== 'object' || !ref.slug || typeof ref.slug !== 'string') out.push(at + ': every context_pack entry must carry a slug')
+      }
+    }
+    // additive (round 4): the domain layer. Old contracts do not carry it.
+    if (r.domain_pack !== undefined && !Array.isArray(r.domain_pack)) out.push(at + ': domain_pack must be a list')
+    if (Array.isArray(r.domain_pack)) {
+      for (const ref of r.domain_pack) {
+        if (!ref || typeof ref !== 'object' || !ref.slug || typeof ref.slug !== 'string') out.push(at + ': every domain_pack entry must carry a slug')
       }
     }
     for (const w of r.work_items) {

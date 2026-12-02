@@ -13,6 +13,8 @@ import { contentOfV1, contentOfV2, sameAsBeingWritten, sameAsEmitted } from '../
 import { ANALYSIS_PROMPT, LAYOUT_DETAILS_MAX, LAYOUT_DETAIL_CHARS, detailState, inspoUse, mergeTags, parseAnalysis, tidyLayoutDetails } from '../src/lib/inspo-analysis.ts'
 import { sheetCards, orderCards, deriveSheetFacts } from '../src/lib/sheet-cards.ts'
 import { deriveCardImpact } from '../src/lib/change-orders.ts'
+import { domainOfLesson, compileDomainDoc, learningsSlug } from '../src/lib/learnings.ts'
+import { domainOfRole, domainPackForRole as domainPackOfRole } from '../src/lib/context-pack.ts'
 import fs from 'node:fs'
 let fails = 0
 const canon = (v) => Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v
@@ -454,6 +456,25 @@ eq('inspo: one detail of one picture as the drawing treated it: used, not used w
     ['buildSpecs', 'details', 'elevations', 'energy', 'materials', 'sections'])
   eq('drift: no last emission = nothing stale (first emit)',
     [...deriveCardImpact({ last: null, rooms: mkRooms(), houseLines: [], specs }).keys()], [])
+}
+
+// ---- learnings (round 4, Tony-corrected): ledger -> compiled domain projections ----
+{
+  eq('learnings: domain heuristics from the lesson own words',
+    [domainOfLesson({ kind: 'construction_docs', title: 'eave dims must be top-of-framing', what_happened: null, accepted_rule: null, proposed_rule: null, source_ref: null }),
+     domainOfLesson({ kind: 'modeling', title: 'kitchen island clearances', what_happened: 'island drawer hit the sink', accepted_rule: null, proposed_rule: null, source_ref: 'kitchen' }),
+     domainOfLesson({ kind: 'process', title: 'worker brief flow', what_happened: null, accepted_rule: null, proposed_rule: null, source_ref: null }),
+     domainOfLesson({ kind: 'modeling', title: 'site grading', what_happened: null, accepted_rule: null, proposed_rule: null, source_ref: 'driveway' })],
+    ['exterior', 'interiors', 'global', 'site'])
+  eq('learnings: interior roles get the interior domain; site roles get none',
+    [domainOfRole('kitchen'), domainOfRole('bath'), domainOfRole('site'), domainOfRole(null)],
+    ['interiors', 'interiors', null, null])
+  eq('learnings: the domain pack carries the static docs; the compiled learnings doc is optional (existence-gated)',
+    [domainPackOfRole('kitchen').refs.map((r) => r.slug), domainPackOfRole('kitchen').optional, domainPackOfRole('patio')],
+    [['interior-design-preplan', 'procedure-revit-bridge-live-casework-wall-build', 'procedure-revit-bridge-live-kitchen-build', 'procedure-revit-bridge-room-interior-sheet'], [learningsSlug('interiors')], { refs: [], optional: [] }])
+  eq('learnings: the compiled doc is verbatim with provenance, never summarized',
+    compileDomainDoc('interiors', [{ id: 'x', kind: 'modeling', title: 'Island drawers', what_happened: 'Drawer hit the sink', accepted_rule: 'Check drawer swing before placing', proposed_rule: null, project_name: 'S-26', source: 'michael', source_ref: 'meeting 11/14', accepted_at: null, created_at: null }]).split('\n').filter(Boolean).slice(0, 6),
+    ['# Learnings — interiors (compiled from the lessons ledger)', '_Verbatim, never summarized. Compiled from accepted intent_lessons rows; the ledger stays the capture store._', '## 1. Island drawers', '- What happened: Drawer hit the sink', '- Rule: Check drawer swing before placing', '- Provenance: michael · meeting 11/14 · S-26'])
 }
 console.log(fails ? 'FAILED ' + fails : 'ALL PASS')
 process.exit(fails ? 1 : 0)

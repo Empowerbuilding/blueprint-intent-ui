@@ -20,7 +20,7 @@ import { analyseImageAgain } from '@/app/emit-actions'
 import { tidyLayoutDetails } from '@/lib/inspo-analysis'
 import { loadKinds, type KindOption } from '@/lib/model-rules'
 import { ROOM_ROLES, isHouseSection, roleLabel, suggestKind, suggestNeeds2d, type ScanEvidence, suggestRedlineKind, suggestRole, suggestSheetGroup } from '@/lib/vocab'
-import { WORKER_MODEL_DEFAULT, housePack, packForRole, roomFileForRole } from '@/lib/context-pack'
+import { WORKER_MODEL_DEFAULT, housePack, packForRole, roomFileForRole, domainPackForRole } from '@/lib/context-pack'
 import { engineState } from '@/lib/canvas/engine'
 import { sheetProxyUrl, type RoomCanvasEntry } from '@/lib/canvas/types'
 import { defaultsForRoom, loadDefaults } from '@/lib/defaults'
@@ -309,10 +309,12 @@ export default async function RoomPage({
   // worker context pack (2026-12-02): what this room's build agent reads. Derived from the role —
   // the room file plus the project standards — resolved against the live standards library.
   const packRefs = isHouse ? housePack() : packForRole(room.role || roleGuess)
+  const domainPack = domainPackForRole(room.role || roleGuess)
+  const domainSlugs = [...domainPack.refs.map((r) => r.slug), ...domainPack.optional]
   const { data: packRows } = await supabase
     .from('intent_standards')
     .select('slug, title, category, version, updated_at')
-    .in('slug', packRefs.map((p) => p.slug))
+    .in('slug', [...packRefs.map((p) => p.slug), ...domainSlugs])
     .eq('active', true)
   const packBySlug = new Map(((packRows || []) as { slug: string; title: string | null; category: string | null; version: number | null }[]).map((p) => [p.slug, p]))
   const packDocs = packRefs.map((p) => ({ ...p, ...(packBySlug.get(p.slug) || { title: null, category: null, version: null }) }))
@@ -689,16 +691,44 @@ export default async function RoomPage({
                       )}
                     </div>
                   )}
-                  <ul className="divide-y divide-bh-border">
+                  <div className="divide-y divide-bh-border">
+                    {domainSlugs.length > 0 && (
+                      <div className="pt-1.5 pb-1.5">
+                        <div className="text-[10px] uppercase tracking-wide text-slate-600 mb-1">Domain layer — shared by every interior worker</div>
+                        <div className="divide-y divide-bh-border">
+                          {domainSlugs.map((s) => {
+                            const d = packBySlug.get(s)
+                            return (
+                              <div key={s} className="py-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                                <span className="text-slate-200 text-xs font-medium flex-1 min-w-[180px] break-words">{d?.title || s}</span>
+                                {s.startsWith('learnings-') ? (
+                                  d ? (
+                                    <span className="text-[11px] text-gold-light/80">learnings v{d.version}</span>
+                                  ) : (
+                                    <span className="text-[11px] text-slate-600">not compiled yet — Learnings tab</span>
+                                  )
+                                ) : d?.version != null ? (
+                                  <span className="text-[11px] text-gold-light/80">v{d.version}</span>
+                                ) : (
+                                  <span className="text-[11px] text-amber-500/80">not in library</span>
+                                )}
+                                <span className="text-[11px] text-slate-700 font-mono">{s}</span>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )}
+                    <div className="text-[10px] uppercase tracking-wide text-slate-600 pt-1">Global layer — every worker</div>
                     {packDocs.map((d) => (
-                      <li key={d.slug} className="py-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                      <div key={d.slug} className="py-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
                         <span className="text-slate-200 text-xs font-medium flex-1 min-w-[180px] break-words">{d.title || d.slug}</span>
                         <span className="text-[11px] text-slate-600">{d.category || 'standard'}</span>
                         {d.version != null ? <span className="text-[11px] text-gold-light/80">v{d.version}</span> : <span className="text-[11px] text-slate-700">not in library</span>}
                         <span className="text-[11px] text-slate-700 font-mono">{d.slug}</span>
-                      </li>
+                      </div>
                     ))}
-                  </ul>
+                  </div>
                   {!isHouse && !roomFile && room.role ? (
                     <p className="text-[11px] text-slate-600">
                       No room-specific file for {roleLabel(room.role)} yet — the pack carries the project standards only. When a room file for

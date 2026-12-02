@@ -10,6 +10,7 @@ const ITEMS: { href: string; label: string; match: (path: string) => boolean }[]
   { href: '/canvas', label: 'Canvas', match: (p) => p.startsWith('/canvas') },
   { href: '/rulebook/checks', label: 'Rulebook', match: (p) => p.startsWith('/rulebook') },
   { href: '/library', label: 'Library', match: (p) => p.startsWith('/library') },
+  { href: '/learnings', label: 'Learnings', match: (p) => p.startsWith('/learnings') },
   { href: '/blueprint', label: 'Blueprint', match: (p) => p.startsWith('/blueprint') },
 ]
 

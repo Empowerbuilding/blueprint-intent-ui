@@ -12,6 +12,7 @@
 // only: scripts/test-libs.mjs imports emit-v2, which imports this file.
 
 import type { RoomRole } from './vocab.ts'
+import { DOMAIN_DOC_SLUGS, type LessonDomain } from './learnings.ts'
 
 /** the model the contract pins for every build worker. Anthropic every time for now (Michael 2026-12-02). */
 export const WORKER_MODEL_DEFAULT = 'anthropic/claude-fable-5-2'
@@ -58,4 +59,25 @@ export function packForRole(role: string | null | undefined): PackRef[] {
 /** the context pack the house-level worker receives */
 export function housePack(): PackRef[] {
   return [...PROJECT_STANDARD_SLUGS, ...HOUSE_EXTRA_SLUGS].map((slug) => ({ slug }))
+}
+
+// ---- the domain layer (round 4): between global and card. Interior rooms share the
+// interior docs; the compiled learnings-<domain> doc joins the layer once it exists
+// (the caller's live standards rows decide existence — a missing doc never 404s a runner). ----
+
+const INTERIOR_ROLE_SET = new Set<string>(['kitchen', 'pantry', 'dining', 'great', 'living', 'game-room', 'bar', 'office', 'entry', 'foyer', 'hallway', 'stair', 'loft', 'primary-bedroom', 'bedroom', 'primary-bath', 'bath', 'closet', 'wic', 'sauna', 'mud', 'laundry', 'mech', 'storage', 'safe', 'garage', 'workshop', 'gym', 'adu'])
+
+/** which domain a room's worker belongs to. null = no domain documents (site/patio roles ride the global layer) */
+export function domainOfRole(role: string | null | undefined): LessonDomain | null {
+  if (!role) return null
+  if (INTERIOR_ROLE_SET.has(role)) return 'interiors'
+  return null
+}
+
+/** the domain layer for a role: static domain docs + the compiled learnings doc (marked optional — attached only when it exists) */
+export function domainPackForRole(role: string | null | undefined): { refs: PackRef[]; optional: string[] } {
+  const domain = domainOfRole(role)
+  if (!domain) return { refs: [], optional: [] }
+  const slugs = DOMAIN_DOC_SLUGS[domain]
+  return { refs: slugs.filter((s) => !s.startsWith('learnings-')).map((slug) => ({ slug })), optional: slugs.filter((s) => s.startsWith('learnings-')) }
 }
