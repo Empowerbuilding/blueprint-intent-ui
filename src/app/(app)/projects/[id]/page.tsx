@@ -398,6 +398,7 @@ export default async function ProjectPage({
               const impact = impactList(c.key)
               return (
                 <li key={c.key} className="flex flex-wrap items-center gap-2.5 text-sm py-1 border-b border-bh-border/50 last:border-0">
+                  <Link href={'/projects/' + id + '/sheetcard/' + c.key} className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0 hover:opacity-90">
                   <span
                     className={'text-[10px] font-mono uppercase tracking-wide px-1.5 py-0.5 rounded shrink-0 ' +
                       (stale
@@ -428,6 +429,7 @@ export default async function ProjectPage({
                   <span className="ml-auto text-[11px] text-slate-600 truncate max-w-[220px]" title={c.note + ' — gate: ' + c.benchmark}>
                     {c.note}
                   </span>
+                  </Link>
                   {stale && impact.length > 0 && (
                     <span className="text-[11px] text-gold-light/80 basis-full sm:basis-auto" title={impact.map((n) => n.entity + ' — ' + n.detail).join('\n')}>
                       {impact.length} change{impact.length === 1 ? '' : 's'} since v{emitted} — re-emit to re-run this card
