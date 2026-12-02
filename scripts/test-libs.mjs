@@ -12,6 +12,7 @@ import { UNREVIEWED, addedEntrySource, addedFolderSource, adoptRoles, adoptUnrev
 import { contentOfV1, contentOfV2, sameAsBeingWritten, sameAsEmitted } from '../src/lib/emit-same.ts'
 import { ANALYSIS_PROMPT, LAYOUT_DETAILS_MAX, LAYOUT_DETAIL_CHARS, detailState, inspoUse, mergeTags, parseAnalysis, tidyLayoutDetails } from '../src/lib/inspo-analysis.ts'
 import { sheetCards, orderCards, deriveSheetFacts } from '../src/lib/sheet-cards.ts'
+import { deriveCardImpact } from '../src/lib/change-orders.ts'
 import fs from 'node:fs'
 let fails = 0
 const canon = (v) => Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v
@@ -433,6 +434,26 @@ eq('inspo: one detail of one picture as the drawing treated it: used, not used w
   eq('specs: a contract from before the block existed is still valid; an empty field key is not',
     [validateContractV2({ ...old, sha256_intent: contractSha(old) }, KINDS).length, validateContractV2({ ...bad, sha256_intent: contractSha(bad) }, KINDS).length],
     [0, ['house.build_specs.fields entries must be non-empty texts']].length === 2 ? [0, 1] : [0, 1])
+}
+
+// ---- change orders (round 3, item 2): itemized per-entity card impact ----
+{
+  const last = { rooms: [{ section_code: '201', role: 'kitchen', needs_2d: true, level: 'Level 1', sheet_group: 'Kitchen', work_items: [{ kind: 'casework.place', summary: 'island: 84 x 42 island' }], context: [] }], house: { work_items: [], context: [], build_specs: { fields: { state: 'TX' }, confirmed: true } } }
+  const mkRooms = (over = {}) => [{ section_code: '201', name: 'Kitchen', role: 'kitchen', needs_2d: true, level: 'Level 1', sheet_group: 'Kitchen', shell_changed: false, lines: [{ text: 'island: 84 x 42 island', kind: 'casework.place' }], ...over }]
+  const specs = { fields: { state: 'TX' }, confirmed: true }
+  eq('drift: an unchanged project marks nothing stale',
+    [...deriveCardImpact({ last, rooms: mkRooms(), houseLines: [], specs }).keys()], [])
+  eq('drift: a changed room line dirties interiors only (casework change)',
+    [...deriveCardImpact({ last, rooms: mkRooms({ lines: [{ text: 'island: 96 x 42 island', kind: 'casework.place' }] }), houseLines: [], specs }).keys()],
+    ['interiors'])
+  eq('drift: a shell change dirties the whole D2 chain (plans, dims, elevations, sections, details + interiors)',
+    [...deriveCardImpact({ last, rooms: mkRooms({ shell_changed: true }), houseLines: [], specs }).keys()].sort(),
+    ['details', 'dimensions', 'elevations', 'interiors', 'plans', 'sections'])
+  eq('drift: a specs edit dirties the anchor + every downstream card, never the plans',
+    [...deriveCardImpact({ last, rooms: mkRooms(), houseLines: [], specs: { fields: { state: 'CA' }, confirmed: false } }).keys()].sort(),
+    ['buildSpecs', 'details', 'elevations', 'energy', 'materials', 'sections'])
+  eq('drift: no last emission = nothing stale (first emit)',
+    [...deriveCardImpact({ last: null, rooms: mkRooms(), houseLines: [], specs }).keys()], [])
 }
 console.log(fails ? 'FAILED ' + fails : 'ALL PASS')
 process.exit(fails ? 1 : 0)

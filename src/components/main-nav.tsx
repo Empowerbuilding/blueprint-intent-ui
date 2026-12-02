@@ -9,6 +9,7 @@ const ITEMS: { href: string; label: string; match: (path: string) => boolean }[]
   { href: '/projects', label: 'Projects', match: (p) => p.startsWith('/projects') },
   { href: '/canvas', label: 'Canvas', match: (p) => p.startsWith('/canvas') },
   { href: '/rulebook/checks', label: 'Rulebook', match: (p) => p.startsWith('/rulebook') },
+  { href: '/library', label: 'Library', match: (p) => p.startsWith('/library') },
   { href: '/blueprint', label: 'Blueprint', match: (p) => p.startsWith('/blueprint') },
 ]
 

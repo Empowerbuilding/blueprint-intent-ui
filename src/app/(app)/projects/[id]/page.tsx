@@ -6,6 +6,8 @@ import { loadProcesses, processOf, flowOf } from '@/lib/processes'
 import { decisionGaps, decisionFreshness } from '@/lib/decision-gaps'
 import { loadOverview } from '@/lib/overview'
 import { deriveSheetFacts, orderCards, sheetCards, type SheetCard } from '@/lib/sheet-cards'
+import { deriveCardImpact, type ChangeNote } from '@/lib/change-orders'
+import type { ContractV2 } from '@/lib/emit-v2'
 import { Pill, REVIEW_STATE_TONE } from '@/components/pill'
 import { PageHeader } from '@/components/page-header'
 import { ProgressTracker, NextStep } from '@/components/progress-tracker'
@@ -33,7 +35,7 @@ export default async function ProjectPage({
   const supabase = await createClient()
   const { data: decisionRows } = await supabase
     .from('intent_decisions')
-    .select('room_id, topic, value')
+    .select('room_id, topic, value, kind')
     .eq('project_id', id)
     .eq('status', 'active')
 
@@ -70,11 +72,6 @@ export default async function ProjectPage({
   // not in the run-phase list; this board shows the latest emission's gates.
   const GATE_KEY = /^(.+)@v(\d+)$/
   const runPhases = phases.filter((p) => !GATE_KEY.test(p.phase_key))
-  const gates = emitted
-    ? phases
-        .filter((p) => GATE_KEY.test(p.phase_key))
-        .filter((p) => Number((p.phase_key.match(GATE_KEY) || [])[2]) === emitted)
-    : []
 
   // ---- sheet cards (round 2, Tony-approved): the card-per-family board for the
   // non-interior half. Facts derived from the project itself are display suggestions —
@@ -85,7 +82,86 @@ export default async function ProjectPage({
   })
   const board = orderCards(sheetCards(sheetFacts))
   const cardTitle = new Map(board.map((c) => [c.key, c.title]))
+
+  // ---- change orders (round 3, item 2): which cards a re-emit would dirty. Itemized,
+  // per-entity, in the unguarded module — never an extension of guarded progress.ts.
+  // Gate carry-forward stays render-level: no row is ever written here. ----
+  const roomOfDecision = new Map(rooms.map((r) => [r.id, r]))
+  const lineOf = (d: { room_id?: string | null; topic?: string | null; value?: string | null; kind?: string | null }) => ({ text: String(d.topic || '') + ': ' + String(d.value || ''), kind: d.kind || null })
+  const linesByRoom = new Map<string, { text: string; kind: string | null }[]>()
+  const houseLines: { text: string; kind: string | null }[] = []
+  for (const d of decisionRows || []) {
+    const room = d.room_id ? roomOfDecision.get(String(d.room_id)) : null
+    const line = lineOf(d)
+    if (!room || String(room.section_code || '').toUpperCase() === 'HOUSE') houseLines.push(line)
+    else linesByRoom.set(room.id, [...(linesByRoom.get(room.id) || []), line])
+  }
+  const specFields: Record<string, string> = {}
+  let specConfirmedRow = false
+  for (const d of decisionRows || []) {
+    if (!String(d.topic || '').startsWith('specs.')) continue
+    if (d.topic === 'specs.confirmed') specConfirmedRow = true
+    else specFields[String(d.topic).slice('specs.'.length)] = String(d.value || '')
+  }
+  let lastContract: ContractV2 | null = null
+  if (emitted) {
+    const { data: lastEmission } = await supabase
+      .from('intent_emissions')
+      .select('intent_v2_json')
+      .eq('project_id', id)
+      .eq('version', emitted)
+      .limit(1)
+    lastContract = ((lastEmission || [])[0] as { intent_v2_json?: ContractV2 | null } | undefined)?.intent_v2_json || null
+  }
+  const { data: detailRoomRows } = await supabase
+    .from('intent_rooms')
+    .select('id, section_code, name, role, needs_2d, level, sheet_group, shell_changed')
+    .eq('project_id', id)
+  const cardImpact = deriveCardImpact({
+    last: lastContract,
+    rooms: (detailRoomRows || []).map((r) => ({
+      section_code: String(r.section_code),
+      name: String(r.name || ''),
+      role: (r as { role?: string | null }).role || null,
+      needs_2d: (r as { needs_2d?: boolean | null }).needs_2d ?? null,
+      level: (r as { level?: string | null }).level || null,
+      sheet_group: (r as { sheet_group?: string | null }).sheet_group || null,
+      shell_changed: (r as { shell_changed?: boolean }).shell_changed === true,
+      lines: linesByRoom.get(String(r.id)) || [],
+    })),
+    houseLines,
+    specs: { fields: specFields, confirmed: specConfirmedRow },
+  })
+  const staleCards = new Set(cardImpact.keys())
+  const impactList = (key: string): ChangeNote[] => cardImpact.get(key) || []
+
   const gateSheetOf = (phase_key: string) => String(phase_key || '').split('@')[0]
+
+  const gates = emitted
+    ? phases
+        .filter((p) => GATE_KEY.test(p.phase_key))
+        .filter((p) => Number((p.phase_key.match(GATE_KEY) || [])[2]) === emitted)
+    : []
+  // gate carry-forward (round 3, item 2b): untouched cards keep showing their newest
+  // old-emission gates — "green @vN (unchanged)". RENDER-LEVEL ONLY: no row is ever written.
+  const carriedGates = emitted
+    ? phases
+        .filter((p) => GATE_KEY.test(p.phase_key))
+        .filter((p) => Number((p.phase_key.match(GATE_KEY) || [])[2]) !== emitted)
+        .filter((p) => {
+          const sheet = gateSheetOf(p.phase_key)
+          const card = board.find((c) => c.sheets.some((s) => s.split(' ')[0] === sheet))
+          return card && !staleCards.has(card.key) && !gates.some((g) => gateSheetOf(g.phase_key) === sheet)
+        })
+        .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')))
+    : []
+  const carriedSheets = new Set<string>()
+  const carriedNewest = carriedGates.filter((p) => {
+    const sheet = gateSheetOf(p.phase_key)
+    if (carriedSheets.has(sheet)) return false
+    carriedSheets.add(sheet)
+    return true
+  })
   const cardGates = (c: SheetCard) => gates.filter((g) => c.sheets.some((s) => gateSheetOf(g.phase_key) === s.split(' ')[0]))
   const gateState = (c: SheetCard): 'fail' | 'pass' | 'partial' | 'none' => {
     const mine = cardGates(c)
@@ -280,6 +356,25 @@ export default async function ProjectPage({
               Failed gates block the wave from advancing — the worker cannot mark its own sheet closed. Gate rows survive re-emits
               (keyed to the emission they judged).
             </p>
+            {carriedNewest.length > 0 && (
+              <div className="border-t border-bh-border pt-2 space-y-1">
+                <span className="text-[11px] text-slate-500">Carried forward — untouched by the changes since v{emitted}</span>
+                <ul className="space-y-1">
+                  {carriedNewest.map((g) => {
+                    const v = (g.phase_key.match(GATE_KEY) || [])[2]
+                    return (
+                      <li key={g.phase_key} className="flex flex-wrap items-center gap-3 text-sm">
+                        <span className={'text-[10px] font-mono uppercase tracking-wide px-1.5 py-0.5 rounded ' + (g.state === 'done' ? 'bg-emerald-900/40 text-emerald-400/80' : 'bg-red-950/60 text-red-400/80')}>
+                          {g.state === 'done' ? 'pass' : 'fail'} @v{v}
+                        </span>
+                        <span className="text-slate-400">{g.label || gateSheetOf(g.phase_key)}</span>
+                        <span className="text-[11px] text-slate-600">unchanged — not re-run, not re-written</span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            )}
           </section>
         )}
 
@@ -299,23 +394,27 @@ export default async function ProjectPage({
             {board.map((c) => {
               const gs = gateState(c)
               const isSpecs = c.key === 'buildSpecs'
+              const stale = staleCards.has(c.key)
+              const impact = impactList(c.key)
               return (
                 <li key={c.key} className="flex flex-wrap items-center gap-2.5 text-sm py-1 border-b border-bh-border/50 last:border-0">
                   <span
                     className={'text-[10px] font-mono uppercase tracking-wide px-1.5 py-0.5 rounded shrink-0 ' +
-                      (gs === 'fail'
-                        ? 'bg-red-950 text-red-300'
-                        : isSpecs && specConfirmed
-                          ? 'bg-gold text-slate-950'
-                          : isSpecs
-                            ? 'bg-gold/20 text-gold-light'
-                            : gs === 'pass'
-                              ? 'bg-emerald-900/60 text-emerald-300'
-                              : gs === 'partial'
-                                ? 'bg-gold/20 text-gold-light'
-                                : 'bg-bh-border/40 text-slate-600')}
+                      (stale
+                        ? 'bg-gold text-slate-950'
+                        : gs === 'fail'
+                          ? 'bg-red-950 text-red-300'
+                          : isSpecs && specConfirmed
+                            ? 'bg-gold text-slate-950'
+                            : isSpecs
+                              ? 'bg-gold/20 text-gold-light'
+                              : gs === 'pass'
+                                ? 'bg-emerald-900/60 text-emerald-300'
+                                : gs === 'partial'
+                                  ? 'bg-gold/20 text-gold-light'
+                                  : 'bg-bh-border/40 text-slate-600')}
                   >
-                    {gs === 'fail' ? 'fail' : isSpecs ? (specConfirmed ? 'confirmed' : 'awaiting') : gs === 'pass' ? 'pass' : gs === 'partial' ? 'in gate' : c.track === 'terminal' ? 'last' : c.track === 'interiors' ? 'parallel' : c.profile}
+                    {stale ? 'stale' : gs === 'fail' ? 'fail' : isSpecs ? (specConfirmed ? 'confirmed' : 'awaiting') : gs === 'pass' ? 'pass' : gs === 'partial' ? 'in gate' : c.track === 'terminal' ? 'last' : c.track === 'interiors' ? 'parallel' : c.profile}
                   </span>
                   <span className="text-white font-medium min-w-[140px]">{c.title}</span>
                   <span className="flex flex-wrap gap-1">
@@ -329,6 +428,11 @@ export default async function ProjectPage({
                   <span className="ml-auto text-[11px] text-slate-600 truncate max-w-[220px]" title={c.note + ' — gate: ' + c.benchmark}>
                     {c.note}
                   </span>
+                  {stale && impact.length > 0 && (
+                    <span className="text-[11px] text-gold-light/80 basis-full sm:basis-auto" title={impact.map((n) => n.entity + ' — ' + n.detail).join('\n')}>
+                      {impact.length} change{impact.length === 1 ? '' : 's'} since v{emitted} — re-emit to re-run this card
+                    </span>
+                  )}
                   {isSpecs && (
                     <span className="text-[11px] text-gold-light/80 basis-full sm:basis-auto">
                       {specFieldCount}/{8} fields{specConfirmed ? ' · confirmed' : ''}
