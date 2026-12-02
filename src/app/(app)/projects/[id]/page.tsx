@@ -94,6 +94,11 @@ export default async function ProjectPage({
     return mine.every((g) => g.state === 'done') && mine.length >= c.sheets.length ? 'pass' : 'partial'
   }
 
+  // build specs status for the anchor card (round 3): fields set + confirmed, link to the house card's form
+  const houseRoom = rooms.find((r) => String(r.section_code || '').toUpperCase() === 'HOUSE') || null
+  const specFieldCount = (decisionRows || []).filter((d) => String(d.topic || '').startsWith('specs.') && d.topic !== 'specs.confirmed').length
+  const specConfirmed = (decisionRows || []).some((d) => d.topic === 'specs.confirmed')
+
   const processes = await loadProcesses(supabase)
   const proc = processOf(processes, project.process)
   const flow = flowOf(proc)
@@ -293,19 +298,24 @@ export default async function ProjectPage({
           <ol className="space-y-1.5">
             {board.map((c) => {
               const gs = gateState(c)
+              const isSpecs = c.key === 'buildSpecs'
               return (
                 <li key={c.key} className="flex flex-wrap items-center gap-2.5 text-sm py-1 border-b border-bh-border/50 last:border-0">
                   <span
                     className={'text-[10px] font-mono uppercase tracking-wide px-1.5 py-0.5 rounded shrink-0 ' +
                       (gs === 'fail'
                         ? 'bg-red-950 text-red-300'
-                        : gs === 'pass'
-                          ? 'bg-emerald-900/60 text-emerald-300'
-                          : gs === 'partial'
+                        : isSpecs && specConfirmed
+                          ? 'bg-gold text-slate-950'
+                          : isSpecs
                             ? 'bg-gold/20 text-gold-light'
-                            : 'bg-bh-border/40 text-slate-600')}
+                            : gs === 'pass'
+                              ? 'bg-emerald-900/60 text-emerald-300'
+                              : gs === 'partial'
+                                ? 'bg-gold/20 text-gold-light'
+                                : 'bg-bh-border/40 text-slate-600')}
                   >
-                    {gs === 'fail' ? 'fail' : gs === 'pass' ? 'pass' : gs === 'partial' ? 'in gate' : c.track === 'terminal' ? 'last' : c.track === 'interiors' ? 'parallel' : c.profile}
+                    {gs === 'fail' ? 'fail' : isSpecs ? (specConfirmed ? 'confirmed' : 'awaiting') : gs === 'pass' ? 'pass' : gs === 'partial' ? 'in gate' : c.track === 'terminal' ? 'last' : c.track === 'interiors' ? 'parallel' : c.profile}
                   </span>
                   <span className="text-white font-medium min-w-[140px]">{c.title}</span>
                   <span className="flex flex-wrap gap-1">
@@ -319,6 +329,19 @@ export default async function ProjectPage({
                   <span className="ml-auto text-[11px] text-slate-600 truncate max-w-[220px]" title={c.note + ' — gate: ' + c.benchmark}>
                     {c.note}
                   </span>
+                  {isSpecs && (
+                    <span className="text-[11px] text-gold-light/80 basis-full sm:basis-auto">
+                      {specFieldCount}/{8} fields{specConfirmed ? ' · confirmed' : ''}
+                      {houseRoom ? (
+                        <>
+                          {' · '}
+                          <Link href={'/projects/' + id + '/rooms/' + houseRoom.id + '?view=decide#specs'} className="underline decoration-slate-700 hover:text-gold">
+                            open the specs form
+                          </Link>
+                        </>
+                      ) : null}
+                    </span>
+                  )}
                 </li>
               )
             })}

@@ -11,7 +11,7 @@
 
 import { createHash } from 'node:crypto'
 import { CONTEXT_KIND, SHELL_KINDS, isHouseSection, normaliseRole, tidyName } from './vocab.ts'
-import { WORKER_MODEL_DEFAULT, housePack, packForRole, type PackRef } from './context-pack.ts'
+import { WORKER_MODEL_DEFAULT, housePack, packForRole, PROJECT_STANDARD_SLUGS, type PackRef } from './context-pack.ts'
 import { tidyLayoutDetails } from './inspo-analysis.ts'
 
 export const V2_SCHEMA = 'intent-contract/2.1'
@@ -106,8 +106,18 @@ export type ContractV2 = {
   worker_model?: string
   vocabulary: { status: 'draft' | 'locked'; kinds: number }
   rooms: V2Room[]
-  house: { work_items: WorkItem[]; context: ContextLine[]; opens: V2Open[]; defaults_applied: string[]; context_pack?: PackRef[] }
+  house: { work_items: WorkItem[]; context: ContextLine[]; opens: V2Open[]; defaults_applied: string[]; context_pack?: PackRef[]; build_specs?: V2BuildSpecs }
   site: { work_items: WorkItem[] }
+}
+/** the confirmed per-project spec block (round 3, item 1): instance data, never a standards doc.
+ *  Compiled from structured decision rows (topic prefix 'specs.') only — never run notes. */
+export type V2BuildSpecs = {
+  fields: Record<string, string>
+  confirmed: boolean
+  /** the decision rows the block was compiled from */
+  provenance: { decision_id: string | null; source: string; evidence: string | null }[]
+  /** the standards that inform it (slug references; versions live in the house pack) */
+  standards: string[]
 }
 export type V2Result =
   | { ok: true; contract: ContractV2; warnings: string[]; work_items: number }
@@ -248,6 +258,16 @@ export function buildContractV2(input: {
       return s ? { slug: p.slug, title: s.title || undefined, version: s.version ?? undefined } : p
     })
 
+  // ---- build specs (additive, round 3): the anchor block compiled from structured rows only ----
+  const specRows = input.decisions.filter((d) => d.topic.startsWith('specs.') && d.topic !== 'specs.confirmed')
+  const specsConfirmed = input.decisions.some((d) => d.topic === 'specs.confirmed')
+  const buildSpecs: V2BuildSpecs = {
+    fields: Object.fromEntries(specRows.map((d) => [d.topic.slice('specs.'.length), d.value])),
+    confirmed: specsConfirmed,
+    provenance: specRows.map((d) => ({ decision_id: d.id, source: SOURCE_MAP[d.source] || d.source, evidence: d.source_ref })),
+    standards: [...PROJECT_STANDARD_SLUGS],
+  }
+
   // ---- rooms ----
   const rooms: V2Room[] = []
   const noLevel: string[] = []
@@ -319,6 +339,7 @@ export function buildContractV2(input: {
       opens: opensOf((o) => isHouse(o.room_id)),
       defaults_applied: input.defaultTopics.map((t) => 'default:' + t),
       context_pack: refine(housePack()),
+      build_specs: buildSpecs,
     },
     site: { work_items: houseItems.filter((w) => w.kind.startsWith('site.')) },
   }
@@ -392,6 +413,20 @@ export function validateContractV2(contract: unknown, kinds: { kind: string }[])
   if (Array.isArray(c.house?.context_pack)) {
     for (const ref of c.house.context_pack) {
       if (!ref || typeof ref !== 'object' || !ref.slug || typeof ref.slug !== 'string') out.push('house.context_pack entries must carry a slug')
+    }
+  }
+  // additive (round 3): the build spec block. Old contracts do not carry it.
+  const bs = c.house?.build_specs
+  if (bs !== undefined) {
+    if (!bs || typeof bs !== 'object' || Array.isArray(bs)) out.push('house.build_specs must be an object')
+    else {
+      if (!bs.fields || typeof bs.fields !== 'object' || Array.isArray(bs.fields)) out.push('house.build_specs.fields must be an object')
+      if (typeof bs.confirmed !== 'boolean') out.push('house.build_specs.confirmed must be true or false')
+      if (bs.fields && typeof bs.fields === 'object' && !Array.isArray(bs.fields)) {
+        for (const [k, v] of Object.entries(bs.fields)) {
+          if (!k.trim() || typeof v !== 'string' || !v.trim()) out.push('house.build_specs.fields entries must be non-empty texts')
+        }
+      }
     }
   }
   if (c.sha256_intent !== contractSha(c)) out.push('sha256_intent does not match the contract')

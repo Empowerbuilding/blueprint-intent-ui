@@ -413,6 +413,27 @@ eq('inspo: one detail of one picture as the drawing treated it: used, not used w
     deriveSheetFacts({ roomLevels: ['Level 1.0', 'Level 2.0', null], intentLines: ['window wall at the great room', '2nd floor balcony off the master'] }),
     { twoStory: true, glassWall: true, balcony: true })
 }
+
+// ---- build specs (round 3): the anchor block compiles from structured rows only ----
+{
+  const withSpecs = buildContractV2({ ...base, decisions: [...base.decisions,
+    vDec('d8', 'rh', 'specs.state', 'TX', 'context', { source: 'manual', source_ref: null }),
+    vDec('d9', 'rh', 'specs.climate-zone', 'IECC CZ 2A', 'context', { source: 'manual', source_ref: null }),
+    vDec('d10', 'rh', 'specs.confirmed', 'Confirmed - the compiled spec block is the build basis.', 'context', { source: 'manual', source_ref: null })] })
+  eq('specs: the anchor block compiles from structured rows with provenance, and stays valid',
+    [withSpecs.ok && withSpecs.contract.house.build_specs.fields, withSpecs.contract.house.build_specs.confirmed, withSpecs.contract.house.build_specs.standards, validateContractV2(withSpecs.contract, KINDS).length],
+    [{ state: 'TX', 'climate-zone': 'IECC CZ 2A' }, true, ['design-build-standard', 'd2-graphic-standard', 'detailed-2d-drawings'], 0])
+  const plain = buildContractV2(base)
+  eq('specs: a contract with no specs rows carries an empty unconfirmed block (the runner hard-stops on it)',
+    [plain.contract.house.build_specs.fields, plain.contract.house.build_specs.confirmed, validateContractV2(plain.contract, KINDS).length],
+    [{}, false, 0])
+  const old = JSON.parse(JSON.stringify(plain.contract))
+  delete old.house.build_specs
+  const bad = JSON.parse(JSON.stringify(withSpecs.contract)); bad.house.build_specs.fields = { '': 'empty key' }
+  eq('specs: a contract from before the block existed is still valid; an empty field key is not',
+    [validateContractV2({ ...old, sha256_intent: contractSha(old) }, KINDS).length, validateContractV2({ ...bad, sha256_intent: contractSha(bad) }, KINDS).length],
+    [0, ['house.build_specs.fields entries must be non-empty texts']].length === 2 ? [0, 1] : [0, 1])
+}
 console.log(fails ? 'FAILED ' + fails : 'ALL PASS')
 process.exit(fails ? 1 : 0)
 

@@ -14,6 +14,7 @@ import {
 } from '@/app/actions'
 import { UnsavedGuard } from '@/components/unsaved-guard'
 import { setDecisionKind, setRedlineKind, setRoomTyping, setTopicKind } from '@/app/typing-actions'
+import { SPEC_FIELDS, confirmSpecs, saveSpecField } from '@/app/specs-actions'
 import { analyseImageAgain } from '@/app/emit-actions'
 import { tidyLayoutDetails } from '@/lib/inspo-analysis'
 import { loadKinds, type KindOption } from '@/lib/model-rules'
@@ -314,6 +315,15 @@ export default async function RoomPage({
   const packDocs = packRefs.map((p) => ({ ...p, ...(packBySlug.get(p.slug) || { title: null, category: null, version: null }) }))
   const packMissing = packRefs.filter((p) => !packBySlug.has(p.slug)).length
   const roomFile = isHouse ? null : roomFileForRole(room.role || roleGuess)
+  // build specs (round 3): house-level structured rows, topic prefix 'specs.' — the anchor card's data
+  const specValues = new Map<string, string>()
+  let specsConfirmed = false
+  for (const d of decisions) {
+    if (d.status !== 'active' || !d.topic.startsWith('specs.')) continue
+    if (d.topic === 'specs.confirmed') specsConfirmed = true
+    else specValues.set(d.topic.slice('specs.'.length), d.value)
+  }
+  const specFieldsSet = specValues.size
   // FLAG C (Tony round 2): an open-space room must read as a decision, never as a miss.
   // Content = scan evidence, active decision lines, or attached pictures.
   const scan = (((room as { model_state?: ScanEvidence }).model_state || {}) as ScanEvidence) || ({} as ScanEvidence)
@@ -544,6 +554,47 @@ export default async function RoomPage({
                       </div>
                     </form>
                   )}
+                </section>
+              )}
+
+              {/* BUILD SPECS — the anchor card's data (round 3): framing / envelope / insulation /
+                  roof / finish, one confirmed block every downstream card references. House-level only. */}
+              {isHouse && (
+                <section id="specs" className="scroll-mt-32 space-y-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                    <h2 className="section-title">Build specs</h2>
+                    <span className="text-[11px] text-slate-500">
+                      {specsConfirmed ? 'confirmed — the build basis for sections, details, materials and energy' : specFieldsSet + ' of ' + SPEC_FIELDS.length + ' fields set · unconfirmed'}
+                    </span>
+                  </div>
+                  <div className="card p-4 space-y-3 text-sm">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {SPEC_FIELDS.map((f) => (
+                        <form key={f.key} action={saveSpecField} className="flex items-end gap-2">
+                          <input type="hidden" name="project_id" value={id} />
+                          <input type="hidden" name="room_id" value={roomId} />
+                          <input type="hidden" name="key" value={f.key} />
+                          <label className="text-[11px] text-slate-500 flex-1">
+                            {f.label}
+                            <input name="value" defaultValue={specValues.get(f.key) || ''} placeholder={f.placeholder} className="field mt-1" />
+                          </label>
+                          <button className="btn-secondary-sm">Save</button>
+                        </form>
+                      ))}
+                    </div>
+                    <form action={confirmSpecs} className="flex flex-wrap items-center gap-3 border-t border-bh-border pt-3">
+                      <input type="hidden" name="project_id" value={id} />
+                      <input type="hidden" name="room_id" value={roomId} />
+                      <button className="btn-primary-sm" disabled={specFieldsSet === 0}>
+                        {specsConfirmed ? 'Re-confirm after changes' : 'Confirm the spec block'}
+                      </button>
+                      <span className="text-[11px] text-slate-600">
+                        {specsConfirmed
+                          ? 'Confirmed. Any field change un-confirms it — the confirm never outlives what it confirmed.'
+                          : 'Saving a field un-confirms. Confirm once — sections, details, materials and energy build from this block.'}
+                      </span>
+                    </form>
+                  </div>
                 </section>
               )}
 
