@@ -8,21 +8,8 @@
 // materials, energy) hard-stop when the anchor is absent.
 
 import { createClient } from '@/lib/supabase/server'
+import { SPEC_FIELDS } from '@/lib/specs'
 import { revalidatePath } from 'next/cache'
-
-/** the spec fields the anchor card compiles. topic = 'specs.' + key */
-export const SPEC_FIELDS = [
-  { key: 'state', label: 'State / jurisdiction', placeholder: 'e.g. TX' },
-  { key: 'climate-zone', label: 'Climate zone / energy code', placeholder: 'e.g. IECC CZ 2A' },
-  { key: 'framing', label: 'Framing', placeholder: 'e.g. 2x6 @ 16" OC walls + steel bar joists' },
-  { key: 'envelope', label: 'Wall envelope', placeholder: 'e.g. ZIP sheathing fully taped + closed-cell spray foam' },
-  { key: 'roof', label: 'Roof system', placeholder: 'e.g. standing seam over cover board on bar joists' },
-  { key: 'slab', label: 'Foundation / slab', placeholder: 'e.g. slab on grade, insulated edge with lip' },
-  { key: 'exterior-finish', label: 'Exterior finish system', placeholder: 'e.g. siding + metal + stone per elevations' },
-  { key: 'interior-baseline', label: 'Interior baseline', placeholder: 'e.g. white oak casework, painted walls' },
-] as const
-
-export type SpecFieldKey = (typeof SPEC_FIELDS)[number]['key']
 
 /** upsert one spec field as a house-level decision row (kind 'context': constrains work, never routed as a work item) */
 export async function saveSpecField(formData: FormData) {
