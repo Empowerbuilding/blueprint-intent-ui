@@ -71,6 +71,9 @@ export default async function ProjectPage({
   return (
     <main>
       <PageHeader back="/projects" backLabel="Projects" eyebrow={project.client || undefined} title={project.name}>
+        <Link href={'/projects/' + id + '/canvas'} className="btn-primary">
+          Designer Canvas
+        </Link>
         {total > 0 && (
           <>
             <Link href={'/projects/' + id + '/images'} className="btn-secondary">

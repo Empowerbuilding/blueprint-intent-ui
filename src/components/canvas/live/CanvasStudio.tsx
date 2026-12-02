@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
+import { useRouter } from 'next/navigation'
 import { Pill } from '@/components/pill'
 import {
   sheetSrc,
@@ -24,6 +25,13 @@ import { ThreeStageStudio } from './ThreeStageStudio'
 
 type Mode = 'rooms' | 'library' | '3stage'
 type InspectorTab = 'spec' | 'transcripts' | 'shell' | 'standards'
+
+export type ProjectOption = {
+  id: string
+  name: string
+  client?: string
+  status?: string
+}
 
 const INSPECTOR_TABS: Array<{ key: InspectorTab; label: string }> = [
   { key: 'spec', label: 'Spec Controls' },
@@ -55,15 +63,18 @@ export function CanvasStudio({
   projectLabel,
   projectId,
   projectStatus,
+  allProjects,
   knownRoomIds,
 }: {
   projectLabel?: string
   /** Phase 1b: scopes all engine calls to this project (?project_id=). */
   projectId?: string
   projectStatus?: string
+  allProjects?: ProjectOption[]
   /** intent_rooms.section_code list — engine rooms not in it are flagged ⚠ unmapped (never guessed). */
   knownRoomIds?: string[]
 }) {
+  const router = useRouter()
   const [phase, setPhase] = useState<'loading' | 'ready' | 'offline'>('loading')
   const [state, setState] = useState<StudioStateV16 | null>(null)
   const [engineLive, setEngineLive] = useState<boolean | null>(null)
@@ -524,16 +535,45 @@ export function CanvasStudio({
             Pattern &amp; Settings Library
           </button>
         </div>
-        {state && (
-          <div className="text-xs text-slate-500 min-w-0 flex items-center gap-2">
-            {projectId && projectLabel ? (
-              <span className="px-2 py-0.5 rounded-md bg-gold/15 border border-gold/30 text-gold-light text-[11px] font-semibold truncate max-w-[220px]" title={`Project: ${projectLabel}`}>
-                {projectLabel}
-              </span>
-            ) : null}
-            {projectId && projectStatus ? (
+        {allProjects && allProjects.length > 0 ? (
+          <div className="flex items-center gap-2 shrink-0">
+            <label htmlFor="canvas-project-select" className="text-[11px] font-medium text-slate-400">
+              Project:
+            </label>
+            <select
+              id="canvas-project-select"
+              value={projectId || ''}
+              onChange={(e) => {
+                const targetId = e.target.value
+                if (targetId && targetId !== projectId) {
+                  router.push(`/projects/${targetId}/canvas`)
+                }
+              }}
+              className="bg-bh-card border border-gold/40 hover:border-gold text-gold-light text-xs font-semibold rounded-md px-2.5 py-1 focus:outline-none focus:ring-1 focus:ring-gold cursor-pointer"
+            >
+              {allProjects.map((p) => (
+                <option key={p.id} value={p.id} className="bg-slate-900 text-white font-normal">
+                  {p.name}{p.client ? ` (${p.client})` : ''}
+                </option>
+              ))}
+            </select>
+            {projectStatus ? (
               <span className="px-2 py-0.5 rounded-md border border-bh-border text-slate-400 text-[11px]">{projectStatus}</span>
             ) : null}
+          </div>
+        ) : projectId && projectLabel ? (
+          <div className="flex items-center gap-2">
+            <span className="px-2 py-0.5 rounded-md bg-gold/15 border border-gold/30 text-gold-light text-[11px] font-semibold truncate max-w-[220px]" title={`Project: ${projectLabel}`}>
+              {projectLabel}
+            </span>
+            {projectStatus ? (
+              <span className="px-2 py-0.5 rounded-md border border-bh-border text-slate-400 text-[11px]">{projectStatus}</span>
+            ) : null}
+          </div>
+        ) : null}
+
+        {state && (
+          <div className="text-xs text-slate-500 min-w-0 flex items-center gap-2">
             <span className="text-slate-300 font-medium truncate">
               {state.project}
             </span>{' '}

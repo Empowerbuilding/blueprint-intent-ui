@@ -22,6 +22,11 @@ export default async function ProjectCanvasPage({
     .single()
   if (!data) notFound()
 
+  const { data: allProjects } = await supabase
+    .from('intent_projects')
+    .select('id, name, client, status')
+    .order('created_at', { ascending: false })
+
   const { data: roomRows } = await supabase
     .from('intent_rooms')
     .select('section_code')
@@ -35,6 +40,12 @@ export default async function ProjectCanvasPage({
       projectId={String(data.id)}
       projectLabel={String(data.name)}
       projectStatus={data.status ? String(data.status) : undefined}
+      allProjects={(allProjects ?? []).map((p) => ({
+        id: String(p.id),
+        name: String(p.name),
+        client: p.client ? String(p.client) : undefined,
+        status: p.status ? String(p.status) : undefined,
+      }))}
       knownRoomIds={knownRoomIds}
     />
   )
