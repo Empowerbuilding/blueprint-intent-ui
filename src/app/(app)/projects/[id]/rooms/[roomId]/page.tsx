@@ -328,7 +328,7 @@ export default async function RoomPage({
     if (d.topic === 'specs.confirmed') specsConfirmed = true
     else specValues.set(d.topic.slice('specs.'.length), d.value)
   }
-  const specFieldsSet = specValues.size
+  const specFieldsSet = SPEC_FIELDS.filter((f) => specValues.has(f.key)).length // the package row rides beside the fields, never counted
   // FLAG C (Tony round 2): an open-space room must read as a decision, never as a miss.
   // Content = scan evidence, active decision lines, or attached pictures.
   const scan = (((room as { model_state?: ScanEvidence }).model_state || {}) as ScanEvidence) || ({} as ScanEvidence)

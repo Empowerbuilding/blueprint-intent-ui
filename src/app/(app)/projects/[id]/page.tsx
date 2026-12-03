@@ -172,7 +172,7 @@ export default async function ProjectPage({
 
   // build specs status for the anchor card (round 3): fields set + confirmed, link to the house card's form
   const houseRoom = rooms.find((r) => String(r.section_code || '').toUpperCase() === 'HOUSE') || null
-  const specFieldCount = (decisionRows || []).filter((d) => String(d.topic || '').startsWith('specs.') && d.topic !== 'specs.confirmed').length
+  const specFieldCount = (decisionRows || []).filter((d) => String(d.topic || '').startsWith('specs.') && d.topic !== 'specs.confirmed' && d.topic !== 'specs.package').length
   const specConfirmed = (decisionRows || []).some((d) => d.topic === 'specs.confirmed')
 
   const processes = await loadProcesses(supabase)
