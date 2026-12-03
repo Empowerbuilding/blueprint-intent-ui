@@ -286,6 +286,7 @@ export async function buildAndEmit(
       : ` Contract v2 (typed work items) was NOT emitted: ${v2.errors.length} thing${v2.errors.length === 1 ? '' : 's'} missing (rooms without a role or a 2D yes/no, lines without a kind). v1 is complete.`
 
   // ---- PORTAL HANDOFF ----
+  let handoffNote = '(portal handoff skipped — not configured)'
   // Dynamically route handoff: if the user who emitted has a dedicated channel or if a header/option specifies it, use it.
   // Otherwise default to the active intent channel.
   const targetChannel = process.env.INTENT_NOTIFY_CHANNEL || 'barnhaus-codie-intent-app'
