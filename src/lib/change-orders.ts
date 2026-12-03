@@ -28,6 +28,7 @@ type LastRoom = {
 type LastContract = {
   rooms?: LastRoom[]
   house?: { work_items?: { kind?: string; summary?: string }[]; context?: { text?: string }[]; build_specs?: { fields?: Record<string, string>; confirmed?: boolean } }
+  site?: { work_items?: { kind?: string; summary?: string }[] }
 }
 
 // kind-of-work routing: which cards a change of that kind dirties. Openings split by what the
