@@ -287,9 +287,8 @@ export async function buildAndEmit(
 
   // ---- PORTAL HANDOFF ----
   let handoffNote = '(portal handoff skipped — not configured)'
-  // Dynamically route handoff: if the user who emitted has a dedicated channel or if a header/option specifies it, use it.
-  // Otherwise default to the active intent channel.
-  const targetChannel = process.env.INTENT_NOTIFY_CHANNEL || 'barnhaus-codie-intent-app'
+  // Dynamically route handoff: if INTENT_NOTIFY_CHANNEL is set, use it; otherwise route to blueprint-michael where Blueprint lives.
+  const targetChannel = process.env.INTENT_NOTIFY_CHANNEL || 'blueprint-michael'
   const portalUrl = process.env.PORTAL_URL
   const portalKey = process.env.PORTAL_SUPABASE_SERVICE_KEY
   if (portalUrl && portalKey) {
