@@ -174,6 +174,7 @@ export default async function ProjectPage({
   const houseRoom = rooms.find((r) => String(r.section_code || '').toUpperCase() === 'HOUSE') || null
   const specFieldCount = (decisionRows || []).filter((d) => String(d.topic || '').startsWith('specs.') && d.topic !== 'specs.confirmed' && d.topic !== 'specs.package').length
   const specConfirmed = (decisionRows || []).some((d) => d.topic === 'specs.confirmed')
+  const specHasPackage = (decisionRows || []).some((d) => d.topic === 'specs.package')
 
   const processes = await loadProcesses(supabase)
   const proc = processOf(processes, project.process)
@@ -437,7 +438,7 @@ export default async function ProjectPage({
                   )}
                   {isSpecs && (
                     <span className="text-[11px] text-gold-light/80 basis-full sm:basis-auto">
-                      {specFieldCount}/{8} fields{specConfirmed ? ' · confirmed' : ''}
+                      {specFieldCount}/{8} fields{specConfirmed ? ' · confirmed' : ''}{specHasPackage ? ' · package ✓' : ''}
                       {houseRoom ? (
                         <>
                           {' · '}

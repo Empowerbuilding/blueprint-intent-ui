@@ -329,6 +329,7 @@ export default async function RoomPage({
     else specValues.set(d.topic.slice('specs.'.length), d.value)
   }
   const specFieldsSet = SPEC_FIELDS.filter((f) => specValues.has(f.key)).length // the package row rides beside the fields, never counted
+  const specPackage = specValues.get('package') || '' // verbatim package (Juanito Nov-11): full text rides the contract — render it, no blackbox (Michael 2026-12-02)
   // FLAG C (Tony round 2): an open-space room must read as a decision, never as a miss.
   // Content = scan evidence, active decision lines, or attached pictures.
   const scan = (((room as { model_state?: ScanEvidence }).model_state || {}) as ScanEvidence) || ({} as ScanEvidence)
@@ -610,6 +611,14 @@ export default async function RoomPage({
                         </form>
                       ))}
                     </div>
+                    {specPackage ? (
+                      <details className="border-t border-bh-border pt-3">
+                        <summary className="cursor-pointer select-none text-[11px] text-slate-500">
+                          Full construction package — verbatim ({(specPackage.length / 1024).toFixed(1)} KB) · rides the contract as house.build_specs.fields.package · sections, details, materials and energy workers get this whole text
+                        </summary>
+                        <pre className="mt-2 max-h-[32rem] overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-bh-border bg-bh-black/40 p-3 text-[11px] leading-relaxed text-slate-300">{specPackage}</pre>
+                      </details>
+                    ) : null}
                     <form action={confirmSpecs} className="flex flex-wrap items-center gap-3 border-t border-bh-border pt-3">
                       <input type="hidden" name="project_id" value={id} />
                       <input type="hidden" name="room_id" value={roomId} />
