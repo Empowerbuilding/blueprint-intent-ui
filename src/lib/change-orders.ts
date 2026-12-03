@@ -65,11 +65,17 @@ export type CurrentRoom = {
 }
 export type CurrentSpecs = { fields: Record<string, string>; confirmed: boolean }
 
-const norm = (s: string | null | undefined) => String(s || '').trim()
+const norm = (s: string | null | undefined) => String(s || '').replace(/\s+/g, ' ').trim()
 const lineSet = (lines: { text: string; kind: string | null }[]) =>
-  lines.filter((l) => l.text).map((l) => l.text.replace(/\s+/g, ' ').trim()).sort().join('|')
+  lines.filter((l) => l.text).map((l) => norm(l.text)).sort().join('|')
 const lastLineSet = (items: { summary?: string }[] | undefined, ctx: { text?: string }[] | undefined) =>
-  [...(items || []).map((w) => norm(w.summary)), ...(ctx || []).map((c) => norm(c.text))].filter(Boolean).sort().join('|')
+  [
+    ...(items || []).map((w) => norm(w.summary)),
+    ...(ctx || []).filter((c) => !String(c.text || '').startsWith('note:')).map((c) => norm(c.text)),
+  ]
+    .filter(Boolean)
+    .sort()
+    .join('|')
 
 /** the per-card impact of what changed since the last emission. Empty = nothing stale. */
 export function deriveCardImpact(input: {
@@ -115,8 +121,16 @@ export function deriveCardImpact(input: {
   }
 
   // ---- house-level lines: routed by kind + wording ----
+  const houseRoom = input.last.rooms?.find((r) => String(r.section_code || '').toUpperCase() === 'HOUSE')
   const nowHouse = lineSet(input.houseLines)
-  const thenHouse = lastLineSet(input.last.house?.work_items, input.last.house?.context)
+  const thenHouse = lastLineSet(
+    [
+      ...(input.last.house?.work_items || []),
+      ...(input.last.site?.work_items || []),
+      ...(houseRoom?.work_items || []),
+    ],
+    [...(input.last.house?.context || []), ...(houseRoom?.context || [])]
+  )
   if (nowHouse !== thenHouse) {
     const cards = new Set<string>()
     for (const l of input.houseLines) for (const c of cardsForLine(l.kind || '', l.text)) cards.add(c)
