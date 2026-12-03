@@ -196,31 +196,24 @@ export default async function EmitPage({
 
         <section className="space-y-3">
           {current ? (
-            <div className="card p-4 text-sm space-y-2">
-              <div className="font-medium text-slate-100">Contract v{current.version} is current.</div>
-              <div className="text-xs text-slate-400 leading-relaxed">
-                Nothing that goes into the contract has changed since it was emitted
-                {current.emitted_at ? ' on ' + fmtDateTime(current.emitted_at, tz) : ''}, so there is nothing new to emit. Change a
-                room, a decision, a question, a note or a picture and the Lock &amp; Emit button is back.
-              </div>
-              <details className="text-xs text-slate-500">
-                <summary className="cursor-pointer hover:text-slate-300">Emit it again anyway</summary>
-                <div className="mt-2 space-y-2">
-                  <p className="leading-relaxed">
-                    Writes the same contract once more as v{nextVersion} and messages Blueprint a second time. Only needed when the
-                    message for v{current.version} did not arrive.
-                  </p>
-                  <form action={emitContract}>
-                    <input type="hidden" name="project_id" value={id} />
-                    <input type="hidden" name="again" value="1" />
-                    <EmitButton
-                      label={`Emit the same contract again as v${nextVersion}`}
-                      busy={`Emitting contract v${nextVersion}…`}
-                      className="btn-secondary"
-                    />
-                  </form>
+            <div className="card p-5 space-y-4 border-amber-800/60 bg-amber-950/20">
+              <div className="space-y-1">
+                <div className="font-semibold text-amber-200">Contract v{current.version} is saved — ready to lock Contract v{nextVersion}</div>
+                <div className="text-xs text-slate-300 leading-relaxed">
+                  Click below to lock <span className="font-semibold text-gold-light">Contract v{nextVersion}</span> with all latest standards, compiled learnings, and active decision lines.
+                  This ensures Blueprint and all Revit workers run against the exact pinned rules.
                 </div>
-              </details>
+              </div>
+              <form action={emitContract}>
+                <input type="hidden" name="project_id" value={id} />
+                <input type="hidden" name="again" value="1" />
+                <EmitButton
+                  enabled={allPass}
+                  label={allPass ? `Lock & Emit Contract v${nextVersion}` : 'Gates not met — finish the review first'}
+                  busy={`Locking & Emitting Contract v${nextVersion}…`}
+                  className={`w-full ${allPass ? 'btn-primary' : 'btn-secondary cursor-not-allowed opacity-50'} !py-3 font-semibold text-sm`}
+                />
+              </form>
             </div>
           ) : (
             <>
