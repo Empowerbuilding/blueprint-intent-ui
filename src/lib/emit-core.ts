@@ -301,7 +301,7 @@ export async function buildAndEmit(
           Prefer: 'return=minimal',
         },
         body: JSON.stringify({
-          channel_id: 'blueprint-mitch',
+          channel_id: 'barnhaus-codie-intent-app',
           org_id: '1c466ccb-ef35-4ba4-bf00-5fcabf20edec',
           sender_type: 'user',
           sender_name: 'WorkOrderUI',
