@@ -100,7 +100,7 @@ export function deriveCardImpact(input: {
       (was.needs_2d === true) !== (r.needs_2d === true) ||
       norm(was.level) !== norm(r.level) ||
       norm(was.sheet_group) !== norm(r.sheet_group) ||
-      (was.shell_changed === true) !== (r.shell_changed === true)
+      (!was.shell_changed && r.shell_changed)
     const nowLines = lineSet(r.lines)
     const thenLines = lastLineSet(was.work_items, was.context)
     const linesDrift = nowLines !== thenLines
