@@ -12,7 +12,7 @@ import { UNREVIEWED, addedEntrySource, addedFolderSource, adoptRoles, adoptUnrev
 import { contentOfV1, contentOfV2, sameAsBeingWritten, sameAsEmitted } from '../src/lib/emit-same.ts'
 import { ANALYSIS_PROMPT, LAYOUT_DETAILS_MAX, LAYOUT_DETAIL_CHARS, detailState, inspoUse, mergeTags, parseAnalysis, tidyLayoutDetails } from '../src/lib/inspo-analysis.ts'
 import { sheetCards, orderCards, deriveSheetFacts } from '../src/lib/sheet-cards.ts'
-import { deriveCardImpact } from '../src/lib/change-orders.ts'
+import { deriveCardImpact, cardAcceptsKind } from '../src/lib/change-orders.ts'
 import { domainOfLesson, compileDomainDoc, learningsSlug } from '../src/lib/learnings.ts'
 import { domainOfRole, domainPackForRole as domainPackOfRole } from '../src/lib/context-pack.ts'
 import fs from 'node:fs'
@@ -475,6 +475,29 @@ eq('inspo: one detail of one picture as the drawing treated it: used, not used w
   eq('learnings: the compiled doc is verbatim with provenance, never summarized',
     compileDomainDoc('interiors', [{ id: 'x', kind: 'modeling', title: 'Island drawers', what_happened: 'Drawer hit the sink', accepted_rule: 'Check drawer swing before placing', proposed_rule: null, project_name: 'S-26', source: 'michael', source_ref: 'meeting 11/14', accepted_at: null, created_at: null }]).split('\n').filter(Boolean).slice(0, 6),
     ['# Learnings — interiors (compiled from the lessons ledger)', '_Verbatim, never summarized. Compiled from accepted intent_lessons rows; the ledger stays the capture store._', '## 1. Island drawers', '- What happened: Drawer hit the sink', '- Rule: Check drawer swing before placing', '- Provenance: michael · meeting 11/14 · S-26'])
+}
+
+// ---- opening routing (Michael 2026-12-03 00:15): interior doors never feed exterior elevations ----
+{
+  eq('routing: an interior door swing feeds plans + interiors, NEVER the exterior elevations',
+    [cardAcceptsKind('elevations', 'opening.modify', 'bath door swing: swings out into the bedroom'),
+     cardAcceptsKind('interiors', 'opening.modify', 'bath door swing: swings out into the bedroom'),
+     cardAcceptsKind('plans', 'opening.modify', 'bath door swing: swings out into the bedroom')],
+    [false, true, true])
+  eq('routing: an exterior-facing opening (casement windows, west wall) feeds the elevations',
+    [cardAcceptsKind('elevations', 'opening.replace', 'casement windows on the west wall of this room'),
+     cardAcceptsKind('elevations', 'opening.replace', 'balcony door to be single glass door, full glass'),
+     cardAcceptsKind('elevations', 'opening.replace', 'pantry door: barn door with a track, not a pocket door')],
+    [true, true, false])
+  eq('routing: stairs feed the building sections, never the exterior elevations',
+    [cardAcceptsKind('sections', 'structure.stairs', 'floating stairs with thick treads'),
+     cardAcceptsKind('elevations', 'structure.stairs', 'floating stairs with thick treads'),
+     cardAcceptsKind('details', 'structure.stairs', 'floating stairs with thick treads')],
+    [true, false, false])
+  eq('routing: roof lines (fascia, chimney, gutters) still feed the elevations',
+    [cardAcceptsKind('elevations', 'roof.modify', 'fascia: black fascia'),
+     cardAcceptsKind('roof', 'roof.modify', 'fascia: black fascia')],
+    [true, true])
 }
 console.log(fails ? 'FAILED ' + fails : 'ALL PASS')
 process.exit(fails ? 1 : 0)

@@ -188,7 +188,7 @@ export default async function SheetCardPage({
           {/* the intent lines routed to this card by kind of work */}
           {(() => {
             const roomCode = new Map((rooms || []).map((r) => [String(r.id), String(r.section_code)]))
-            const fed = (decisionRows || []).filter((d) => cardAcceptsKind(card.key, (d as { kind?: string | null }).kind || ''))
+            const fed = (decisionRows || []).filter((d) => cardAcceptsKind(card.key, (d as { kind?: string | null }).kind || '', String(d.topic || '') + ' ' + String(d.value || '')))
             return (
               <div className="space-y-1 text-sm">
                 <div className="text-[11px] uppercase tracking-wide text-slate-600">

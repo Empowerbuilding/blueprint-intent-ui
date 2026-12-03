@@ -30,24 +30,27 @@ type LastContract = {
   house?: { work_items?: { kind?: string; summary?: string }[]; context?: { text?: string }[]; build_specs?: { fields?: Record<string, string>; confirmed?: boolean } }
 }
 
-// kind-of-work routing: which cards a change of that kind dirties
-const KIND_CARDS: [RegExp, string[]][] = [
-  [/^structure\.|^surface\.wall/, ['plans', 'dimensions', 'elevations', 'sections', 'details']],
-  [/^roof\./, ['roof', 'elevations', 'sections']],
-  [/^opening\./, ['plans', 'dimensions', 'elevations']],
-  [/^finish\./, ['materials', 'interiors']],
-  [/^site\./, ['site']],
-  [/^(casework|plumbing|appliance|mep)\./, ['interiors']],
-]
-const cardsForKind = (kind: string): string[] => {
-  for (const [re, cards] of KIND_CARDS) if (re.test(kind)) return cards
+// kind-of-work routing: which cards a change of that kind dirties. Openings split by what the
+// line names: an exterior-facing opening (window/slider/glass/entry door) rides the elevations;
+// an interior door swing, pocket/barn/mirror door feeds the plans + the room's own sheet, never
+// the exterior (Michael 2026-12-03 00:15: "why is exterior elevation getting these [bath door
+// swings]?"). Stairs feed the building SECTIONS, not the elevations.
+const EXTERIOR_OPENING_RE = /window|slider|\bglass\b|garage|\bohd\b|exterior door|patio door|front door|back door|entry door|casement/i
+const cardsForLine = (kind: string, text: string): string[] => {
+  if (/^structure\.stairs/.test(kind)) return ['plans', 'dimensions', 'sections']
+  if (/^structure\.|^surface\.wall/.test(kind)) return ['plans', 'dimensions', 'elevations', 'sections', 'details']
+  if (/^roof\./.test(kind)) return ['roof', 'elevations', 'sections']
+  if (/^opening\./.test(kind)) return EXTERIOR_OPENING_RE.test(text) ? ['plans', 'dimensions', 'elevations'] : ['plans', 'dimensions', 'interiors']
+  if (/^finish\./.test(kind)) return ['materials', 'interiors']
+  if (/^site\./.test(kind)) return ['site']
+  if (/^(casework|plumbing|appliance|mep)\./.test(kind)) return ['interiors']
   return ['interiors']
 }
 
-/** the inverse routing: does a line of this kind of work reach this card's worker? Exported for
- *  the card pages — the SAME map drives drift amber and the fed-lines display, one truth. */
-export const cardAcceptsKind = (cardKey: string, kind: string): boolean =>
-  !!kind && cardsForKind(kind).includes(cardKey)
+/** does a line of this kind (and wording, for openings) reach this card's worker? The SAME map
+ *  drives drift amber and the fed-lines display — one truth. */
+export const cardAcceptsKind = (cardKey: string, kind: string, text = ''): boolean =>
+  !!kind && cardsForLine(kind, text).includes(cardKey)
 
 export type CurrentRoom = {
   section_code: string
@@ -111,13 +114,12 @@ export function deriveCardImpact(input: {
     }
   }
 
-  // ---- house-level lines: routed by kind ----
+  // ---- house-level lines: routed by kind + wording ----
   const nowHouse = lineSet(input.houseLines)
   const thenHouse = lastLineSet(input.last.house?.work_items, input.last.house?.context)
   if (nowHouse !== thenHouse) {
-    const changedKinds = new Set(input.houseLines.map((l) => l.kind || '').filter(Boolean))
     const cards = new Set<string>()
-    for (const k of changedKinds) for (const c of cardsForKind(k)) cards.add(c)
+    for (const l of input.houseLines) for (const c of cardsForLine(l.kind || '', l.text)) cards.add(c)
     for (const card of cards) hit(card, { entity: 'House-level lines', detail: 'house intent changed since the last emission' })
   }
 
