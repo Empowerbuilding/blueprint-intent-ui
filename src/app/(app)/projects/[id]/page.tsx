@@ -10,6 +10,7 @@ import { deriveCardImpact, type ChangeNote } from '@/lib/change-orders'
 import type { ContractV2 } from '@/lib/emit-v2'
 import { Pill, REVIEW_STATE_TONE } from '@/components/pill'
 import { PageHeader } from '@/components/page-header'
+import { VisionPoller } from '@/components/vision-poller'
 import { ProgressTracker, NextStep } from '@/components/progress-tracker'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -72,6 +73,22 @@ export default async function ProjectPage({
   // not in the run-phase list; this board shows the latest emission's gates.
   const GATE_KEY = /^(.+)@v(\d+)$/
   const runPhases = phases.filter((p) => !GATE_KEY.test(p.phase_key))
+
+  // live board (2026-12-04): this page re-renders itself every 15 s (VisionPoller below), so the
+  // age of the runner's newest post is the honest "how current is this board" signal. Phases and
+  // gates only move when the runner POSTs /api/run-status — the board never guesses for it.
+  const runnerPost = (() => {
+    const iso = phases.reduce<string | null>((acc, p) => {
+      const t = p.updated_at || ''
+      return t && (!acc || t > acc) ? t : acc
+    }, null)
+    if (!iso) return null
+    const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
+    return {
+      label: mins < 1 ? 'just now' : mins < 60 ? `${mins}m ago` : mins < 1440 ? `${Math.round(mins / 60)}h ago` : `${Math.round(mins / 1440)}d ago`,
+      stale: mins > 360, // nothing from the runner in 6 h reads as a stale board, not a current one
+    }
+  })()
 
   // ---- sheet cards (round 2, Tony-approved): the card-per-family board for the
   // non-interior half. Facts derived from the project itself are display suggestions —
@@ -153,7 +170,14 @@ export default async function ProjectPage({
           const card = board.find((c) => c.sheets.some((s) => s.split(' ')[0] === sheet))
           return card && !staleCards.has(card.key) && !gates.some((g) => gateSheetOf(g.phase_key) === sheet)
         })
-        .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')))
+        .sort((a, b) => {
+          const d = String(b.updated_at || '').localeCompare(String(a.updated_at || ''))
+          if (d) return d
+          // equal write times: newer emission wins, so the carried pill says @v3 not @v2
+          const va = Number((a.phase_key.match(GATE_KEY) || [])[2] || 0)
+          const vb = Number((b.phase_key.match(GATE_KEY) || [])[2] || 0)
+          return vb - va
+        })
     : []
   const carriedSheets = new Set<string>()
   const carriedNewest = carriedGates.filter((p) => {
@@ -184,6 +208,10 @@ export default async function ProjectPage({
 
   return (
     <main>
+      {/* live board (2026-12-04): server data re-renders every 15 s while the tab is visible —
+          run phases, sheet gates and drift stay current without a manual reload. Skips refresh
+          while typing; pauses when the tab is hidden. */}
+      <VisionPoller everyMs={15000} />
       <PageHeader back="/projects" backLabel="Projects" eyebrow={project.client || undefined} title={project.name}>
         <Link href={'/projects/' + id + '/canvas'} className="btn-primary">
           Designer Canvas
@@ -283,6 +311,12 @@ export default async function ProjectPage({
               <span className="text-xs uppercase tracking-wide text-slate-500">Run phases</span>
               <span className="text-xs text-slate-600">
                 {runPhases.filter((p) => p.state === 'done').length}/{runPhases.length} done
+                {runnerPost && (
+                  <>
+                    {' · '}
+                    <span className={runnerPost.stale ? 'text-amber-400/80' : undefined}>runner posted {runnerPost.label}</span>
+                  </>
+                )}
               </span>
             </div>
             <ol className="space-y-1.5">
@@ -311,13 +345,17 @@ export default async function ProjectPage({
         )}
 
         {/* sheet gates — per-sheet pass/fail with proof, posted by the runner for the latest emission.
-            A failed gate blocks the wave: the worker cannot mark its own sheet closed. */}
-        {gates.length > 0 && (
+            A failed gate blocks the wave: the worker cannot mark its own sheet closed.
+            (2026-12-04) Also renders with zero current-emission rows when earlier passes carried
+            forward — after a re-emit the old passes must stay visible, not vanish behind 0/13. */}
+        {(gates.length > 0 || carriedNewest.length > 0) && (
           <section className="card p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs uppercase tracking-wide text-slate-500">Sheet gates · emission v{emitted}</span>
               <span className="text-xs text-slate-600">
-                {gates.filter((g) => g.state === 'done').length}/{gates.length} passed · {gates.filter((g) => g.state === 'failed').length} failed
+                {gates.length
+                  ? `${gates.filter((g) => g.state === 'done').length}/${gates.length} passed · ${gates.filter((g) => g.state === 'failed').length} failed`
+                  : `0 posted for v${emitted} yet`}
               </span>
             </div>
             <ul className="space-y-1.5">
@@ -353,6 +391,12 @@ export default async function ProjectPage({
                 )
               })}
             </ul>
+            {gates.length === 0 && (
+              <p className="text-[11px] text-amber-300/70">
+                No gates have been posted against v{emitted} yet — the passes below carried forward from earlier emissions
+                (untouched cards only). Each sheet flips to v{emitted} when the runner re-runs it.
+              </p>
+            )}
             <p className="text-[11px] text-slate-600">
               Failed gates block the wave from advancing — the worker cannot mark its own sheet closed. Gate rows survive re-emits
               (keyed to the emission they judged).
