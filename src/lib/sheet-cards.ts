@@ -208,3 +208,55 @@ export function deriveSheetFacts(input: {
   const balcony = /\bbalcony\b/.test(blob)
   return { twoStory, glassWall, balcony }
 }
+
+// ---- contract work-item routing (2026-12-06, Michael: "i wanna see the actual things that
+// are gonna be done and the attached files into each of the sheet cards"). DISPLAY-ONLY routing
+// of the emitted contract's work items to the card board: sheet tokens first (house lines
+// often name their sheet outright — "A104: Exterior Elevations Polish: …"), then keyword
+// hints for sheet.* kinds. It never touches drift — change-orders.ts keeps that truth. The
+// runner's Deubner manifest remains authoritative for what actually runs.
+
+const SHEET_TOKEN_RE = /\bA(\d{2,3})(\.\d\w*)?\b/g
+
+/** sheet-number tokens in a line ("A100.2A", "A107.8", "A408") → the cards whose sheets they are */
+export function cardsForSheetToken(text: string): string[] {
+  const out = new Set<string>()
+  for (const m of String(text || '').matchAll(SHEET_TOKEN_RE)) {
+    const major = Number(m[1])
+    const sub = m[2] || ''
+    if (major === 100) {
+      if (sub === '' || sub === '.1') out.add('cover')
+      else if (sub.startsWith('.2')) out.add('site')
+      else if (sub.startsWith('.4')) out.add('generalNotes')
+    } else if (major === 101) out.add('plans')
+    else if (major === 102) out.add('dimensions')
+    else if (major === 103) out.add('roof')
+    else if (major === 104 || major === 105) {
+      out.add(sub.startsWith('.1') ? 'materials' : 'elevations')
+    } else if (major === 106) {
+      if (sub.startsWith('.1') || sub.startsWith('.4')) out.add('sections')
+      else if (sub.startsWith('.5')) out.add('energy')
+      else if (sub !== '') out.add('details')
+    } else if (major === 107) {
+      out.add(Number(sub.slice(1) || 1) >= 8 ? 'cover' : 'interiors')
+    } else if (major >= 400 && major < 500) {
+      out.add('interiors') // A401+ room sheets (S-26 convention)
+    }
+  }
+  return [...out]
+}
+
+/** keyword routing for sheet.* work kinds with no sheet token in the text */
+export function cardsForSheetWorkText(text: string): string[] {
+  const t = String(text || '')
+  if (/dimension/i.test(t)) return ['plans', 'dimensions']
+  if (/elevation/i.test(t)) return ['elevations']
+  if (/\bsection/i.test(t)) return ['sections']
+  if (/detail/i.test(t)) return ['details']
+  if (/insulation|\benergy\b|r-?value/i.test(t)) return ['energy']
+  if (/\bsite\b|grading|retaining|trench|property line/i.test(t)) return ['site']
+  if (/\bcover\b|\brenders?\b/i.test(t)) return ['cover']
+  if (/\bnotes?\b/i.test(t)) return ['generalNotes', 'plans']
+  if (/\broof\b/i.test(t)) return ['roof']
+  return ['plans', 'dimensions', 'interiors']
+}

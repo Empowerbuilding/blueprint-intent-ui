@@ -37,7 +37,7 @@ type LastContract = {
 // the exterior (Michael 2026-12-03 00:15: "why is exterior elevation getting these [bath door
 // swings]?"). Stairs feed the building SECTIONS, not the elevations.
 const EXTERIOR_OPENING_RE = /window|slider|\bglass\b|garage|\bohd\b|exterior door|patio door|front door|back door|entry door|casement/i
-const cardsForLine = (kind: string, text: string): string[] => {
+export const cardsForLine = (kind: string, text: string): string[] => {
   if (/^structure\.stairs/.test(kind)) return ['plans', 'dimensions', 'sections']
   if (/^structure\.|^surface\.wall/.test(kind)) return ['plans', 'dimensions', 'elevations', 'sections', 'details']
   if (/^roof\./.test(kind)) return ['roof', 'elevations', 'sections']

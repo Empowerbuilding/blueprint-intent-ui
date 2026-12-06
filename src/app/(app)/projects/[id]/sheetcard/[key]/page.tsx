@@ -1,8 +1,9 @@
 export const dynamic = 'force-dynamic'
 
 import { createClient } from '@/lib/supabase/server'
-import { deriveSheetFacts, orderCards, sheetCards, type SheetCard } from '@/lib/sheet-cards'
-import { deriveCardImpact, cardAcceptsKind } from '@/lib/change-orders'
+import { deriveSheetFacts, orderCards, sheetCards, cardsForSheetToken, cardsForSheetWorkText, type SheetCard } from '@/lib/sheet-cards'
+import { deriveCardImpact, cardAcceptsKind, cardsForLine } from '@/lib/change-orders'
+import { signedUrls, INSPO_BUCKET } from '@/lib/storage'
 import { WORKER_MODEL_DEFAULT, PROJECT_STANDARD_SLUGS } from '@/lib/context-pack'
 import { DOMAIN_DOC_SLUGS } from '@/lib/learnings'
 import { PageHeader } from '@/components/page-header'
@@ -93,14 +94,17 @@ export default async function SheetCardPage({
     else specFields[String(d.topic).slice('specs.'.length)] = String(d.value || '')
   }
   let lastContract: ContractV2 | null = null
+  let v2errors: string[] = []
   if (emitted) {
     const { data: lastEmission } = await supabase
       .from('intent_emissions')
-      .select('intent_v2_json')
+      .select('intent_v2_json, v2_errors')
       .eq('project_id', id)
       .eq('version', emitted)
       .limit(1)
-    lastContract = ((lastEmission || [])[0] as { intent_v2_json?: ContractV2 | null } | undefined)?.intent_v2_json || null
+    const row = ((lastEmission || [])[0] as { intent_v2_json?: ContractV2 | null; v2_errors?: string[] | null } | undefined)
+    lastContract = row?.intent_v2_json || null
+    v2errors = Array.isArray(row?.v2_errors) ? (row.v2_errors as string[]) : []
   }
   const impact = deriveCardImpact({
     last: lastContract,
@@ -118,6 +122,57 @@ export default async function SheetCardPage({
     specs: { fields: specFields, confirmed: specConfirmed },
   })
   const myImpact = impact.get(card.key) || []
+
+  // ---- the actual work (Michael 2026-12-06: "i wanna see the actual things that are gonna be
+  // done and the attached files into each of the sheet cards"): the emitted contract's work
+  // items routed to THIS card. Display-only routing — sheet tokens in the line first (house
+  // lines often name their sheet outright), keyword hints for sheet.* kinds, then the same
+  // kind-of-work map that drives drift. The runner's Deubner manifest stays authoritative. ----
+  const routesFor = (kind: string, text: string): string[] => {
+    const viaToken = cardsForSheetToken(text)
+    if (viaToken.length) return viaToken
+    if (/^sheet\./.test(kind)) return cardsForSheetWorkText(text)
+    return kind ? cardsForLine(kind, text) : []
+  }
+  type RoutedItem = { id: string; kind: string; summary: string; room: string | null; acceptance: string[]; depends_on: string[] }
+  type WorkItemLike = { id?: string; kind?: string; summary?: string; acceptance?: string[]; depends_on?: string[] }
+  const cardItems: RoutedItem[] = []
+  const collect = (items: WorkItemLike[] | undefined, room: string | null) => {
+    for (const w of items || []) {
+      if (routesFor(String(w.kind || ''), String(w.summary || '')).includes(card.key)) {
+        cardItems.push({
+          id: String(w.id || ''),
+          kind: String(w.kind || ''),
+          summary: String(w.summary || ''),
+          room,
+          acceptance: (w.acceptance || []) as string[],
+          depends_on: (w.depends_on || []) as string[],
+        })
+      }
+    }
+  }
+  type RoomFiles = { name: string; section_code: string; sheet_group: string | null; level: string | null; canvasUrl: string | null; canvasVersion: string | null; inspo: { path: string; notes: string | null }[] }
+  const roomsWithFiles: RoomFiles[] = []
+  if (lastContract) {
+    collect(lastContract.house?.work_items, null)
+    collect(lastContract.site?.work_items, null)
+    for (const r of lastContract.rooms || []) {
+      const label = r.name + ' (' + r.section_code + ')'
+      const mine = (r.work_items || []).some((w) => routesFor(String(w.kind || ''), String(w.summary || '')).includes(card.key))
+      collect(r.work_items, label)
+      if (mine || card.key === 'interiors') {
+        const canvasUrl = r.canvas?.sheet_url || null
+        const inspo = (r.inspo || []).map((i) => ({ path: String(i.storage_path || ''), notes: i.notes || null })).filter((i) => i.path)
+        if (canvasUrl || inspo.length) {
+          roomsWithFiles.push({ name: label, section_code: r.section_code, sheet_group: r.sheet_group ?? null, level: r.level ?? null, canvasUrl, canvasVersion: r.canvas?.roomVersion || null, inspo })
+        }
+      }
+    }
+  }
+  const inspoPaths = roomsWithFiles.flatMap((r) => r.inspo.map((i) => i.path)).slice(0, 80)
+  const inspoUrls = inspoPaths.length ? await signedUrls(supabase, INSPO_BUCKET, inspoPaths) : new Map<string, string>()
+  const untypedCount = v2errors.filter((e) => e.includes('no kind of work chosen')).length
+  const noRoleCount = v2errors.filter((e) => e.includes('no role chosen')).length
 
   // ---- the pack: global standards + domain docs, resolved live ----
   const domainRefs = domainDocSlugsFor(card.key)
@@ -159,6 +214,96 @@ export default async function SheetCardPage({
               ))}
               <li className="text-slate-600">Re-emit to re-run and re-gate this card.</li>
             </ul>
+          )}
+        </section>
+
+        {/* the actual things that will be done — the emitted contract's work items routed to
+            this card, item by item (2026-12-06). When the v2 contract failed its type-check the
+            card says so plainly: nothing routes anywhere until the lines get kinds. */}
+        <section className="card p-5 space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="section-title">The actual work</h2>
+            <span className="text-[11px] text-slate-500">
+              {lastContract
+                ? `contract v${emitted} · ${cardItems.length} item${cardItems.length === 1 ? '' : 's'} routed to this card`
+                : v2errors.length
+                  ? `emission v${emitted} failed its type-check`
+                  : `no contract emitted yet`}
+            </span>
+          </div>
+          {lastContract ? (
+            cardItems.length ? (
+              <ul className="divide-y divide-bh-border max-h-96 overflow-y-auto">
+                {cardItems.map((it) => (
+                  <li key={it.id + '|' + it.summary} className="py-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                    <span className="text-[10px] font-mono px-1 rounded bg-bh-card text-slate-400">{it.kind}</span>
+                    <span className="text-slate-200 text-xs flex-1 min-w-[200px]">{it.summary}</span>
+                    {it.room && <span className="text-[10px] font-mono px-1 rounded bg-gold/10 text-gold-light/80">{it.room}</span>}
+                    {it.acceptance.length ? (
+                      <span className="text-[10px] font-mono text-slate-600" title={it.acceptance.join(', ')}>{it.acceptance.length} check{it.acceptance.length === 1 ? '' : 's'}</span>
+                    ) : null}
+                    {it.depends_on.length ? <span className="text-[10px] text-slate-600">after {it.depends_on.length} other{it.depends_on.length === 1 ? '' : 's'}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-slate-500">No contract work items route to this card — the emitted contract has nothing for this family. Its sheets still run if the runner&apos;s manifest includes them.</p>
+            )
+          ) : v2errors.length ? (
+            <div className="text-xs space-y-1">
+              <p className="text-amber-400/90">
+                The last emission has no typed work items — the v2 contract failed its type-check:{' '}
+                <span className="text-white">{untypedCount} line{untypedCount === 1 ? '' : 's'} without a kind of work</span>,{' '}
+                <span className="text-white">{noRoleCount} room{noRoleCount === 1 ? '' : 's'} without a role</span>.
+                Nothing routes to any card until the lines are typed and the rooms have roles.
+              </p>
+              <p className="text-slate-600">Fix: type the lines (existing kinds only) + set the room roles, then re-emit. Codie can run that typing pass on request.</p>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">No contract has been emitted for this project yet — emit one and the work items land here, card by card.</p>
+          )}
+          <p className="text-[11px] text-slate-600">Routing: sheet tokens in the line first, then kind of work. Display only — the runner&apos;s manifest stays authoritative.</p>
+        </section>
+
+        {/* the files attached to this card's work — canvas sheets + inspo photos per room in
+            this card&apos;s scope (gate proofs post in the Gates section as the runner works) */}
+        <section className="card p-5 space-y-3">
+          <h2 className="section-title">Attached files</h2>
+          {roomsWithFiles.length ? (
+            <ul className="divide-y divide-bh-border">
+              {roomsWithFiles.slice(0, 14).map((r) => (
+                <li key={r.section_code} className="py-2 space-y-1.5">
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                    <span className="text-slate-200 text-xs font-medium">{r.name}</span>
+                    {r.sheet_group && <span className="text-[10px] font-mono text-slate-500">sheet group: {r.sheet_group}</span>}
+                    {r.level && <span className="text-[10px] font-mono text-slate-500">{r.level}</span>}
+                    {r.canvasUrl && (
+                      <a href={r.canvasUrl} target="_blank" rel="noreferrer" className="text-xs text-gold-light/90 underline decoration-slate-700 hover:text-gold">
+                        canvas sheet{r.canvasVersion ? ` · ${r.canvasVersion}` : ''}
+                      </a>
+                    )}
+                  </div>
+                  {r.inspo.length ? (
+                    <div className="flex gap-2 flex-wrap">
+                      {r.inspo.slice(0, 4).map((i) =>
+                        inspoUrls.get(i.path) ? (
+                          <a key={i.path} href={inspoUrls.get(i.path)} target="_blank" rel="noreferrer" title={i.notes || 'inspo'}>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={inspoUrls.get(i.path)} alt={i.notes || 'inspo'} className="h-16 w-24 object-cover rounded border border-bh-border" />
+                          </a>
+                        ) : (
+                          <span key={i.path} className="text-[10px] text-slate-600 border border-bh-border rounded px-2 py-1 self-center">image unavailable</span>
+                        ),
+                      )}
+                      {r.inspo.length > 4 && <span className="text-[10px] text-slate-600 self-center">+{r.inspo.length - 4} more</span>}
+                    </div>
+                  ) : null}
+                </li>
+              ))}
+              {roomsWithFiles.length > 14 && <li className="pt-1 text-[11px] text-slate-600">+ {roomsWithFiles.length - 14} more rooms with files</li>}
+            </ul>
+          ) : (
+            <p className="text-xs text-slate-500">No files attached yet — inspo photos and canvas sheets attach to rooms and appear here per room as they enter this card&apos;s work; gate proofs post below as the runner works.</p>
           )}
         </section>
 
