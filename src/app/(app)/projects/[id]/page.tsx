@@ -187,11 +187,23 @@ export default async function ProjectPage({
     return true
   })
   const cardGates = (c: SheetCard) => gates.filter((g) => c.sheets.some((s) => gateSheetOf(g.phase_key) === s.split(' ')[0]))
+  // gateState — settle rule (2026-12-06): a card is 'pass' when every gate the runner posted for
+  // its sheets this emission is done AND the board is not still demanding sheets that can arrive.
+  // We keep demanding all listed sheets in two cases:
+  //   - terminal cards (cover+renders, general notes): their sheets post on their own trigger —
+  //     renders wait on Michael — so they stay in-gate until every sheet is gated
+  //   - a live board (runner posted < 6 h ago): mid-wave an ungated sheet can still be coming
+  // Once the runner has been quiet ≥ 6 h, sheets with no gate row read as not-in-scope — the
+  // runner's manifest stays authoritative, and a main-chain card whose posted gates are all done
+  // settles instead of sitting amber forever (S-26 v4: A100.2A / A106.3 are not in the contract).
+  // RENDER-LEVEL ONLY, like the rest of this board: no row is ever written here.
   const gateState = (c: SheetCard): 'fail' | 'pass' | 'partial' | 'none' => {
     const mine = cardGates(c)
     if (!mine.length) return 'none'
     if (mine.some((g) => g.state === 'failed')) return 'fail'
-    return mine.every((g) => g.state === 'done') && mine.length >= c.sheets.length ? 'pass' : 'partial'
+    if (!mine.every((g) => g.state === 'done')) return 'partial'
+    const demandAllSheets = c.track === 'terminal' || !runnerPost?.stale
+    return demandAllSheets && mine.length < c.sheets.length ? 'partial' : 'pass'
   }
 
   // build specs status for the anchor card (round 3): fields set + confirmed, link to the house card's form
@@ -499,7 +511,9 @@ export default async function ProjectPage({
           </ol>
           <p className="text-[11px] text-slate-600">
             Each card = one worker + one gate set ({`D1 additive`} cards are rescan/cleanup; D2 cards build from scratch). Deps are real
-            dependencies, not just order. Gate results arrive here as the runner posts them (sheet@v{emitted || 'N'}).
+            dependencies, not just order. Gate results arrive here as the runner posts them (sheet@v{emitted || 'N'}). Cards settle
+            green once the runner has been quiet 6+ h with every posted gate done — sheets it never produced read as not in scope;
+            terminal cards (renders / notes) stay in gate until all their sheets land.
           </p>
         </section>
 
