@@ -128,6 +128,40 @@ export async function setReviewState(roomId: string, projectId: string, state: '
   revalidatePath('/')
 }
 
+// Quick-approve (Michael 2026-12-06: "a quick approve rooms button — rooms are good, sheet cards
+// are the work" on a cleanup contract): confirm every unreviewed room in one press. Identical
+// semantics to marking each room confirmed — the suggested 2D answer + sheet group are saved
+// only where the room has none, 2D-approved rooms are never touched (the update only matches
+// 'unreviewed'), and the who/when of the press is stamped on the room.
+export async function confirmAllRooms(formData: FormData) {
+  const supabase = await createClient()
+  const projectId = String(formData.get('project_id') || '')
+  if (!projectId) return
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  const { data: rooms } = await supabase
+    .from('intent_rooms')
+    .select('id, name, section_code, needs_2d, role, sheet_group, model_state')
+    .eq('project_id', projectId)
+    .eq('review_state', 'unreviewed')
+  for (const room of (rooms || []) as { id: string; name: string; section_code: string; needs_2d: boolean | null; role: string | null; sheet_group: string | null; model_state?: ScanEvidence }[]) {
+    const patch: Record<string, unknown> = {
+      review_state: 'confirmed',
+      typed_by: user ? user.email || user.id : null,
+      typed_at: new Date().toISOString(),
+    }
+    if (room.needs_2d == null && !isHouseSection(String(room.section_code || ''))) {
+      patch.needs_2d = suggestNeeds2d(String(room.name || ''), String(room.section_code || ''), room.model_state || null)
+      if (patch.needs_2d === true && room.sheet_group == null) patch.sheet_group = suggestSheetGroup(room.role)
+    }
+    await supabase.from('intent_rooms').update(patch).eq('id', room.id).eq('review_state', 'unreviewed')
+  }
+  revalidatePath(`/projects/${projectId}/emit`)
+  revalidatePath(`/projects/${projectId}`)
+  revalidatePath('/')
+}
+
 // Explicitly give up a room's 2D approval (back to confirmed) so it can be changed.
 export async function reopenRoom(roomId: string, projectId: string) {
   const supabase = await createClient()

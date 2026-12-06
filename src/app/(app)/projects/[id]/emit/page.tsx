@@ -4,6 +4,7 @@ import { UnsavedGuard } from '@/components/unsaved-guard'
 import { createClient } from '@/lib/supabase/server'
 import { emitContract } from '@/app/emit-actions'
 import { acceptSuggested2d } from '@/app/typing-actions'
+import { confirmAllRooms } from '@/app/actions'
 import { isHouseSection, suggestNeeds2d } from '@/lib/vocab'
 import { buildAndEmit, buildV2 } from '@/lib/emit-core'
 import { WORKER_MODEL_DEFAULT } from '@/lib/context-pack'
@@ -192,6 +193,23 @@ export default async function EmitPage({
               <span className="text-xs text-slate-500 text-right shrink-0">{g.detail}</span>
             </div>
           ))}
+
+          {unreviewed.length > 0 && (
+            <form action={confirmAllRooms} className="card p-4 space-y-2 border-amber-800/60">
+              <input type="hidden" name="project_id" value={id} />
+              <div className="text-sm text-slate-200">
+                Quick-approve rooms — confirm all {unreviewed.length} unreviewed room{unreviewed.length === 1 ? '' : 's'} in one press
+              </div>
+              <div className="text-xs text-slate-500">
+                For cleanup contracts where the rooms are already good and the sheet cards are the work: each room gets the
+                suggested 2D answer + sheet group where it has none, exactly as if you marked it confirmed one by one. A room
+                you want to actually review: open it first — this never touches 2D-approved rooms.
+              </div>
+              <button className="btn-secondary-sm">
+                Approve {unreviewed.length === 1 ? 'the 1 room' : 'these ' + unreviewed.length + ' rooms'}
+              </button>
+            </form>
+          )}
         </section>
 
         <section className="space-y-3">
