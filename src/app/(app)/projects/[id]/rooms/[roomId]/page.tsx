@@ -267,7 +267,7 @@ export default async function RoomPage({
       supabase.from('intent_projects').select('name, emitted_version').eq('id', id).single(),
       supabase
         .from('intent_decisions')
-        .select('id, topic, value, status, source, source_ref, meeting_date, superseded_by, kind, params')
+        .select('id, topic, value, status, source, source_ref, meeting_date, superseded_by, kind, params, sheet_code')
         .eq('room_id', roomId)
         .order('topic')
         .order('created_at', { ascending: false }),
@@ -788,6 +788,9 @@ export default async function RoomPage({
                                     {SOURCE_LABEL[d.source] || d.source}
                                     {d.source_ref ? ' · ' + d.source_ref : ''}
                                     {d.meeting_date ? ' · ' + d.meeting_date : ''}
+                                    {(d as { sheet_code?: string | null }).sheet_code ? (
+                                      <span className="text-gold-light/80">{' · sheet ' + (d as { sheet_code?: string | null }).sheet_code}</span>
+                                    ) : null}
                                     {latestMeeting && d.source === 'transcript' && d.meeting_date && d.meeting_date < latestMeeting ? (
                                       <span className="text-amber-400/80"> · older word (not re-confirmed since {latestMeeting})</span>
                                     ) : null}

@@ -1,6 +1,8 @@
 export const dynamic = 'force-dynamic'
 
 import { createClient } from '@/lib/supabase/server'
+import { addDecision } from '@/app/actions'
+import { loadKinds, type KindOption } from '@/lib/model-rules'
 import { deriveSheetFacts, orderCards, sheetCards, cardsForSheetToken, cardsForSheetWorkText, type SheetCard } from '@/lib/sheet-cards'
 import { deriveCardImpact, cardAcceptsKind, cardsForLine } from '@/lib/change-orders'
 import { signedUrls, INSPO_BUCKET } from '@/lib/storage'
@@ -24,6 +26,20 @@ const EXTERIOR_FAMILY = ['elevations', 'sections', 'details', 'materials', 'ener
 const domainDocSlugsFor = (key: string): string[] =>
   key === 'interiors' ? DOMAIN_DOC_SLUGS.interiors : EXTERIOR_FAMILY.includes(key) ? DOMAIN_DOC_SLUGS.exterior : []
 const EXTERIOR_PENDING = ['exterior-elevations-cuts-details', 'details-standard', 'deubner-master-procedures']
+
+// 'A107.1–A107.7' (the range form cards list their sheets in) → the individual sheet numbers
+// the sheet-note picker offers.
+const expandSheets = (sheets: string[]): string[] => {
+  const out: string[] = []
+  for (const s of sheets) {
+    const first = String(s || '').split(' ')[0]
+    const m = first.match(/^([A-Za-z]+\d+\.)(\d+)[\u2013-]([A-Za-z]+\d+\.)(\d+)$/)
+    if (m && m[1] === m[3]) {
+      for (let n = Number(m[2]); n <= Number(m[4]); n++) out.push(m[1] + n)
+    } else out.push(first)
+  }
+  return [...new Set(out.filter(Boolean))]
+}
 
 const PROFILE_LABEL: Record<SheetCard['profile'], string> = {
   additive: 'D1 produced it — additive work (rescan + cleanup)',
@@ -52,7 +68,7 @@ export default async function SheetCardPage({
     .order('sort_order')
   const { data: decisionRows } = await supabase
     .from('intent_decisions')
-    .select('room_id, topic, value, kind, source, source_ref')
+    .select('id, room_id, topic, value, kind, source, source_ref, sheet_code')
     .eq('project_id', id)
     .eq('status', 'active')
   const { data: phaseRows } = await supabase
@@ -82,7 +98,7 @@ export default async function SheetCardPage({
   const houseLines: { text: string; kind: string | null }[] = []
   for (const d of decisionRows || []) {
     const room = d.room_id ? roomOfDecision.get(String(d.room_id)) : null
-    const line = { text: String(d.topic || '') + ': ' + String(d.value || ''), kind: (d as { kind?: string | null }).kind || null }
+    const line = { text: String(d.topic || '') + ': ' + String(d.value || ''), kind: (d as { kind?: string | null }).kind || null, sheet_code: (d as { sheet_code?: string | null }).sheet_code || null }
     if (!room || String(room.section_code || '').toUpperCase() === 'HOUSE') houseLines.push(line)
     else linesByRoom.set(String(room.id), [...(linesByRoom.get(String(room.id)) || []), line])
   }
@@ -173,6 +189,18 @@ export default async function SheetCardPage({
   const inspoUrls = inspoPaths.length ? await signedUrls(supabase, INSPO_BUCKET, inspoPaths) : new Map<string, string>()
   const untypedCount = v2errors.filter((e) => e.includes('no kind of work chosen')).length
   const noRoleCount = v2errors.filter((e) => e.includes('no role chosen')).length
+
+  // ---- sheet notes (Michael 2026-12-06: "we have any changes i ask for" land on the sheet
+  // card that owns the sheet — schema from Mitch's 20261206031500_sheet_notes migration).
+  // Routed by the sheet token: a note tagged A104 shows on the elevations card, and drift
+  // dirties that card on the next emit (change-orders reads sheet_code the same way). ----
+  const houseRoom = (rooms || []).find((r) => String(r.section_code || '').toUpperCase() === 'HOUSE') || null
+  const kinds = (((await loadKinds(supabase)) || []) as KindOption[]).filter((k) => k.active)
+  const sheetNotes = (decisionRows || []).filter((d) => {
+    const sc = (d as { sheet_code?: string | null }).sheet_code || ''
+    return !!sc && cardsForSheetToken(sc).includes(card.key)
+  })
+  const sheetOptions = expandSheets(card.sheets)
 
   // ---- the pack: global standards + domain docs, resolved live ----
   const domainRefs = domainDocSlugsFor(card.key)
@@ -305,6 +333,65 @@ export default async function SheetCardPage({
           ) : (
             <p className="text-xs text-slate-500">No files attached yet — inspo photos and canvas sheets attach to rooms and appear here per room as they enter this card&apos;s work; gate proofs post below as the runner works.</p>
           )}
+        </section>
+
+        {/* changes & notes on this card's sheets — sheet-tagged lines route here; they dirty
+            the card on the next emit. The form writes a house-level line with sheet_code set. */}
+        <section className="card p-5 space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="section-title">Changes &amp; notes on these sheets</h2>
+            <span className="text-[11px] text-slate-500">{sheetNotes.length ? sheetNotes.length + ' sheet-tagged line' + (sheetNotes.length === 1 ? '' : 's') : 'none yet'}</span>
+          </div>
+          {sheetNotes.length ? (
+            <ul className="divide-y divide-bh-border max-h-64 overflow-y-auto">
+              {sheetNotes.map((d, i) => (
+                <li key={String((d as { id?: string }).id || i)} className="py-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                  <span className="text-[10px] font-mono px-1 rounded bg-gold/15 border border-gold/30 text-gold-light">{(d as { sheet_code?: string | null }).sheet_code}</span>
+                  <span className="text-slate-200 text-xs flex-1 min-w-[200px]">{String(d.topic || '')}: {String(d.value || '')}</span>
+                  {(d as { kind?: string | null }).kind ? (
+                    <span className="text-[10px] font-mono text-slate-500">{(d as { kind?: string | null }).kind}</span>
+                  ) : (
+                    <span className="text-[10px] font-mono text-amber-400/80">untyped</span>
+                  )}
+                  {(d as { source_ref?: string | null }).source_ref ? <span className="text-[11px] text-slate-600">{(d as { source_ref?: string | null }).source_ref}</span> : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-slate-500">No sheet notes yet — changes you ask for on these sheets land here and dirty the card on the next emit.</p>
+          )}
+          {houseRoom && sheetOptions.length ? (
+            <details className="mt-1">
+              <summary className="cursor-pointer text-[11px] text-slate-600 hover:text-gold-light">Add a sheet note</summary>
+              <form action={addDecision} className="mt-2 space-y-2 text-sm">
+                <input type="hidden" name="project_id" value={id} />
+                <input type="hidden" name="room_id" value={houseRoom.id} />
+                <input type="hidden" name="card_key" value={card.key} />
+                <div className="flex flex-wrap gap-2 items-center">
+                  <select name="sheet_code" defaultValue="" className="field w-auto" required aria-label="Sheet">
+                    <option value="">sheet: choose</option>
+                    {sheetOptions.map((s) => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
+                  <select name="kind" defaultValue="" className="field w-auto" aria-label="Kind of work">
+                    <option value="">kind of work: not chosen</option>
+                    {[...new Set(kinds.filter((k) => k.executable).map((k) => k.family))].map((f) => (
+                      <optgroup key={f} label={f}>
+                        {kinds.filter((k) => k.executable && k.family === f).map((k) => (
+                          <option key={k.kind} value={k.kind}>{k.label} ({k.kind})</option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </div>
+                <input name="topic" placeholder="topic — what this note is about" className="field" required />
+                <input name="value" placeholder="the change or note, exactly as asked" className="field" required />
+                <input name="source_ref" placeholder="reference (optional) — audio time, mark-up, email" className="field" />
+                <button className="btn-secondary-sm">Add sheet note</button>
+              </form>
+            </details>
+          ) : null}
         </section>
 
         {/* what feeds this card — the intent data, not just the standards (Michael 23:16:

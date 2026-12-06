@@ -197,12 +197,19 @@ export async function addDecision(formData: FormData) {
   if (!topic || !value) return
   // the kind of work is optional here; it can be set on the line afterwards
   const kind = String(formData.get('kind') || '') || null
+  // sheet notes (Michael 2026-12-06 — "any changes i ask for" land on the sheet card that owns
+  // the sheet): the sheet a line is about, A104 / A100.2 … Uppercased and token-checked at entry
+  // (schema: Mitch's 20261206031500_sheet_notes migration). Display AND drift read it for routing.
+  const sheetCodeRaw = String(formData.get('sheet_code') || '').trim().toUpperCase()
+  const sheetCode = /^A\d{2,3}(\.\d\w*)?$/.test(sheetCodeRaw) ? sheetCodeRaw : null
+  const cardKey = String(formData.get('card_key') || '') || null
 
   await supabase
     .from('intent_decisions')
-    .insert({ project_id: projectId, room_id: roomId, topic, value, source, source_ref: sourceRef, meeting_date: meetingDate, ...(kind ? { kind } : {}) })
+    .insert({ project_id: projectId, room_id: roomId, topic, value, source, source_ref: sourceRef, meeting_date: meetingDate, ...(kind ? { kind } : {}), ...(sheetCode ? { sheet_code: sheetCode } : {}) })
 
   revalidateDecisions(projectId, roomId)
+  if (cardKey) revalidatePath(`/projects/${projectId}/sheetcard/${cardKey}`)
 }
 
 export async function replaceDecision(formData: FormData) {

@@ -36,7 +36,7 @@ export default async function ProjectPage({
   const supabase = await createClient()
   const { data: decisionRows } = await supabase
     .from('intent_decisions')
-    .select('room_id, topic, value, kind')
+    .select('room_id, topic, value, kind, sheet_code')
     .eq('project_id', id)
     .eq('status', 'active')
 
@@ -104,7 +104,7 @@ export default async function ProjectPage({
   // per-entity, in the unguarded module — never an extension of guarded progress.ts.
   // Gate carry-forward stays render-level: no row is ever written here. ----
   const roomOfDecision = new Map(rooms.map((r) => [r.id, r]))
-  const lineOf = (d: { room_id?: string | null; topic?: string | null; value?: string | null; kind?: string | null }) => ({ text: String(d.topic || '') + ': ' + String(d.value || ''), kind: d.kind || null })
+  const lineOf = (d: { room_id?: string | null; topic?: string | null; value?: string | null; kind?: string | null; sheet_code?: string | null }) => ({ text: String(d.topic || '') + ': ' + String(d.value || ''), kind: d.kind || null, sheet_code: d.sheet_code || null })
   const linesByRoom = new Map<string, { text: string; kind: string | null }[]>()
   const houseLines: { text: string; kind: string | null }[] = []
   for (const d of decisionRows || []) {

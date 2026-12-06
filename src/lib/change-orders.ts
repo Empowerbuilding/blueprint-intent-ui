@@ -10,6 +10,7 @@
 // gate rows are runner-written, and that invariant stays hard.
 //
 // PURE: no database, no clock. Relative imports and erasable types only.
+import { cardsForSheetToken } from './sheet-cards'
 
 export type ChangeNote = { entity: string; detail: string }
 
@@ -61,8 +62,9 @@ export type CurrentRoom = {
   level: string | null
   sheet_group: string | null
   shell_changed: boolean
-  /** active decision/redline lines: 'topic: value' with their kind of work */
-  lines: { text: string; kind: string | null }[]
+  /** active decision/redline lines: 'topic: value' with their kind of work — and the sheet a
+   *  line is tagged against, when it is a sheet note (sheet_code column, 2026-12-06) */
+  lines: { text: string; kind: string | null; sheet_code?: string | null }[]
 }
 export type CurrentSpecs = { fields: Record<string, string>; confirmed: boolean }
 
@@ -82,7 +84,7 @@ const lastLineSet = (items: { summary?: string }[] | undefined, ctx: { text?: st
 export function deriveCardImpact(input: {
   last: LastContract | null
   rooms: CurrentRoom[]
-  houseLines: { text: string; kind: string | null }[]
+  houseLines: { text: string; kind: string | null; sheet_code?: string | null }[]
   specs: CurrentSpecs
 }): Map<string, ChangeNote[]> {
   const impact = new Map<string, ChangeNote[]>()
@@ -119,6 +121,11 @@ export function deriveCardImpact(input: {
       for (const card of ['plans', 'dimensions', 'elevations', 'sections', 'details'])
         hit(card, { entity: 'Room ' + r.section_code + ' ' + r.name, detail: 'shell change — ' + detail })
     }
+    // sheet-tagged lines dirty the cards that own their sheets (Michael 2026-12-06: changes he
+    // asks for land on the sheet card, not just the room)
+    const sheetCards = new Set<string>()
+    for (const l of r.lines) if (l.sheet_code) for (const c of cardsForSheetToken(l.sheet_code)) sheetCards.add(c)
+    for (const card of sheetCards) hit(card, { entity: 'Room ' + r.section_code + ' ' + r.name, detail: 'sheet note — ' + detail })
   }
 
   // ---- house-level lines: routed by kind + wording ----
@@ -134,7 +141,11 @@ export function deriveCardImpact(input: {
   )
   if (nowHouse !== thenHouse) {
     const cards = new Set<string>()
-    for (const l of input.houseLines) for (const c of cardsForLine(l.kind || '', l.text)) cards.add(c)
+    for (const l of input.houseLines) {
+      // a sheet note routes to the card that owns its sheet; everything else by kind + wording
+      const routes = l.sheet_code ? cardsForSheetToken(l.sheet_code) : cardsForLine(l.kind || '', l.text)
+      for (const c of routes) cards.add(c)
+    }
     for (const card of cards) hit(card, { entity: 'House-level lines', detail: 'house intent changed since the last emission' })
   }
 
