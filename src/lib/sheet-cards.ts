@@ -226,7 +226,7 @@ export function cardsForSheetToken(text: string): string[] {
     const sub = m[2] || ''
     if (major === 100) {
       if (sub === '' || sub === '.1') out.add('cover')
-      else if (sub.startsWith('.2')) out.add('site')
+      else if (sub.startsWith('.2') || sub.startsWith('.3')) out.add('site') // .3 = utilities/drainage (Whitaker A100.3)
       else if (sub.startsWith('.4')) out.add('generalNotes')
     } else if (major === 101) out.add('plans')
     else if (major === 102) out.add('dimensions')
