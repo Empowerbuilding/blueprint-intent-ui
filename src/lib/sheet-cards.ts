@@ -216,7 +216,7 @@ export function deriveSheetFacts(input: {
 // hints for sheet.* kinds. It never touches drift — change-orders.ts keeps that truth. The
 // runner's Deubner manifest remains authoritative for what actually runs.
 
-const SHEET_TOKEN_RE = /\bA(\d{2,3})(\.\d\w*)?\b/g
+export const SHEET_TOKEN_RE = /\bA(\d{2,3})(\.\d\w*)?\b/g
 
 /** sheet-number tokens in a line ("A100.2A", "A107.8", "A408") → the cards whose sheets they are */
 export function cardsForSheetToken(text: string): string[] {
@@ -244,6 +244,45 @@ export function cardsForSheetToken(text: string): string[] {
     }
   }
   return [...out]
+}
+
+const FAMILY_RE: [RegExp, string][] = [
+  [/exterior elevation|\belevations?\b/i, 'elevations'],
+  [/building section|\bsections?\b/i, 'sections'],
+  [/wall section|typical detail|\bdetails?\b/i, 'details'],
+  [/\benergy\b|wsec/i, 'energy'],
+  [/\bsite\b|grading|retaining|utilities|drainage/i, 'site'],
+  [/\broof\b/i, 'roof'],
+  [/floor plan/i, 'plans'],
+  [/dimension/i, 'dimensions'],
+  [/general notes/i, 'generalNotes'],
+  [/\bcover\b|\brenders?\b/i, 'cover'],
+]
+
+/** per-project sheet claims (Michael 2026-12-07 02:54: Whitaker numbers its exterior elevations
+ *  A105/A106, not the standard A104/A105 — the standard card list can't see A106's pass). Lines
+ *  that name sheet tokens AND exactly one family claim those tokens for that card. A claim only
+ *  applies where the standard map routes the token to NO card — a project never overrides the
+ *  standard numbering, it only fills holes. TOPIC lines only — values are prose and mis-claim. PURE, same shape as deriveSheetFacts. */
+export function deriveSheetClaims(intentLines: string[]): Map<string, string> {
+  const claims = new Map<string, string>()
+  for (const line of intentLines) {
+    const fams = [...new Set(FAMILY_RE.filter(([re]) => re.test(line)).map(([, k]) => k))]
+    if (fams.length !== 1) continue // ambiguous or none — no claim
+    for (const m of String(line || '').matchAll(SHEET_TOKEN_RE)) {
+      const tok = m[0]
+      if (claims.has(tok) || cardsForSheetToken(tok).length) continue
+      claims.set(tok, fams[0])
+    }
+  }
+  return claims
+}
+
+/** which cards a sheet token belongs to — standard routing, plus the project's own claims. */
+export function cardsForSheet(token: string, claims?: Map<string, string>): string[] {
+  const via = cardsForSheetToken(token)
+  const claimed = claims?.get(token)
+  return claimed ? [...new Set([...via, claimed])] : via
 }
 
 /** keyword routing for sheet.* work kinds with no sheet token in the text */

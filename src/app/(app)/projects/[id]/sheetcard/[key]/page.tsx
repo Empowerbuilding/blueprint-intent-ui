@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic'
 import { createClient } from '@/lib/supabase/server'
 import { addDecision } from '@/app/actions'
 import { loadKinds, type KindOption } from '@/lib/model-rules'
-import { deriveSheetFacts, orderCards, sheetCards, cardsForSheetToken, cardsForSheetWorkText, type SheetCard } from '@/lib/sheet-cards'
+import { deriveSheetFacts, deriveSheetClaims, orderCards, sheetCards, cardsForSheet, cardsForSheetToken, cardsForSheetWorkText, SHEET_TOKEN_RE, type SheetCard } from '@/lib/sheet-cards'
 import { deriveCardImpact, cardAcceptsKind, cardsForLine } from '@/lib/change-orders'
 import { signedUrls, INSPO_BUCKET } from '@/lib/storage'
 import { WORKER_MODEL_DEFAULT, PROJECT_STANDARD_SLUGS } from '@/lib/context-pack'
@@ -90,7 +90,13 @@ export default async function SheetCardPage({
   const gateSheetOf = (phase_key: string) => String(phase_key || '').split('@')[0]
   const allGates = (phaseRows || []).filter((p) => GATE_KEY.test(String(p.phase_key || '')))
   const gates = emitted ? allGates.filter((p) => Number((String(p.phase_key).match(GATE_KEY) || [])[2]) === emitted) : []
-  const myGates = gates.filter((g) => card.sheets.some((s) => gateSheetOf(g.phase_key) === s.split(' ')[0]))
+  // claims: the project's own sheet numbering (Whitaker elevations A105/A106) — gates and work
+  // items route to this card through the standard map OR the project's claim on the token
+  const claims = deriveSheetClaims((decisionRows || []).map((d) => String(d.topic || '')))
+  const myGates = gates.filter((g) => {
+    const t = gateSheetOf(g.phase_key)
+    return cardsForSheet(t, claims).includes(card.key) || card.sheets.some((s) => s.split(' ')[0] === t)
+  })
 
   // ---- drift: what changed for THIS card since the last emission ----
   const roomOfDecision = new Map((rooms || []).map((r) => [String(r.id), r]))
@@ -145,8 +151,9 @@ export default async function SheetCardPage({
   // lines often name their sheet outright), keyword hints for sheet.* kinds, then the same
   // kind-of-work map that drives drift. The runner's Deubner manifest stays authoritative. ----
   const routesFor = (kind: string, text: string): string[] => {
-    const viaToken = cardsForSheetToken(text)
-    if (viaToken.length) return viaToken
+    const tokens = [...new Set(Array.from(String(text || '').matchAll(SHEET_TOKEN_RE), (m) => m[0]))]
+    const via = [...new Set(tokens.flatMap((t) => cardsForSheet(t, claims)))]
+    if (via.length) return via
     if (/^sheet\./.test(kind)) return cardsForSheetWorkText(text)
     return kind ? cardsForLine(kind, text) : []
   }

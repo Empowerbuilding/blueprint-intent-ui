@@ -5,7 +5,7 @@ import { createStandardRooms, setProjectStatus, deleteProject, setProjectProcess
 import { loadProcesses, processOf, flowOf } from '@/lib/processes'
 import { decisionGaps, decisionFreshness } from '@/lib/decision-gaps'
 import { loadOverview } from '@/lib/overview'
-import { deriveSheetFacts, orderCards, sheetCards, type SheetCard } from '@/lib/sheet-cards'
+import { deriveSheetFacts, deriveSheetClaims, orderCards, sheetCards, cardsForSheet, type SheetCard } from '@/lib/sheet-cards'
 import { deriveCardImpact, type ChangeNote } from '@/lib/change-orders'
 import type { ContractV2 } from '@/lib/emit-v2'
 import { Pill, REVIEW_STATE_TONE } from '@/components/pill'
@@ -153,6 +153,12 @@ export default async function ProjectPage({
   const impactList = (key: string): ChangeNote[] => cardImpact.get(key) || []
 
   const gateSheetOf = (phase_key: string) => String(phase_key || '').split('@')[0]
+  // per-project sheet claims (2026-12-07): lines that name a sheet AND one family claim that
+  // sheet for its card where the standard numbering has no home for it — Whitaker's elevations
+  // are A105/A106, so A106's pass counts on the elevations card.
+  const claims = deriveSheetClaims((decisionRows || []).map((d) => String(d.topic || '')))
+  const cardOfGateSheet = (sheet: string, cards: SheetCard[]) =>
+    cards.find((c) => cardsForSheet(sheet, claims).includes(c.key) || c.sheets.some((s) => s.split(' ')[0] === sheet))
 
   const gates = emitted
     ? phases
@@ -166,9 +172,8 @@ export default async function ProjectPage({
         .filter((p) => GATE_KEY.test(p.phase_key))
         .filter((p) => Number((p.phase_key.match(GATE_KEY) || [])[2]) !== emitted)
         .filter((p) => {
-          const sheet = gateSheetOf(p.phase_key)
-          const card = board.find((c) => c.sheets.some((s) => s.split(' ')[0] === sheet))
-          return card && !staleCards.has(card.key) && !gates.some((g) => gateSheetOf(g.phase_key) === sheet)
+          const card = cardOfGateSheet(gateSheetOf(p.phase_key), board)
+          return card && !staleCards.has(card.key) && !gates.some((g) => gateSheetOf(g.phase_key) === gateSheetOf(p.phase_key))
         })
         .sort((a, b) => {
           const d = String(b.updated_at || '').localeCompare(String(a.updated_at || ''))
@@ -186,24 +191,32 @@ export default async function ProjectPage({
     carriedSheets.add(sheet)
     return true
   })
-  const cardGates = (c: SheetCard) => gates.filter((g) => c.sheets.some((s) => gateSheetOf(g.phase_key) === s.split(' ')[0]))
-  // gateState — settle rule (2026-12-06): a card is 'pass' when every gate the runner posted for
-  // its sheets this emission is done AND the board is not still demanding sheets that can arrive.
-  // We keep demanding all listed sheets in two cases:
-  //   - terminal cards (cover+renders, general notes): their sheets post on their own trigger —
-  //     renders wait on Michael — so they stay in-gate until every sheet is gated
-  //   - a live board (runner posted < 6 h ago): mid-wave an ungated sheet can still be coming
-  // Once the runner has been quiet ≥ 6 h, sheets with no gate row read as not-in-scope — the
-  // runner's manifest stays authoritative, and a main-chain card whose posted gates are all done
-  // settles instead of sitting amber forever (S-26 v4: A100.2A / A106.3 are not in the contract).
-  // RENDER-LEVEL ONLY, like the rest of this board: no row is ever written here.
+  const cardGates = (c: SheetCard) => gates.filter((g) => {
+    const t = gateSheetOf(g.phase_key)
+    return cardsForSheet(t, claims).includes(c.key) || c.sheets.some((s) => s.split(' ')[0] === t)
+  })
+  // gateState — coverage + settle (2026-12-06/07): a card is 'pass' when every gate posted for it
+  // this emission is done AND every sheet it can demand is gated done. Demand = the standard
+  // sheet list plus the project's own claims; interiors demand one gate per 2D room (the room
+  // wave), sized by the rooms flagged needs_2d. Once the runner has been quiet ≥ 6 h, a card
+  // whose posted gates are all done settles — sheets it never produced read as not in scope
+  // (S-26 v4: A100.2A; Whitaker's A106.3). RENDER-LEVEL ONLY: no row is ever written here.
+  const needs2d = (rooms || []).filter((r) => (r as { needs_2d?: boolean | null }).needs_2d === true).length
+  const expectedOf = (c: SheetCard) => {
+    const own = c.sheets.map((s) => s.split(' ')[0]).filter(Boolean)
+    const claimed = [...claims.entries()].filter(([, k]) => k === c.key).map(([t]) => t)
+    return [...new Set([...own, ...claimed])]
+  }
   const gateState = (c: SheetCard): 'fail' | 'pass' | 'partial' | 'none' => {
     const mine = cardGates(c)
     if (!mine.length) return 'none'
     if (mine.some((g) => g.state === 'failed')) return 'fail'
     if (!mine.every((g) => g.state === 'done')) return 'partial'
-    const demandAllSheets = c.track === 'terminal' || !runnerPost?.stale
-    return demandAllSheets && mine.length < c.sheets.length ? 'partial' : 'pass'
+    if (c.key === 'interiors') {
+      return mine.length >= Math.max(1, needs2d) || runnerPost?.stale ? 'pass' : 'partial'
+    }
+    const covered = expectedOf(c).every((t) => mine.some((g) => gateSheetOf(g.phase_key) === t))
+    return covered || runnerPost?.stale ? 'pass' : 'partial'
   }
 
   // build specs status for the anchor card (round 3): fields set + confirmed, link to the house card's form
