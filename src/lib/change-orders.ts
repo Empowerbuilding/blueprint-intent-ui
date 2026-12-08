@@ -137,21 +137,22 @@ export function deriveCardImpact(input: {
 
   // ---- house-level lines: routed by kind + wording ----
   const houseRoom = input.last.rooms?.find((r) => String(r.section_code || '').toUpperCase() === 'HOUSE')
-  const nowHouse = lineSet(input.houseLines)
-  const thenHouse = lastLineSet(
+  const lastHouseSet = new Set(
     [
-      ...(input.last.house?.work_items || []),
-      ...(input.last.site?.work_items || []),
-      ...(input.last.mep?.electrical?.work_items || []),
-      ...(input.last.mep?.plumbing?.work_items || []),
-      ...(input.last.mep?.hvac?.work_items || []),
-      ...(houseRoom?.work_items || []),
-    ],
-    [...(input.last.house?.context || []), ...(houseRoom?.context || [])]
+      ...(input.last.house?.work_items || []).map((w) => norm(w.summary)),
+      ...(input.last.site?.work_items || []).map((w) => norm(w.summary)),
+      ...(input.last.mep?.electrical?.work_items || []).map((w) => norm(w.summary)),
+      ...(input.last.mep?.plumbing?.work_items || []).map((w) => norm(w.summary)),
+      ...(input.last.mep?.hvac?.work_items || []).map((w) => norm(w.summary)),
+      ...(houseRoom?.work_items || []).map((w) => norm(w.summary)),
+      ...(input.last.house?.context || []).filter((c) => !String(c.text || '').startsWith('note:')).map((c) => norm(c.text)),
+      ...(houseRoom?.context || []).filter((c) => !String(c.text || '').startsWith('note:')).map((c) => norm(c.text)),
+    ].filter(Boolean)
   )
-  if (nowHouse !== thenHouse) {
+  const changedHouseLines = input.houseLines.filter((l) => l.text && !lastHouseSet.has(norm(l.text)))
+  if (changedHouseLines.length > 0) {
     const cards = new Set<string>()
-    for (const l of input.houseLines) {
+    for (const l of changedHouseLines) {
       // a sheet note routes to the card that owns its sheet; everything else by kind + wording
       const routes = l.sheet_code ? cardsForSheetToken(l.sheet_code) : cardsForLine(l.kind || '', l.text)
       for (const c of routes) cards.add(c)
