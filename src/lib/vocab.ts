@@ -129,6 +129,7 @@ const KIND_HINTS: [RegExp, string][] = [
   [/window|door|slider|\bohd\b|casement|transom|skylight|opening/, 'opening.modify'],
   [/outlet|light|switch|\bpanel\b|\bfan\b|pendant|sconce|electric|\b220v?\b/, 'mep.electrical'],
   [/drain|hose bib|\bgas\b|water heater|pex|filtration/, 'mep.plumbing'],
+  [/\bhvac\b|mechanical|\bducts?\b|air terminal|thermostat|heat pump|mini-?split|grease hood|\bmua\b|\brtu\b/i, 'mep.hvac'],
   [/fridge|refrigerator|microwave|washer|dryer|\brange\b|oven|dishwasher|appliance/, 'appliance.place'],
   [/ceiling|vault/, 'surface.ceiling'],
   [/beam/, 'surface.beam'],

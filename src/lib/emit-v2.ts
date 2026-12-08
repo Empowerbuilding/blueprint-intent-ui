@@ -11,7 +11,7 @@
 
 import { createHash } from 'node:crypto'
 import { CONTEXT_KIND, SHELL_KINDS, isHouseSection, normaliseRole, tidyName } from './vocab.ts'
-import { WORKER_MODEL_DEFAULT, housePack, packForRole, domainPackForRole, PROJECT_STANDARD_SLUGS, type PackRef } from './context-pack.ts'
+import { WORKER_MODEL_DEFAULT, housePack, packForRole, domainPackForRole, PROJECT_STANDARD_SLUGS, mepPackFor, mepTradeOfKind, MEP_TRADES, type PackRef, type MepTrade } from './context-pack.ts'
 import { tidyLayoutDetails } from './inspo-analysis.ts'
 
 export const V2_SCHEMA = 'intent-contract/2.1'
@@ -112,7 +112,13 @@ export type ContractV2 = {
   rooms: V2Room[]
   house: { work_items: WorkItem[]; context: ContextLine[]; opens: V2Open[]; defaults_applied: string[]; context_pack?: PackRef[]; build_specs?: V2BuildSpecs }
   site: { work_items: WorkItem[] }
+  /** additive (2026-12-08): the MEP trade blocks — electrical, plumbing and HVAC are never
+   *  blackboxed inside house or bundled together: each trade compiles as its own isolated
+   *  single-trade worker with its own pinned trade standards. Older contracts do not carry it. */
+  mep?: Record<MepTrade, V2MepBlock>
 }
+/** one isolated single-trade worker's block: its work items + its pinned trade pack */
+export type V2MepBlock = { work_items: WorkItem[]; context_pack?: PackRef[] }
 /** the confirmed per-project spec block (round 3, item 1): instance data, never a standards doc.
  *  Compiled from structured decision rows (topic prefix 'specs.') only — never run notes. */
 export type V2BuildSpecs = {
@@ -345,7 +351,7 @@ export function buildContractV2(input: {
     vocabulary: { status: kindsOfWork.every((k) => k.status === 'locked') ? 'locked' : 'draft', kinds: kindsOfWork.length },
     rooms,
     house: {
-      work_items: houseItems.filter((w) => !w.kind.startsWith('site.')),
+      work_items: houseItems.filter((w) => !w.kind.startsWith('site.') && mepTradeOfKind(w.kind) === null),
       context: context.get('HOUSE') || [],
       opens: opensOf((o) => isHouse(o.room_id)),
       defaults_applied: input.defaultTopics.map((t) => 'default:' + t),
@@ -353,6 +359,19 @@ export function buildContractV2(input: {
       build_specs: buildSpecs,
     },
     site: { work_items: houseItems.filter((w) => w.kind.startsWith('site.')) },
+    // the MEP trades (2026-12-08): house-level trade lines leave house entirely — one isolated
+    // single-trade worker per block, its own pinned trade pack, zero multi-trade bundling.
+    // Room-level trade lines (a fixture in a kitchen) stay in their room: the room worker
+    // places it; the trade worker's plan reflects it from the model.
+    mep: Object.fromEntries(
+      MEP_TRADES.map((t) => [
+        t,
+        {
+          work_items: houseItems.filter((w) => mepTradeOfKind(w.kind) === t),
+          context_pack: refine(mepPackFor(t)),
+        },
+      ]),
+    ) as Record<MepTrade, V2MepBlock>,
   }
   void houseRow
   contract.sha256_intent = contractSha(contract)
@@ -425,6 +444,27 @@ export function validateContractV2(contract: unknown, kinds: { kind: string }[])
   }
   for (const w of c.house?.work_items || []) checkItem(w, 'house')
   for (const w of c.site?.work_items || []) checkItem(w, 'site')
+  // additive (2026-12-08): the MEP trade blocks. Old contracts do not carry them.
+  if (c.mep !== undefined) {
+    if (!c.mep || typeof c.mep !== 'object' || Array.isArray(c.mep)) out.push('mep must be an object')
+    else {
+      for (const t of MEP_TRADES) {
+        const b = (c.mep as Record<string, V2MepBlock | undefined>)[t]
+        if (b === undefined) continue
+        if (!b || !Array.isArray(b.work_items)) out.push('mep.' + t + '.work_items must be a list')
+        else for (const w of b.work_items) {
+          checkItem(w, 'mep.' + t)
+          if (!w.kind.startsWith('mep.' + t)) out.push('mep.' + t + ' ' + w.id + ': kind ' + w.kind + ' does not belong to this trade')
+        }
+        if (b.context_pack !== undefined && !Array.isArray(b.context_pack)) out.push('mep.' + t + '.context_pack must be a list')
+        if (Array.isArray(b.context_pack)) {
+          for (const ref of b.context_pack) {
+            if (!ref || typeof ref !== 'object' || !ref.slug || typeof ref.slug !== 'string') out.push('mep.' + t + '.context_pack entries must carry a slug')
+          }
+        }
+      }
+    }
+  }
   // additive (2026-12-02): the pinned worker model and the house pack. Old contracts do not carry them.
   if (c.worker_model !== undefined && (typeof c.worker_model !== 'string' || !c.worker_model.trim())) out.push('worker_model must be a model name')
   if (c.house?.context_pack !== undefined && !Array.isArray(c.house.context_pack)) out.push('house.context_pack must be a list')

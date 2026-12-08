@@ -485,7 +485,7 @@ export default async function ProjectPage({
                                   ? 'bg-gold/20 text-gold-light'
                                   : 'bg-bh-border/40 text-slate-600')}
                   >
-                    {stale ? 'stale' : gs === 'fail' ? 'fail' : isSpecs ? (specConfirmed ? 'confirmed' : 'awaiting') : gs === 'pass' ? 'pass' : gs === 'partial' ? 'in gate' : c.track === 'terminal' ? 'last' : c.track === 'interiors' ? 'parallel' : c.profile}
+                    {stale ? 'stale' : gs === 'fail' ? 'fail' : isSpecs ? (specConfirmed ? 'confirmed' : 'awaiting') : gs === 'pass' ? 'pass' : gs === 'partial' ? 'in gate' : c.track === 'terminal' ? 'last' : c.track === 'interiors' ? 'parallel' : c.track === 'mep' ? 'trade' : c.profile}
                   </span>
                   <span className="text-white font-medium min-w-[140px]">{c.title}</span>
                   <span className="flex flex-wrap gap-1">
@@ -494,7 +494,7 @@ export default async function ProjectPage({
                     ))}
                   </span>
                   <span className="text-[11px] text-slate-600">
-                    {c.deps.length ? 'after ' + c.deps.map((d) => cardTitle.get(d) || d).join(' + ') : c.track === 'terminal' ? 'terminal — own trigger' : 'independent'}
+                    {c.deps.length ? 'after ' + c.deps.map((d) => cardTitle.get(d) || d).join(' + ') : c.track === 'terminal' ? 'terminal — own trigger' : c.track === 'mep' ? 'trade worker — own gate set' : 'independent'}
                   </span>
                   <span className="ml-auto text-[11px] text-slate-600 truncate max-w-[220px]" title={c.note + ' — gate: ' + c.benchmark}>
                     {c.note}

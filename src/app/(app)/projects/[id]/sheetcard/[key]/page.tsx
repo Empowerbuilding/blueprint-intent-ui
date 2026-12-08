@@ -6,7 +6,7 @@ import { loadKinds, type KindOption } from '@/lib/model-rules'
 import { deriveSheetFacts, deriveSheetClaims, orderCards, sheetCards, cardsForSheet, cardsForSheetToken, cardsForSheetWorkText, SHEET_TOKEN_RE, type SheetCard } from '@/lib/sheet-cards'
 import { deriveCardImpact, cardAcceptsKind, cardsForLine } from '@/lib/change-orders'
 import { signedUrls, INSPO_BUCKET } from '@/lib/storage'
-import { WORKER_MODEL_DEFAULT, PROJECT_STANDARD_SLUGS } from '@/lib/context-pack'
+import { WORKER_MODEL_DEFAULT, PROJECT_STANDARD_SLUGS, MEP_TRADE_DOC_SLUGS, MEP_TRADES, type MepTrade } from '@/lib/context-pack'
 import { DOMAIN_DOC_SLUGS } from '@/lib/learnings'
 import { PageHeader } from '@/components/page-header'
 import type { ContractV2 } from '@/lib/emit-v2'
@@ -21,10 +21,18 @@ import { notFound } from 'next/navigation'
 
 // domain docs per card family, from the shared layer map. Interior-family cards already have
 // theirs in the library; the exterior family's taught standards attach the moment Blueprint
-// pushes them (existence-gated — the card says what's pending, never silently omits).
+// pushes them (existence-gated — the card says what's pending, never silently omits). The MEP
+// trade cards carry their pinned trade docs (2026-12-08) — ONLY their own trade's, never another's.
 const EXTERIOR_FAMILY = ['elevations', 'sections', 'details', 'materials', 'energy', 'roof', 'site', 'plans', 'dimensions']
+const isMepTrade = (key: string): key is MepTrade => MEP_TRADES.includes(key as MepTrade)
 const domainDocSlugsFor = (key: string): string[] =>
-  key === 'interiors' ? DOMAIN_DOC_SLUGS.interiors : EXTERIOR_FAMILY.includes(key) ? DOMAIN_DOC_SLUGS.exterior : []
+  key === 'interiors'
+    ? DOMAIN_DOC_SLUGS.interiors
+    : EXTERIOR_FAMILY.includes(key)
+      ? DOMAIN_DOC_SLUGS.exterior
+      : isMepTrade(key)
+        ? MEP_TRADE_DOC_SLUGS[key]
+        : []
 const EXTERIOR_PENDING = ['exterior-elevations-cuts-details', 'details-standard', 'deubner-master-procedures']
 
 // 'A107.1–A107.7' (the range form cards list their sheets in) → the individual sheet numbers
@@ -179,6 +187,7 @@ export default async function SheetCardPage({
   if (lastContract) {
     collect(lastContract.house?.work_items, null)
     collect(lastContract.site?.work_items, null)
+    for (const t of MEP_TRADES) collect(lastContract.mep?.[t]?.work_items, null)
     for (const r of lastContract.rooms || []) {
       const label = r.name + ' (' + r.section_code + ')'
       const mine = (r.work_items || []).some((w) => routesFor(String(w.kind || ''), String(w.summary || '')).includes(card.key))
@@ -490,7 +499,7 @@ export default async function SheetCardPage({
                 )
               })}
             </ul>
-            <div className="text-[11px] uppercase tracking-wide text-slate-600 pt-2">Domain layer — {card.key === 'interiors' ? 'all interior workers' : EXTERIOR_FAMILY.includes(card.key) ? 'exterior family' : 'this family'}</div>
+            <div className="text-[11px] uppercase tracking-wide text-slate-600 pt-2">Domain layer — {card.key === 'interiors' ? 'all interior workers' : EXTERIOR_FAMILY.includes(card.key) ? 'exterior family' : isMepTrade(card.key) ? 'this trade only — never another trade\'s docs' : 'this family'}</div>
             {domainRefs.length ? (
               <>
                 <ul className="divide-y divide-bh-border">
@@ -547,7 +556,7 @@ export default async function SheetCardPage({
                   ))}
                 </ul>
               ) : (
-                <p className="text-xs text-slate-500">{card.track === 'terminal' ? 'Terminal — own trigger (renders / content policy), never an ambiguous "last"' : 'Independent — can start any time'}</p>
+                <p className="text-xs text-slate-500">{card.track === 'terminal' ? 'Terminal — own trigger (renders / content policy), never an ambiguous "last"' : card.track === 'mep' ? 'MEP trade — its own isolated single-trade worker, never bundled with the other trades' : 'Independent — can start any time'}</p>
               )}
             </div>
             <div>

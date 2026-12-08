@@ -9,6 +9,9 @@
 //   - cover waits on renders/model-complete; general notes wait on content
 //     policy: both are parallel-TERMINAL, never an ambiguous "last"
 //   - interiors is a parallel track beside the D2 chain, never behind it
+//   - the MEP trades (electrical / plumbing / hvac) are each their own card and their own
+//     isolated single-trade worker — never bundled together, never blackboxed inside HOUSE
+//     (Michael via Blueprint 2026-12-08: the 3 trade pages are on every Draft 3 permanently)
 //
 // PURE: no database, no clock. Derivations from project facts are display
 // suggestions — the runner's Deubner manifest stays authoritative.
@@ -25,8 +28,8 @@ export type SheetCard = {
   profile: SheetProfile
   /** card keys whose output this card needs. [] = independent */
   deps: string[]
-  /** main chain order; interiors = parallel track; terminal = parallel-terminal */
-  track: 'main' | 'interiors' | 'terminal'
+  /** main chain order; interiors = parallel track; mep = one isolated trade worker; terminal = parallel-terminal */
+  track: 'main' | 'interiors' | 'mep' | 'terminal'
   /** what its gate compares against */
   benchmark: string
   note: string
@@ -163,6 +166,39 @@ const CORE: SheetCard[] = [
     benchmark: 'Deubner A107.1–A107.7',
     note: 'Parallel track — never waits behind the D2 chain. One card per room with modeled content; plain rooms stay open space.',
   },
+  // ---- the MEP trades (2026-12-08, Michael via Blueprint): one isolated single-trade worker
+  // per card — electrical, plumbing and HVAC are NEVER merged into one worker and NEVER
+  // blackboxed inside HOUSE. Permanent on every project board: 13 -> 16 cards. ----
+  {
+    key: 'electrical',
+    title: 'Electrical & lighting plan',
+    sheets: ['A108.1'],
+    profile: 'scratch',
+    deps: ['plans', 'interiors'],
+    track: 'mep',
+    benchmark: 'Deubner A108.1',
+    note: 'One isolated electrical worker — never bundled with plumbing or HVAC. Rides the plans + interiors output: fixtures and zones exist before the plan is drawn.',
+  },
+  {
+    key: 'plumbing',
+    title: 'Plumbing & gas rough-in plan',
+    sheets: ['A109.1', 'A109.2'],
+    profile: 'scratch',
+    deps: ['plans', 'interiors'],
+    track: 'mep',
+    benchmark: 'Deubner A109.1 / A109.2',
+    note: 'One isolated plumbing worker — never bundled with electrical or HVAC. Fixtures land first (plans + interiors), then the rough-in plan dimensions off them.',
+  },
+  {
+    key: 'hvac',
+    title: 'Mechanical / HVAC plan',
+    sheets: ['A110', 'A108.2'],
+    profile: 'scratch',
+    deps: ['plans', 'interiors'],
+    track: 'mep',
+    benchmark: 'Deubner A110 / A108.2',
+    note: 'One isolated mechanical worker — never bundled with electrical or plumbing. Air terminals and thermostats place after the rooms they serve are known.',
+  },
 ]
 
 export type SheetCardFacts = {
@@ -191,9 +227,9 @@ export function sheetCards(facts: SheetCardFacts): SheetCard[] {
   return cards
 }
 
-/** display order: the main chain, then the parallel interiors track, then the terminal pair */
+/** display order: the main chain, then the parallel interiors track, then the MEP trades, then the terminal pair */
 export function orderCards(cards: SheetCard[]): SheetCard[] {
-  const rank = (t: SheetCard['track']) => (t === 'main' ? 0 : t === 'interiors' ? 1 : 2)
+  const rank = (t: SheetCard['track']) => (t === 'main' ? 0 : t === 'interiors' ? 1 : t === 'mep' ? 2 : 3)
   return [...cards].sort((a, b) => rank(a.track) - rank(b.track) || CORE.findIndex((c) => c.key === a.key) - CORE.findIndex((c) => c.key === b.key))
 }
 
@@ -239,6 +275,14 @@ export function cardsForSheetToken(text: string): string[] {
       else if (sub !== '') out.add('details')
     } else if (major === 107) {
       out.add(Number(sub.slice(1) || 1) >= 8 ? 'cover' : 'interiors')
+    } else if (major === 108) {
+      // the MEP trades (2026-12-08): A108.1 electrical, A108.2 mechanical/HVAC
+      if (sub.startsWith('.2')) out.add('hvac')
+      else out.add('electrical')
+    } else if (major === 109) {
+      out.add('plumbing')
+    } else if (major === 110) {
+      out.add('hvac')
     } else if (major >= 400 && major < 500) {
       out.add('interiors') // A401+ room sheets (S-26 convention)
     }
@@ -288,6 +332,9 @@ export function cardsForSheet(token: string, claims?: Map<string, string>): stri
 /** keyword routing for sheet.* work kinds with no sheet token in the text */
 export function cardsForSheetWorkText(text: string): string[] {
   const t = String(text || '')
+  if (/electric|lighting|\bswitch\b|\boutlet\b|receptacle|panel sched/i.test(t)) return ['electrical']
+  if (/plumbing|\bgas\b|rough-?in|water heater|drain|vent-thru-roof|\bvtr\b/i.test(t)) return ['plumbing']
+  if (/\bhvac\b|mechanical|\bducts?\b|air terminal|thermostat|heat pump|exhaust|grease hood|\bmua\b/i.test(t)) return ['hvac']
   if (/dimension/i.test(t)) return ['plans', 'dimensions']
   if (/elevation/i.test(t)) return ['elevations']
   if (/\bsection/i.test(t)) return ['sections']

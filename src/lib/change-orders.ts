@@ -10,7 +10,7 @@
 // gate rows are runner-written, and that invariant stays hard.
 //
 // PURE: no database, no clock. Relative imports and erasable types only.
-import { cardsForSheetToken } from './sheet-cards'
+import { cardsForSheetToken } from './sheet-cards.ts'
 
 export type ChangeNote = { entity: string; detail: string }
 
@@ -30,13 +30,17 @@ type LastContract = {
   rooms?: LastRoom[]
   house?: { work_items?: { kind?: string; summary?: string }[]; context?: { text?: string }[]; build_specs?: { fields?: Record<string, string>; confirmed?: boolean } }
   site?: { work_items?: { kind?: string; summary?: string }[] }
+  /** additive (2026-12-08): the MEP trade blocks. Old contracts do not carry them. */
+  mep?: { electrical?: { work_items?: { kind?: string; summary?: string }[] }; plumbing?: { work_items?: { kind?: string; summary?: string }[] }; hvac?: { work_items?: { kind?: string; summary?: string }[] } }
 }
 
 // kind-of-work routing: which cards a change of that kind dirties. Openings split by what the
 // line names: an exterior-facing opening (window/slider/glass/entry door) rides the elevations;
 // an interior door swing, pocket/barn/mirror door feeds the plans + the room's own sheet, never
 // the exterior (Michael 2026-12-03 00:15: "why is exterior elevation getting these [bath door
-// swings]?"). Stairs feed the building SECTIONS, not the elevations.
+// swings]?"). Stairs feed the building SECTIONS, not the elevations. The MEP trade kinds are
+// their OWN cards (Michael via Blueprint 2026-12-08: never blackboxed together or inside
+// HOUSE) — one trade per line; fixture-level plumbing.* stays with the room's interior sheet.
 const EXTERIOR_OPENING_RE = /window|slider|\bglass\b|garage|\bohd\b|exterior door|patio door|front door|back door|entry door|casement/i
 export const cardsForLine = (kind: string, text: string): string[] => {
   if (/^structure\.stairs/.test(kind)) return ['plans', 'dimensions', 'sections']
@@ -45,7 +49,10 @@ export const cardsForLine = (kind: string, text: string): string[] => {
   if (/^opening\./.test(kind)) return EXTERIOR_OPENING_RE.test(text) ? ['plans', 'dimensions', 'elevations'] : ['plans', 'dimensions', 'interiors']
   if (/^finish\./.test(kind)) return ['materials', 'interiors']
   if (/^site\./.test(kind)) return ['site']
-  if (/^(casework|plumbing|appliance|mep)\./.test(kind)) return ['interiors']
+  if (/^mep\.electrical/.test(kind)) return ['electrical']
+  if (/^mep\.plumbing/.test(kind)) return ['plumbing']
+  if (/^mep\.hvac/.test(kind)) return ['hvac']
+  if (/^(casework|plumbing|appliance)\./.test(kind)) return ['interiors']
   return ['interiors']
 }
 
@@ -135,6 +142,9 @@ export function deriveCardImpact(input: {
     [
       ...(input.last.house?.work_items || []),
       ...(input.last.site?.work_items || []),
+      ...(input.last.mep?.electrical?.work_items || []),
+      ...(input.last.mep?.plumbing?.work_items || []),
+      ...(input.last.mep?.hvac?.work_items || []),
       ...(houseRoom?.work_items || []),
     ],
     [...(input.last.house?.context || []), ...(houseRoom?.context || [])]

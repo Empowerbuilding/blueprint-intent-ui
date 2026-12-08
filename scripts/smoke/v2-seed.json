@@ -503,6 +503,20 @@
    "target_need": null,
    "target_need_by": null,
    "target_need_at": null
+  },
+  {
+   "kind": "mep.hvac",
+   "family": "mep",
+   "label": "Mechanical / HVAC",
+   "description": "Supply/return air terminals, exhaust, thermostats, heat pumps.",
+   "executable": true,
+   "status": "draft",
+   "stage_scope": "d2_to_d3",
+   "active": true,
+   "sort_order": 330,
+   "target_need": "any",
+   "target_need_by": null,
+   "target_need_at": null
   }
  ],
  "model_rules": [

@@ -81,3 +81,37 @@ export function domainPackForRole(role: string | null | undefined): { refs: Pack
   const slugs = DOMAIN_DOC_SLUGS[domain]
   return { refs: slugs.filter((s) => !s.startsWith('learnings-')).map((slug) => ({ slug })), optional: slugs.filter((s) => s.startsWith('learnings-')) }
 }
+
+// ---- the MEP trade layer (2026-12-08, Michael via Blueprint): Electrical, Plumbing and HVAC
+// are NEVER blackboxed together or inside HOUSE. Each trade is its own card with its own
+// isolated single-trade worker and its own PINNED trade standards — a trade worker never
+// receives another trade's docs. All slugs below exist in intent_standards. ----
+
+export type MepTrade = 'electrical' | 'plumbing' | 'hvac'
+export const MEP_TRADES: MepTrade[] = ['electrical', 'plumbing', 'hvac']
+
+/** the pinned trade standards per card — ONLY these, per the 2026-12-08 directive */
+export const MEP_TRADE_DOC_SLUGS: Record<MepTrade, string[]> = {
+  electrical: ['electrical-plan-standard', 'lighting-standard', 'page-a108-1', 'architectural-mep-coordination'],
+  plumbing: ['plumbing-plan-standard', 'page-a109-1', 'architectural-mep-coordination'],
+  hvac: ['hvac-plan-standard', 'page-a110-1', 'architectural-mep-coordination'],
+}
+
+/** a line of this kind belongs to that trade's worker: mep.electrical / mep.plumbing / mep.hvac */
+export const MEP_KIND_OF: Record<string, MepTrade> = {
+  'mep.electrical': 'electrical',
+  'mep.plumbing': 'plumbing',
+  'mep.hvac': 'hvac',
+}
+
+/** which trade a kind of work belongs to, when it is a MEP trade kind. null = not a trade kind */
+export function mepTradeOfKind(kind: string | null | undefined): MepTrade | null {
+  if (!kind) return null
+  for (const t of MEP_TRADES) if (kind === 'mep.' + t || kind.startsWith('mep.' + t + '.')) return t
+  return null
+}
+
+/** the context pack a trade worker receives: the always-on project standards + its pinned trade docs, never another trade's */
+export function mepPackFor(trade: MepTrade): PackRef[] {
+  return [...PROJECT_STANDARD_SLUGS, ...MEP_TRADE_DOC_SLUGS[trade]].map((slug) => ({ slug }))
+}

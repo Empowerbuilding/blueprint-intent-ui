@@ -11,8 +11,8 @@ import { SOURCE_MAP, buildContractV2, contractSha, validateContractV2 } from '..
 import { UNREVIEWED, addedEntrySource, addedFolderSource, adoptRoles, adoptUnreviewed, adoptedRoleSource, changedFolderSource, changedPaletteSource, changedRoleSource, changedTextSource, checkText, colourChannel, folderPath, listEntry, missingNumbers, numberSource, roleName, roleNames, ruleFolders, ruleLists, ruleNumbers, rulePalette, ruleRoles, ruleTexts, sameEntry, sameFolder } from '../src/lib/model-rules.ts'
 import { contentOfV1, contentOfV2, sameAsBeingWritten, sameAsEmitted } from '../src/lib/emit-same.ts'
 import { ANALYSIS_PROMPT, LAYOUT_DETAILS_MAX, LAYOUT_DETAIL_CHARS, detailState, inspoUse, mergeTags, parseAnalysis, tidyLayoutDetails } from '../src/lib/inspo-analysis.ts'
-import { sheetCards, orderCards, deriveSheetFacts } from '../src/lib/sheet-cards.ts'
-import { deriveCardImpact, cardAcceptsKind } from '../src/lib/change-orders.ts'
+import { sheetCards, orderCards, deriveSheetFacts, cardsForSheetToken, cardsForSheetWorkText } from '../src/lib/sheet-cards.ts'
+import { deriveCardImpact, cardAcceptsKind, cardsForLine } from '../src/lib/change-orders.ts'
 import { domainOfLesson, compileDomainDoc, learningsSlug } from '../src/lib/learnings.ts'
 import { domainOfRole, domainPackForRole as domainPackOfRole } from '../src/lib/context-pack.ts'
 import fs from 'node:fs'
@@ -210,6 +210,33 @@ eq('v2: a room without a level or a sheet group is emitted with both empty', [ro
   eq('v2: a contract emitted before the fields existed is still valid', validateContractV2((() => { const old = { ...C, rooms: C.rooms.map((x) => { const y = { ...x }; delete y.level; delete y.sheet_group; return y }) }; old.sha256_intent = contractSha(old); return old })(), KINDS), [])
   eq('v2: a field that is not a name is caught', validateContractV2((() => { const bad = { ...C, rooms: [{ ...C.rooms[0], level: 2 }, ...C.rooms.slice(1)] }; bad.sha256_intent = contractSha(bad); return bad })(), KINDS), ['room 201: level must be a name or empty'])
 }
+
+// ---- MEP trade blocks (2026-12-08, Michael via Blueprint): electrical, plumbing and HVAC are
+// never blackboxed inside house and never bundled together — one isolated single-trade worker
+// per block, its own pinned trade pack. Room-level trade lines stay in their room. ----
+{
+  const withMep = buildContractV2({ ...base, decisions: [...base.decisions,
+    vDec('me1', 'rh', 'MEP-E1 — A108.1 Electrical & lighting plan', 'One concise electrical sheet', 'mep.electrical'),
+    vDec('mp1', 'rh', 'MEP-P1 — A109.2 Plumbing & gas rough-in', 'One concise plumbing sheet', 'mep.plumbing'),
+    vDec('mm1', 'rh', 'MEP-M1 — A108.2 Mechanical / HVAC plan', 'One concise HVAC sheet', 'mep.hvac'),
+  ] })
+  const M = withMep.contract
+  eq('mep: three trade blocks, one trade per worker, house keeps none', [M.mep.electrical.work_items.map((w) => w.kind), M.mep.plumbing.work_items.map((w) => w.kind), M.mep.hvac.work_items.map((w) => w.kind), M.house.work_items.map((w) => w.kind)], [['mep.electrical'], ['mep.plumbing'], ['mep.hvac'], ['finish.material']])
+  eq('mep: room-level trade lines stay in their room (the room worker places it)', M.rooms.find((r) => r.section_code === '202').work_items.map((w) => w.kind), ['surface.wall', 'mep.electrical'])
+  eq('mep: work item count includes the trades', withMep.work_items, 10)
+  eq('mep: each trade carries its pinned pack, never another trade\'s', [M.mep.electrical.context_pack.map((p) => p.slug), M.mep.plumbing.context_pack.map((p) => p.slug), M.mep.hvac.context_pack.map((p) => p.slug)], [
+    ['design-build-standard', 'd2-graphic-standard', 'detailed-2d-drawings', 'electrical-plan-standard', 'lighting-standard', 'page-a108-1', 'architectural-mep-coordination'],
+    ['design-build-standard', 'd2-graphic-standard', 'detailed-2d-drawings', 'plumbing-plan-standard', 'page-a109-1', 'architectural-mep-coordination'],
+    ['design-build-standard', 'd2-graphic-standard', 'detailed-2d-drawings', 'hvac-plan-standard', 'page-a110-1', 'architectural-mep-coordination'],
+  ])
+  eq('mep: valid against the vocabulary, and the fingerprint covers the blocks', [validateContractV2(M, KINDS), M.sha256_intent === contractSha(M), contractSha({ ...M, mep: { ...M.mep, hvac: { ...M.mep.hvac, work_items: [] } } }) === M.sha256_intent], [[], true, false])
+  eq('mep: a contract emitted before the trade blocks existed is still valid', (() => { const old = { ...C }; delete old.mep; old.sha256_intent = contractSha(old); return validateContractV2(old, KINDS) })(), [])
+  eq('mep: a trade block holding another trade\'s kind is caught', (() => { const bad = { ...M, mep: { ...M.mep, hvac: { ...M.mep.hvac, work_items: M.mep.electrical.work_items } } }; bad.sha256_intent = contractSha(bad); return validateContractV2(bad, KINDS).filter((e) => e.includes('does not belong')) })(), ['mep.hvac ' + M.mep.electrical.work_items[0].id + ': kind mep.electrical does not belong to this trade'])
+  eq('mep: sheet tokens route to the trade cards', [cardsForSheetToken('A108.1'), cardsForSheetToken('A108.2'), cardsForSheetToken('A109.1'), cardsForSheetToken('A109.2'), cardsForSheetToken('A110'), cardsForSheetToken('A110.1'), cardsForSheetToken('A107.1')], [['electrical'], ['hvac'], ['plumbing'], ['plumbing'], ['hvac'], ['hvac'], ['interiors']])
+  eq('mep: a trade line dirties only its own card; fixture plumbing stays with the room', [cardsForLine('mep.electrical', 'anything'), cardsForLine('mep.plumbing', 'x'), cardsForLine('mep.hvac', 'x'), cardsForLine('plumbing.sink', 'x')], [['electrical'], ['plumbing'], ['hvac'], ['interiors']])
+  eq('mep: the board is 16 cards, trades between interiors and terminal', (() => { const b = orderCards(sheetCards({ twoStory: false, glassWall: false, balcony: false })); return [b.length, b.map((c) => c.key).slice(-6)] })(), [16, ['interiors', 'electrical', 'plumbing', 'hvac', 'generalNotes', 'cover']])
+  eq('mep: mep keyword routing for sheet.* work text', [cardsForSheetWorkText('Electrical plan with switched lighting'), cardsForSheetWorkText('Plumbing and gas rough-in plan'), cardsForSheetWorkText('Mechanical HVAC plan with ducts')], [['electrical'], ['plumbing'], ['hvac']])
+}
 eq('sheet group: the proposal is the room role, in words; no role = no proposal', [suggestSheetGroup('primary-bath'), suggestSheetGroup('golf-room'), suggestSheetGroup('kitchen'), suggestSheetGroup(null), suggestSheetGroup('spa')], ['primary bath', 'game room', 'kitchen', null, null])
 
 // anything missing is listed — never guessed, never dropped
@@ -398,9 +425,9 @@ eq('inspo: one detail of one picture as the drawing treated it: used, not used w
 // ---- sheet cards (2026-12-02, round 2): the non-interior half as cards, real deps ----
 {
   const base = sheetCards({ twoStory: false, glassWall: false, balcony: false })
-  eq('cards: the board has the thirteen families (specs anchor included), core sheets only',
-    [base.length, base.find((c) => c.key === 'plans').sheets, base.find((c) => c.key === 'buildSpecs').deps, base.find((c) => c.key === 'cover').track, base.find((c) => c.key === 'generalNotes').track, base.find((c) => c.key === 'interiors').track],
-    [13, ['A101.1'], ['plans', 'dimensions'], 'terminal', 'terminal', 'interiors'])
+  eq('cards: the board has the sixteen families (specs anchor + 3 MEP trades), core sheets only',
+    [base.length, base.find((c) => c.key === 'plans').sheets, base.find((c) => c.key === 'buildSpecs').deps, base.find((c) => c.key === 'cover').track, base.find((c) => c.key === 'generalNotes').track, base.find((c) => c.key === 'interiors').track, base.find((c) => c.key === 'electrical').track, base.find((c) => c.key === 'plumbing').sheets, base.find((c) => c.key === 'hvac').sheets],
+    [16, ['A101.1'], ['plans', 'dimensions'], 'terminal', 'terminal', 'interiors', 'mep', ['A109.1', 'A109.2'], ['A110', 'A108.2']])
   eq('cards: dependencies are real, not positional (Tony FLAG A)',
     [base.find((c) => c.key === 'materials').deps, base.find((c) => c.key === 'energy').deps, base.find((c) => c.key === 'sections').deps, base.find((c) => c.key === 'elevations').deps, base.find((c) => c.key === 'interiors').deps],
     [['elevations'], ['details'], ['elevations'], ['buildSpecs'], ['plans', 'dimensions']])
@@ -409,9 +436,9 @@ eq('inspo: one detail of one picture as the drawing treated it: used, not used w
     [two.find((c) => c.key === 'plans').sheets, two.find((c) => c.key === 'dimensions').sheets, two.find((c) => c.key === 'elevations').sheets, two.find((c) => c.key === 'details').sheets],
     [['A101.1', 'A101.2'], ['A102.1', 'A102.2'], ['A104', 'A105', 'A106.2'], ['A106.3', 'A106.6', 'A106.7', 'A106.8', 'A106.7 (balcony)']])
   const ordered = orderCards(base)
-  eq('cards: main chain first, interiors parallel, terminal pair last',
-    [ordered[0].key, ordered[4].key, ordered[9].key, ordered[10].key, ordered[11].key, ordered[12].key],
-    ['plans', 'buildSpecs', 'energy', 'interiors', 'generalNotes', 'cover'])
+  eq('cards: main chain first, interiors parallel, MEP trades, terminal pair last',
+    [ordered[0].key, ordered[4].key, ordered[9].key, ordered[10].key, ordered[11].key, ordered[12].key, ordered[13].key, ordered[14].key, ordered[15].key],
+    ['plans', 'buildSpecs', 'energy', 'interiors', 'electrical', 'plumbing', 'hvac', 'generalNotes', 'cover'])
   eq('cards: facts derive from levels and intent lines',
     deriveSheetFacts({ roomLevels: ['Level 1.0', 'Level 2.0', null], intentLines: ['window wall at the great room', '2nd floor balcony off the master'] }),
     { twoStory: true, glassWall: true, balcony: true })
