@@ -81,7 +81,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }
 
-  let body: { project: { name: string; client?: string; doc?: string }; rooms?: PrefillRoom[] }
+  let body: { project: { name: string; client?: string; doc?: string; house_shell?: Record<string, unknown> }; house_shell?: Record<string, unknown>; rooms?: PrefillRoom[] }
   try {
     body = await request.json()
   } catch {
@@ -141,6 +141,11 @@ export async function POST(request: NextRequest) {
 
   if (typeof body.project.doc === 'string' && body.project.doc.trim()) {
     await supabase.from('intent_projects').update({ doc_title: body.project.doc.trim() }).eq('id', project.id)
+  }
+
+  const houseShellData = body.house_shell || body.project?.house_shell
+  if (houseShellData && typeof houseShellData === 'object') {
+    await supabase.from('intent_projects').update({ house_shell: houseShellData }).eq('id', project.id)
   }
 
   let roomsUpserted = 0
@@ -292,6 +297,7 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({
     ok: true,
     project_id: project.id,
+    house_shell_updated: !!houseShellData,
     rooms: roomsUpserted,
     decisions: { inserted: decisionsInserted, skipped_duplicate: decisionsSkipped },
     open_questions: opensInserted,

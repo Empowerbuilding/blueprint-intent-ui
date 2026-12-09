@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { Pill } from '@/components/pill'
+import { BuildingShellView, type BuildingShellViewProps } from '@/components/canvas/BuildingShellView'
 import {
   sheetSrc,
   type EditableSpecField,
@@ -23,7 +24,7 @@ import {
 import { PatternLibrary } from './PatternLibrary'
 import { ThreeStageStudio } from './ThreeStageStudio'
 
-type Mode = 'rooms' | 'library' | '3stage'
+type Mode = 'shell' | 'rooms' | 'library' | '3stage'
 type InspectorTab = 'spec' | 'transcripts' | 'shell' | 'standards'
 
 export type ProjectOption = {
@@ -65,6 +66,8 @@ export function CanvasStudio({
   projectStatus,
   allProjects,
   knownRoomIds,
+  houseShell,
+  intentRoomStatuses,
 }: {
   projectLabel?: string
   /** Phase 1b: scopes all engine calls to this project (?project_id=). */
@@ -73,12 +76,28 @@ export function CanvasStudio({
   allProjects?: ProjectOption[]
   /** intent_rooms.section_code list — engine rooms not in it are flagged ⚠ unmapped (never guessed). */
   knownRoomIds?: string[]
+  /** Raw house_shell JSON (Revit Matrix / Shell Scan) — Page 1 building shell floorplan. */
+  houseShell?: unknown
+  /** Intent room review status (section_code, review_state, needs_2d, shell_changed). */
+  intentRoomStatuses?: BuildingShellViewProps['intentRooms']
 }) {
   const router = useRouter()
   const [phase, setPhase] = useState<'loading' | 'ready' | 'offline'>('loading')
   const [state, setState] = useState<StudioStateV16 | null>(null)
   const [engineLive, setEngineLive] = useState<boolean | null>(null)
-  const [mode, setMode] = useState<Mode>('rooms')
+  // Building Shell is Page 1: land on it when the project carries a usable
+  // house_shell; user tab clicks override (null until the first pick).
+  const [modeOverride, setMode] = useState<Mode | null>(null)
+  const shellLanding = useMemo(
+    () => {
+      try {
+        const s = houseShell as { walls?: unknown[]; rooms?: unknown[] } | null | undefined
+        return Boolean(s && typeof s === 'object' && ((Array.isArray(s.walls) && s.walls.length > 0) || (Array.isArray(s.rooms) && s.rooms.length > 0)))
+      } catch { return false }
+    },
+    [houseShell],
+  )
+  const mode: Mode = modeOverride ?? (shellLanding ? 'shell' : 'rooms')
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null)
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('spec')
   const [focusSpecKey, setFocusSpecKey] = useState<string | null>(null)
@@ -186,6 +205,17 @@ export function CanvasStudio({
   const activeRoom = useMemo<RoomCanvasEntry | null>(
     () => state?.rooms.find((r) => r.id === activeRoomId) ?? state?.rooms[0] ?? null,
     [state, activeRoomId],
+  )
+
+  // Building Shell drill-down: room number -> engine room (code match) -> studio
+  const onShellRoomClick = useCallback(
+    (roomNumber: string) => {
+      const key = roomNumber.trim().toLowerCase()
+      const room = state?.rooms.find((r) => String(r.code ?? '').trim().toLowerCase() === key)
+      if (room) setActiveRoomId(room.id)
+      setMode('rooms')
+    },
+    [state],
   )
 
   // Reset the editing surface whenever the working room (or its committed spec) changes
@@ -517,6 +547,12 @@ export function CanvasStudio({
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex rounded-lg border border-bh-border bg-bh-card p-1">
           <button
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md ${mode === 'shell' ? 'bg-gold text-slate-950' : 'text-slate-300 hover:text-white'}`}
+            onClick={() => setMode('shell')}
+          >
+            Building Shell
+          </button>
+          <button
             className={`px-3 py-1.5 text-xs font-semibold rounded-md ${mode === 'rooms' ? 'bg-gold text-slate-950' : 'text-slate-300 hover:text-white'}`}
             onClick={() => setMode('rooms')}
           >
@@ -593,7 +629,16 @@ export function CanvasStudio({
         </div>
       </div>
 
-      {mode === '3stage' ? (
+      {mode === 'shell' ? (
+        <div className="flex min-h-[520px] flex-col lg:h-[calc(100vh-9rem)]">
+          <BuildingShellView
+            shell={houseShell}
+            intentRooms={intentRoomStatuses}
+            onRoomClick={onShellRoomClick}
+            projectLabel={projectLabel}
+          />
+        </div>
+      ) : mode === '3stage' ? (
         <ThreeStageStudio onSwitchToRooms={() => setMode('rooms')} />
       ) : mode === 'library' && state ? (
         <PatternLibrary library={state.library} />
@@ -824,7 +869,17 @@ export function CanvasStudio({
                   )}
                 </div>
               )}
-              {houseRoom && activeRoom && houseRoom.id !== activeRoom.id && (
+              {shellLanding && mode === 'rooms' && (
+                <button
+                  onClick={() => setMode('shell')}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  title="Back to the interactive whole-house building shell"
+                  className="absolute bottom-2 left-2 rounded-lg border border-gold/40 bg-bh-black/90 px-3 py-1.5 text-xs font-semibold text-gold-light transition-colors hover:border-gold"
+                >
+                  ← Building Shell
+                </button>
+              )}
+              {!shellLanding && houseRoom && activeRoom && houseRoom.id !== activeRoom.id && (
                 <button
                   onClick={() => setActiveRoomId(houseRoom.id)}
                   onPointerDown={(e) => e.stopPropagation()}

@@ -15,6 +15,8 @@ import { sheetCards, orderCards, deriveSheetFacts, cardsForSheetToken, cardsForS
 import { deriveCardImpact, cardAcceptsKind, cardsForLine } from '../src/lib/change-orders.ts'
 import { domainOfLesson, compileDomainDoc, learningsSlug } from '../src/lib/learnings.ts'
 import { domainOfRole, domainPackForRole as domainPackOfRole } from '../src/lib/context-pack.ts'
+import { normalizeLevel, normalizeShell, levelGeometry, intentRoomStatus, formatFtIn, roomNumberMatches, roomSpanLabel, openingKind, openingModelAngle } from '../src/lib/canvas/shell-types.ts'
+import { fitCamera, makeProjector, pointInPoly, hitRoom } from '../src/lib/canvas/shell-render.ts'
 import fs from 'node:fs'
 let fails = 0
 const canon = (v) => Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v
@@ -527,7 +529,6 @@ eq('inspo: one detail of one picture as the drawing treated it: used, not used w
     [true, true])
 }
 console.log(fails ? 'FAILED ' + fails : 'ALL PASS')
-process.exit(fails ? 1 : 0)
 
 // ---- accepted exceptions + door-front clearance + carry-over identity (2026-11-14 Whitaker pilot) ----
 const doorRule = { rule_key: 'door_clearance_36', rule_type: 'min_clearance', active: true, description: 'door clearance', params: { min_in: 36, between: [['door'], ['vanity', 'toilet']], measure: 'door_front' }, applies_to: { room_names: '*', outline_types: ['plan'] } }
@@ -545,7 +546,7 @@ eq('door-front: a vanity beside the door on the same wall passes (the old any-di
   runMathGate([doorRule], { name: 'Bath', section_code: '115' }, 'plan', bathPlan, 1).results[0].status, 'pass')
 eq('door-front: a vanity in the clear path fails with the measured clear depth',
   [runMathGate([doorRule], { name: 'Bath', section_code: '115' }, 'plan', bathPlanBlocked, 1).results[0].status, runMathGate([doorRule], { name: 'Bath', section_code: '115' }, 'plan', bathPlanBlocked, 1).results[0].measured],
-  ['fail', '14'])
+  ['fail', '14"'])
 eq('door-front: without the param the old nearest-distance measure is untouched (a 48 in diagonal to the beside-vanity still fails)',
   runMathGate([oldMeasure], { name: 'Bath', section_code: '115' }, 'plan', bathPlan, 1).results[0].status, 'fail')
 const facelessDoor = { elements: [
@@ -559,7 +560,7 @@ const bathPlanAbove = { elements: [
   { id: 'v1', kind: 'vanity', label: 'vanity', x: 6, y: 50, w: 72, h: 22 },
 ] }
 eq('door-front: a pass carries the measured in-front depth',
-  runMathGate([doorRule], { name: 'Bath', section_code: '115' }, 'plan', bathPlanAbove, 1).results[0].measured, '44')
+  runMathGate([doorRule], { name: 'Bath', section_code: '115' }, 'plan', bathPlanAbove, 1).results[0].measured, '44"')
 eq('carry-over identity: jsonb-reordered keys are the same drawing (Postgres sorts keys by length then bytewise — value compare, not text)',
   sameElements({ elements: [{ x: 0, y: 0, id: 'd1', kind: 'door', face: 'N' }] }, { elements: [{ kind: 'door', id: 'd1', face: 'N', x: 0, y: 0 }] }), true)
 eq('carry-over identity: identical elements in a different order with changed meta are the same drawing; a moved element is not',
@@ -572,3 +573,106 @@ const visRes = [{ verdict: 'conflict' }, { verdict: 'confirmed' }]
 eq('exceptions: a ruled math fail and a ruled vision conflict carry the ruling; unruled fails and passes do not',
   [annotateMath(mathRes, exc), annotateVision(visRes, exc), mathRes[0].exception.ruled_by, mathRes[1].exception, visRes[0].exception.quote],
   [1, 1, 'mitchell@barnhaussteelbuilders.com', undefined, 'approved as drawn'])
+
+
+// ---- building shell (Page 1 of the canvas tab) — 2026-12-09 directive -----
+
+eq('shell: normalizeLevel maps Revit level spellings to stable keys',
+  ['Level 1.0', 'Level 1', 'level 2', 'L 2.0', 'Level 3.00', 'Level 0', 'garbage', ''].map((v) => normalizeLevel(v).key),
+  ['1', '1', '2', '2', '3', '0', null, null])
+eq('shell: normalizeLevel gives display labels without decimals',
+  [normalizeLevel('Level 1.0').label, normalizeLevel('Level 2').label], ['Level 1', 'Level 2'])
+
+eq('shell: normalizeShell rejects garbage', normalizeShell(null), null)
+eq('shell: normalizeShell rejects objects with no drawable content', normalizeShell({ walls: [], rooms: [], map_footprint: {} }), null)
+
+const shellFix = {
+  overall_bbox_ft: { min: [0, 0], max: [40, 20] },
+  map_footprint: { zones: { living: [{ polygon: [[0, 0], [40, 0], [40, 20], [0, 20]] }] } },
+  walls: [
+    { id: 1, level: 'Level 1.0', is_exterior: true, thickness_ft: 0.5, p1: [0, 0], p2: [40, 0] },
+    { id: 2, level: 'Level 1.0', is_exterior: true, thickness_ft: 0.5, p1: [40, 0], p2: [40, 20] },
+    { id: 3, level: 'Level 2.0', is_exterior: true, thickness_ft: 0.5, p1: [0, 0], p2: [40, 0] },
+  ],
+  openings: [
+    { id: 10, category: 'door', level: 'Level 1.0', loc: [20, 0], width_ft: 3, host_wall_id: 1, family_name: 'Door' },
+    { id: 11, category: 'window', level: '', loc: [40, 10], width_ft: 4, host_wall_id: 2, family_name: 'Window' },
+    { id: 12, category: 'door', level: 'Level 2.0', loc: [10, 0], width_ft: 12, family_name: 'Overhead_Garage' },
+  ],
+  rooms: [
+    { id: 20, number: '101', name: 'Great Room', level: 'Level 1.0', area_sf: 400, center: [10, 10], polygon: [[0, 0], [20, 0], [20, 20], [0, 20]] },
+    { id: 21, number: '102', name: 'Kitchen', level: '', area_sf: 400, center: [30, 10], polygon: [[20, 0], [40, 0], [40, 20], [20, 20]] },
+    { id: 22, number: '201', name: 'Loft', level: 'Level 2.0', area_sf: 300, center: [20, 10], polygon: [[0, 0], [40, 0], [40, 20], [0, 20]] },
+  ],
+  components: [
+    { id: 30, subtype: 'island', level: 'Level 1.0', loc: [30, 10], width_ft: 6, depth_ft: 3 },
+  ],
+}
+const norm = normalizeShell(shellFix)
+eq('shell: normalization keeps walls/rooms/openings/components and derives levels',
+  [norm.walls.length, norm.rooms.length, norm.openings.length, norm.components.length, norm.zones.length, norm.levels.map((l) => l.key)],
+  [3, 3, 3, 1, 1, ['1', '2']])
+eq('shell: bbox honors the scan-provided min/max', [norm.bbox.min_x, norm.bbox.min_y, norm.bbox.max_x, norm.bbox.max_y, norm.bbox.width_ft, norm.bbox.depth_ft],
+  [0, 0, 40, 20, 40, 20])
+eq('shell: zones dict shape (live scan) becomes a flat zone list', norm.zones[0].kind, 'living')
+eq('shell: zones list shape (directive) is also accepted',
+  normalizeShell({ ...shellFix, map_footprint: { zones: [{ kind: 'garage', polygon: [[0, 0], [10, 0], [10, 10], [0, 10]] }] } }).zones[0].kind, 'garage')
+eq('shell: bbox derived from geometry when overall_bbox_ft is missing',
+  (() => { const n = normalizeShell({ walls: shellFix.walls, rooms: shellFix.rooms }); return [n.bbox.min_x, n.bbox.max_y] })(), [0, 20])
+
+const g1 = levelGeometry(norm, '1')
+eq('shell: levelGeometry filters by level AND rides empty level strings on the lowest level',
+  [g1.walls.length, g1.rooms.length, g1.openings.length, g1.components.length], [2, 2, 2, 1])
+const g2 = levelGeometry(norm, '2')
+eq('shell: upper level gets its own walls/rooms and a dashed underlay from the level below',
+  [g2.walls.length, g2.rooms.length, g2.openings.length, g2.underlayWalls.length], [1, 1, 1, 2])
+eq('shell: levelGeometry returns null for an unknown level', levelGeometry(norm, '9'), null)
+
+eq('shell: formatFtIn formats architectural feet-inches',
+  [formatFtIn(12.5), formatFtIn(12), formatFtIn(0.25), formatFtIn(-1.5), formatFtIn(undefined)],
+  ["12'-6\"", "12'-0\"", "0'-3\"", "-1'-6\"", "0'-0\""])
+eq('shell: roomNumberMatches is trimmed + case-insensitive and never matches empty',
+  [roomNumberMatches(' 101 ', '101'), roomNumberMatches('a101', 'A101'), roomNumberMatches('', '101'), roomNumberMatches(null, '101')],
+  [true, true, false, false])
+eq('shell: roomSpanLabel prefers span_ft, falls back to polygon extents',
+  [roomSpanLabel({ polygon: [[0, 0], [10, 0], [10, 6], [0, 6]] }), roomSpanLabel({ span_ft: [24.5, 18], polygon: [[0, 0], [1, 0], [1, 1], [0, 1]] })],
+  ["10'-0\" × 6'-0\"", "24'-6\" × 18'-0\""])
+eq('shell: intentRoomStatus maps review_state + drift flags to tint tiers',
+  [intentRoomStatus({ review_state: '2d_approved' }), intentRoomStatus({ review_state: 'Confirmed' }), intentRoomStatus({ needs_2d: true }), intentRoomStatus({ shell_changed: true }), intentRoomStatus({}), intentRoomStatus({ review_state: 'needs_review' })],
+  ['2d_approved', 'confirmed', 'needs_review', 'needs_review', 'unreviewed', 'needs_review'])
+eq('shell: openingKind classifies window/door/garage/slider',
+  [openingKind({ category: 'window' }), openingKind({ category: 'door', family_name: 'Overhead_Door' }), openingKind({ category: 'door', family_name: '4 panel sliding' }), openingKind({ category: 'door' })],
+  ['window', 'garage', 'slider', 'door'])
+eq('shell: opening angle follows the host wall direction and falls back to rotation',
+  [openingModelAngle({ host_wall_id: 1, rotation: 9 }, new Map([['1', shellFix.walls[0]]])),
+   openingModelAngle({ rotation: Math.PI / 2 }, new Map())],
+  [0, Math.PI / 2])
+
+// camera + hit-testing math
+const cam = fitCamera(norm.bbox, { w: 800, h: 500 })
+eq('shell: fitCamera scales to fit with padding and centers the bbox',
+  [cam.scale < 800 / 40, Math.abs(cam.cx - 20) < 1e-9, Math.abs(cam.cy - 10) < 1e-9], [true, true, true])
+eq('shell: fitCamera guards degenerate boxes',
+  (() => { const c = fitCamera(null, { w: 800, h: 500 }); return c.scale > 0 })(), true)
+const proj = makeProjector({ scale: 10, cx: 0, cy: 0 }, { w: 100, h: 100 })
+eq('shell: projector flips Y (model Y-up → screen Y-down) and centers',
+  [proj.toScreen(0, 0), proj.toModel(50, 50)], [[50, 50], [0, 0]])
+eq('shell: projector round-trips',
+  proj.toModel(...proj.toScreen(7, -3)), [7, -3])
+eq('shell: pointInPoly handles inside/outside/boundary-ish points',
+  [pointInPoly(5, 5, [[0, 0], [10, 0], [10, 10], [0, 10]]), pointInPoly(15, 5, [[0, 0], [10, 0], [10, 10], [0, 10]])],
+  [true, false])
+const hitCam = { scale: 10, cx: 20, cy: 10 }
+const hitView = { w: 500, h: 300 }
+const statusMap = new Map([['101', 'confirmed'], ['102', 'needs_review']])
+const hitGeom = { rooms: g1.rooms, walls: g1.walls, openings: [], components: [], floors: [], zones: [], underlayWalls: [], levelKey: '1', levelLabel: 'Level 1' }
+eq('shell: hitRoom returns the room polygon under a screen point (room 101 center)',
+  hitRoom(hitGeom, statusMap, 150, 150, hitCam, hitView).number, '101')
+eq('shell: hitRoom maps through the projector to the right room off-center',
+  hitRoom(hitGeom, statusMap, 350, 150, hitCam, hitView).number, '102')
+eq('shell: hitRoom misses outside mapped rooms',
+  hitRoom(hitGeom, statusMap, 2, 2, hitCam, hitView), null)
+eq('shell: hitRoom ignores rooms with no intent mapping',
+  hitRoom({ ...hitGeom, rooms: [{ id: 99, number: '999', polygon: [[0, 0], [40, 0], [40, 20], [0, 20]] }] }, statusMap, 250, 150, hitCam, hitView), null)
+
+process.exit(fails ? 1 : 0)

@@ -1,12 +1,15 @@
 // DESIGNER CANVAS — project-scoped route (/projects/<id>/canvas). THE canvas surface.
 // Phase 1b: passes projectId (engine scoping + matrix snapshots), the project's
 // intent room codes (unmapped-room warnings), and project context for the header.
+// 2026-12-09: also serves the house_shell (Revit Matrix / Shell Scan pushed by
+// Blueprint) + intent room review status — Building Shell is Page 1 of the tab.
 
 export const dynamic = 'force-dynamic'
 
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { CanvasStudio } from '@/components/canvas/live/CanvasStudio'
+import { intentRoomStatus } from '@/lib/canvas/shell-types'
 
 export default async function ProjectCanvasPage({
   params,
@@ -17,7 +20,7 @@ export default async function ProjectCanvasPage({
   const supabase = await createClient()
   const { data } = await supabase
     .from('intent_projects')
-    .select('id, name, status')
+    .select('id, name, status, house_shell')
     .eq('id', id)
     .single()
   if (!data) notFound()
@@ -29,11 +32,22 @@ export default async function ProjectCanvasPage({
 
   const { data: roomRows } = await supabase
     .from('intent_rooms')
-    .select('section_code')
+    .select('section_code, name, review_state, needs_2d, shell_changed')
     .eq('project_id', id)
   const knownRoomIds = (roomRows ?? [])
     .map((r) => String(r.section_code ?? '').trim())
     .filter(Boolean)
+  const intentRoomStatuses = (roomRows ?? [])
+    .map((r) => ({
+      code: String(r.section_code ?? '').trim(),
+      name: r.name ? String(r.name) : undefined,
+      status: intentRoomStatus({
+        review_state: r.review_state ? String(r.review_state) : null,
+        needs_2d: r.needs_2d ?? null,
+        shell_changed: r.shell_changed ?? null,
+      }),
+    }))
+    .filter((r) => r.code)
 
   return (
     <CanvasStudio
@@ -47,6 +61,8 @@ export default async function ProjectCanvasPage({
         status: p.status ? String(p.status) : undefined,
       }))}
       knownRoomIds={knownRoomIds}
+      houseShell={data.house_shell ?? undefined}
+      intentRoomStatuses={intentRoomStatuses}
     />
   )
 }
