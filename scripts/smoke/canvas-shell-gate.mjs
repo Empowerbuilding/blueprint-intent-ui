@@ -115,10 +115,44 @@ class FakeElement extends FakeNode {
   getAttribute(k) { return this.attrs[k] ?? null }
   removeAttribute(k) { delete this.attrs[k] }
   hasAttribute(k) { return k in this.attrs }
-  getContext() { return null } // nothing is drawn in this smoke
+  getContext(kind) {
+    if (kind !== '2d') return null
+    return (this.__ctx ??= recordingContext(this))
+  }
   focus() {}
   scrollIntoView() {}
   setPointerCapture() {}
+}
+
+// A canvas 2D context that draws nothing but records every call, and refuses what a real canvas
+// refuses (a negative radius, a negative dash) so a drawing that dies in the browser dies here too.
+function recordingContext(canvas) {
+  const props = {}
+  const ops = []
+  const bad = [] // path coordinates that are not finite numbers: a real canvas drops these silently
+  const path = ['moveTo', 'lineTo', 'quadraticCurveTo', 'fillRect', 'strokeRect', 'translate']
+  const special = {
+    arc: (a) => { if (!(a[2] >= 0)) throw new Error(`IndexSizeError: arc radius ${a[2]}`) },
+    ellipse: (a) => { if (!(a[2] >= 0) || !(a[3] >= 0)) throw new Error(`IndexSizeError: ellipse radius ${a[2]}, ${a[3]}`) },
+    setLineDash: (a) => { for (const v of a[0]) if (!(v >= 0)) throw new Error(`IndexSizeError: setLineDash ${v}`) },
+    measureText: (a) => ({ width: String(a[0]).length * (parseFloat(String(props.font)) || 10) * 0.55 }),
+    fillText: (a) => { a.slice(1).forEach((v, i) => { if (!Number.isFinite(v)) bad.push(`fillText coordinate ${i} = ${v}`) }) },
+  }
+  return new Proxy({}, {
+    get(_t, name) {
+      if (name === '__ops') return ops
+      if (name === '__bad') return bad
+      if (typeof name !== 'string') return undefined
+      if (name in props) return props[name] // a style read back by the renderer
+      return (...args) => {
+        if (path.includes(name)) args.forEach((v, i) => { if (!Number.isFinite(v)) bad.push(`${name} arg ${i} = ${v}`) }) // fillText: arg 0 is the text
+        const out = special[name] ? special[name](args) : undefined
+        ops.push([name, args])
+        return out
+      }
+    },
+    set(_t, name, value) { props[name] = value; return true },
+  })
 }
 
 const doc = new FakeElement('#document')
@@ -129,6 +163,8 @@ doc.createTextNode = (text) => new FakeText(text)
 doc.activeElement = null
 doc.defaultView = null
 
+const frames = new Map()
+let frameId = 0
 Object.assign(globalThis, {
   window: globalThis,
   document: doc,
@@ -136,8 +172,9 @@ Object.assign(globalThis, {
   HTMLIFrameElement: class {},
   addEventListener: () => {},
   removeEventListener: () => {},
-  requestAnimationFrame: () => 1,
-  cancelAnimationFrame: () => {},
+  // animation frames are kept, not run: the test decides when the canvas gets its frame
+  requestAnimationFrame: (cb) => { frames.set(++frameId, cb); return frameId },
+  cancelAnimationFrame: (id) => frames.delete(id),
   ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
 })
 Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node' }, configurable: true })
@@ -239,6 +276,20 @@ async function mount(props) {
     },
     // lets the engine answer a request that was being held back
     flush: async (run) => act(async () => { run(); await settle() }),
+    // runs the animation frames the component asked for — i.e. lets the real renderer draw
+    frame: async () => {
+      const out = { error: null, ops: 0, bad: [] }
+      await act(async () => {
+        for (const cb of [...frames.values()]) {
+          try { cb() } catch (e) { out.error = String((e && e.message) || e) }
+        }
+        frames.clear()
+        await settle()
+      })
+      const ctx = findAll(container, (e) => e.tagName === 'CANVAS')[0]?.__ctx
+      if (ctx) { out.ops = ctx.__ops.length; out.bad = [...new Set(ctx.__bad)] }
+      return out
+    },
     unmount: () => act(() => root.unmount()),
   }
 }
@@ -274,6 +325,11 @@ const offline = await mount(withShell)
 check('engine down + shell: state request was made with the project id', asked.includes(stateUrl), true)
 check('engine down + shell: floorplan stays mounted after the 502', offline.canvases(), 1)
 check('engine down + shell: the offline card is not the whole tab', /Canvas engine offline/.test(offline.text()), false)
+const drawn = await offline.frame()
+console.log(`     (floorplan frame: ${drawn.ops} canvas calls)`)
+check('engine down + shell: the floorplan draws — the real renderer runs its frame without a refused call', drawn.error, null)
+check('engine down + shell: the frame painted something', drawn.ops > 50, true)
+check('engine down + shell: no NaN / Infinity coordinate reached the canvas', drawn.bad, [])
 check('engine down + shell: the floorplan read its rooms (legend counts them)', /\d+\/\d+ rooms mapped/.test(offline.text()), true)
 
 // 3. Room Studio / Library need the engine: the offline card lives inside the tab body only.
