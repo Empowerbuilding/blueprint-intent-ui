@@ -516,27 +516,23 @@ export function CanvasStudio({
 
   // ---- render -------------------------------------------------------------
 
-  if (phase === 'loading') {
-    return (
-      <div className="app-container py-10 text-slate-400 text-sm">Loading Designer Canvas…</div>
-    )
-  }
+  // The Building Shell is drawn entirely in the browser from houseShell — it
+  // needs nothing from the engine. So a project WITH a usable shell never waits
+  // on the engine: the tab renders straight away (header + mode switcher too)
+  // and only the engine-backed panels (room sheets, pattern library) show the
+  // loading / offline states. A brand-new project normally starts here, because
+  // the engine has no state for it yet. Without a shell there is nothing else
+  // to show, so the whole tab stays on the full-page loading / offline card.
+  const engineDown = phase === 'ready' ? null : phase
 
-  if (phase === 'offline') {
+  if (engineDown && !shellLanding) {
     return (
       <div className="app-container py-10">
-        <div className="rounded-xl border border-bh-border bg-bh-card p-8 max-w-xl">
-          <h1 className="text-lg font-semibold text-white mb-2">Canvas engine offline</h1>
-          <p className="text-sm text-slate-400 leading-relaxed">
-            The Designer Canvas tab is wired, but the live engine is not reachable from this app
-            yet (routing decision pending — see Tony). Nothing is broken; the tab will light up
-            the moment <code className="text-gold-light">CANVAS_ENGINE_URL</code> points at a
-            reachable engine.
-          </p>
-          <button className="btn-secondary mt-5" onClick={() => { setPhase('loading'); void refresh() }}>
-            Retry connection
-          </button>
-        </div>
+        <EnginePending
+          phase={engineDown}
+          hasShell={false}
+          onRetry={() => { setPhase('loading'); void refresh() }}
+        />
       </div>
     )
   }
@@ -640,6 +636,14 @@ export function CanvasStudio({
         </div>
       ) : mode === '3stage' ? (
         <ThreeStageStudio onSwitchToRooms={() => setMode('rooms')} />
+      ) : engineDown ? (
+        <div className="flex min-h-[520px] items-center justify-center rounded-xl border border-bh-border bg-bh-black p-8 lg:h-[calc(100vh-9rem)]">
+          <EnginePending
+            phase={engineDown}
+            hasShell={shellLanding}
+            onRetry={() => { setPhase('loading'); void refresh() }}
+          />
+        </div>
       ) : mode === 'library' && state ? (
         <PatternLibrary library={state.library} />
       ) : state ? (
@@ -1095,6 +1099,39 @@ export function CanvasStudio({
           {state.constraints?.frozenRoomsProtected ? ' · frozen rooms protected' : ''}
         </p>
       )}
+    </div>
+  )
+}
+
+// What the engine-backed panels show while the engine state is loading or down.
+// Used full-page (project without a Building Shell) and inside the tab body
+// (project with a shell — the Building Shell tab stays one click away).
+function EnginePending({
+  phase,
+  hasShell,
+  onRetry,
+}: {
+  phase: 'loading' | 'offline'
+  hasShell: boolean
+  onRetry: () => void
+}) {
+  if (phase === 'loading') {
+    return <p className="text-sm text-slate-400">Loading Designer Canvas…</p>
+  }
+  return (
+    <div className="max-w-xl rounded-xl border border-bh-border bg-bh-card p-8">
+      <h2 className="mb-2 text-lg font-semibold text-white">Canvas engine offline</h2>
+      <p className="text-sm leading-relaxed text-slate-400">
+        The room sheets and the pattern library come from the live canvas engine, which is not
+        answering right now.
+        {hasShell
+          ? ' The Building Shell floorplan does not need it — switch back to the Building Shell tab to keep working.'
+          : ''}
+        {' '}Nothing is broken — the room sheets return as soon as the engine answers.
+      </p>
+      <button className="btn-secondary mt-5" onClick={onRetry}>
+        Retry connection
+      </button>
     </div>
   )
 }

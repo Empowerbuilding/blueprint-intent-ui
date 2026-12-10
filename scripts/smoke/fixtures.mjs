@@ -21,6 +21,16 @@ const lesson = (id, status, kind, title, what_happened, proposed_rule, minsAgo, 
   id, status, kind, title, what_happened, proposed_rule, accepted_rule: null, project_id: null, project_name: null, source: 'blueprint', source_ref: null,
   proposed_by: 'blueprint', decided_by: null, decided_by_email: null, decided_at: null, accepted_at: null, decision_note: null, created_at: t(minsAgo), ...extra,
 })
+// Page 1 of the Designer Canvas: a building shell (Revit shell scan). Only Whitaker carries one, so the pages can be
+// checked both ways — its project page links to the floorplan and its canvas opens on the floorplan.
+const shell = {
+  overall_bbox_ft: { min: [0, 0], max: [30, 20] },
+  walls: [
+    { p1: [0, 0], p2: [30, 0] }, { p1: [30, 0], p2: [30, 20] }, { p1: [30, 20], p2: [0, 20] }, { p1: [0, 20], p2: [0, 0] },
+  ],
+  rooms: [{ number: 'B3', name: 'Kitchen', polygon: [[0, 0], [15, 0], [15, 20], [0, 20]] }],
+  openings: [],
+}
 const math = (results) => ({
   ran_at: t(118), rulebook_version: 2,
   passed: results.some((r) => r.status === 'fail') ? false : results.some((r) => r.status === 'pass') ? true : null,
@@ -57,7 +67,7 @@ const db = {
     // process: the column default on the real table. Mann, Schwan and Banks carry none here, as on a database read before the
     // column existed: the pages and the machine route must answer the default for them.
     { id: P.deu, name: 'Deubner', client: 'Deubner family', status: 'intake', emitted_version: 0, created_at: t(4000), process: 'd1_to_d2' },
-    { id: P.whi, name: 'Whitaker', client: null, status: 'locked', emitted_version: 1, created_at: t(4100), process: 'd1_to_d2' },
+    { id: P.whi, name: 'Whitaker', client: null, status: 'locked', emitted_version: 1, created_at: t(4100), process: 'd1_to_d2', house_shell: shell },
     { id: P.man, name: 'Mann', client: null, status: 'intake', emitted_version: 0, created_at: t(4050) },
     { id: P.sch, name: 'Schwan', client: 'Schwan', status: 'building', emitted_version: 1, created_at: t(9000) },
     { id: P.ban, name: 'Banks', client: 'Banks', status: 'done', emitted_version: 1, created_at: t(20000) },

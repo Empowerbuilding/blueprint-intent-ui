@@ -134,6 +134,16 @@ export default async function ProjectPage({
     .from('intent_rooms')
     .select('id, section_code, name, role, needs_2d, level, sheet_group, shell_changed')
     .eq('project_id', id)
+  // Building Shell = Page 1 of the Designer Canvas. This page only needs to know
+  // whether the project carries a shell — the floorplan itself is drawn by the
+  // canvas route, so the shell JSON is never pulled in here.
+  const { data: shellRow } = await supabase
+    .from('intent_projects')
+    .select('id')
+    .eq('id', id)
+    .not('house_shell', 'is', null)
+    .maybeSingle()
+  const hasBuildingShell = !!shellRow
   const cardImpact = deriveCardImpact({
     last: lastContract,
     rooms: (detailRoomRows || []).map((r) => ({
@@ -256,6 +266,22 @@ export default async function ProjectPage({
       <div className="app-container py-8 space-y-8">
         {delete_error && (
           <div className="bg-red-950/50 border border-red-900 rounded-xl p-4 text-sm text-red-300">{delete_error}</div>
+        )}
+
+        {/* Building Shell — Page 1 of the Designer Canvas. Appears the moment the project
+            carries a shell scan, so the whole-house floorplan is one click from here. */}
+        {hasBuildingShell && (
+          <Link
+            href={'/projects/' + id + '/canvas'}
+            className="card flex flex-wrap items-center gap-x-3 gap-y-1 p-4 transition-colors hover:border-gold/50 group"
+          >
+            <span className="pill pill-gold text-[11px]">Page 1</span>
+            <span className="text-sm font-semibold text-white transition-colors group-hover:text-gold-light">
+              Building shell — whole-house floorplan
+            </span>
+            <span className="text-xs text-slate-500">Live 2D plan from the shell scan — click a room to open its intent.</span>
+            <span className="ml-auto text-sm text-gold-light">Open floorplan →</span>
+          </Link>
         )}
 
         {/* which process this project follows (picks the playbook its work order is set up from) */}
