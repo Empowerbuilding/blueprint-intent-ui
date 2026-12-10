@@ -48,11 +48,14 @@ export interface ShellWall {
   p1: [number, number]
   p2: [number, number]
   length_ft?: number
+  /** scan classification — "glass" walls draw as a thin light-blue line with no core */
+  wall_class?: string
 }
 
 export interface ShellOpening {
   id: number | string
   category: 'door' | 'window' | string
+  kind?: string
   family_name?: string
   type_name?: string
   level?: string
@@ -61,6 +64,18 @@ export interface ShellOpening {
   height_ft?: number
   rotation?: number
   host_wall_id?: number | string
+  /**
+   * Plan vectors (Revit feet, Y-up). Read in this order by openingOrientation():
+   * swing_vec / hinge_vec / pocket_vec (explicit — the truth when present),
+   * then Revit facing (swing to +facing) / hand (hinge on the -hand end).
+   */
+  facing?: [number, number]
+  hand?: [number, number]
+  swing_vec?: [number, number]
+  hinge_vec?: [number, number]
+  pocket_vec?: [number, number]
+  /** flips the swing side (unset on scan data) */
+  flipped?: boolean
 }
 
 export interface ShellRoom {
@@ -266,6 +281,8 @@ export interface LevelGeometry {
   zones: Array<ShellZone>
   /** lower-floor exterior walls for the dashed upper-level underlay */
   underlayWalls: Array<ShellWall>
+  /** every wall in the shell by id — opening host lookup (ids are unique across levels) */
+  wallById: Map<string, ShellWall>
 }
 
 /**
@@ -299,7 +316,8 @@ export function levelGeometry(shell: NormalizedShell, levelKey: string): LevelGe
       })
     : []
 
-  return { levelKey, levelLabel: level.label, walls, openings, rooms, components, floors, zones, underlayWalls }
+  const wallById = new Map(shell.walls.map((w) => [String(w.id), w] as const))
+  return { levelKey, levelLabel: level.label, walls, openings, rooms, components, floors, zones, underlayWalls, wallById }
 }
 
 /** room.number ↔ intent_rooms.section_code match (both trimmed, case-insensitive). */
@@ -359,15 +377,100 @@ export function roomSpanLabel(r: ShellRoom): string | null {
   return `${formatFtIn(w)} × ${formatFtIn(d)}`
 }
 
-/** Opening sub-kind for drawing: window / door / garage / slider. */
-export type OpeningKind = 'window' | 'door' | 'garage' | 'slider'
+/**
+ * Opening sub-kinds, in classification order. Only `door` and `double_door`
+ * draw a leaf with a 90° arc.
+ * Mirrors the site reference renderer's classifyOpening() 1:1 (Blueprint
+ * contract update 2026-12-10) — same regexes, same first-match order.
+ */
+export type OpeningKind =
+  | 'window'
+  | 'garage'
+  | 'cased_opening'
+  | 'pocket'
+  | 'shower_door'
+  | 'slider'
+  | 'double_door'
+  | 'door'
 
-export function openingKind(o: ShellOpening): OpeningKind {
-  const famBlob = `${o.family_name ?? ''} ${o.type_name ?? ''}`.toLowerCase()
-  let kind: OpeningKind = String(o.category ?? '').toLowerCase() === 'window' ? 'window' : 'door'
-  if (famBlob.includes('overhead') || famBlob.includes('rollup') || famBlob.includes('garage')) kind = 'garage'
-  else if (famBlob.includes('sliding') || famBlob.includes('slider')) kind = 'slider'
-  return kind
+const OPENING_GARAGE_RE = /overhead|rollup|roll-up|garage|sectional/
+const OPENING_CASED_STRONG_RE =
+  /int-opening|ext-opening|opening-craftsman|archway|arch_opening|pass-through|passthrough|cymbal_opening|cased[ _-]?opening/
+const OPENING_CASED_WEAK_RE = /cased|casing|opening/
+const OPENING_NOT_CASED_RE = /door|window|overhead|garage|sliding|pocket|bifold/
+const OPENING_POCKET_RE = /pocket/
+const OPENING_SHOWER_RE = /shower_door|shower door|shower_glass|frameless_glass_shower/
+const OPENING_SLIDER_RE = /sliding|slider|multi-slide|multislide|barn_door|barn door|bifold|bi-fold/
+const OPENING_DOUBLE_RE = /double|french|pair|2-leaf|twin/
+
+export interface OpeningClass {
+  subKind: OpeningKind
+  /** "sliding" on a window whose family/type says sliding|slider */
+  winStyle: 'sliding' | ''
+}
+
+/** subKind comes from family_name + " " + type_name (lower case); first match wins. */
+export function classifyOpening(
+  o: Pick<ShellOpening, 'category' | 'kind' | 'family_name' | 'type_name'>,
+): OpeningClass {
+  const famBlob = `${o.family_name || ''} ${o.type_name || ''}`.toLowerCase()
+  if (o.category === 'window' || o.kind === 'window') {
+    return { subKind: 'window', winStyle: /sliding|slider/.test(famBlob) ? 'sliding' : '' }
+  }
+  let subKind: OpeningKind = 'door'
+  if (OPENING_GARAGE_RE.test(famBlob)) subKind = 'garage'
+  else if (OPENING_CASED_STRONG_RE.test(famBlob) || (OPENING_CASED_WEAK_RE.test(famBlob) && !OPENING_NOT_CASED_RE.test(famBlob)))
+    subKind = 'cased_opening'
+  else if (OPENING_POCKET_RE.test(famBlob)) subKind = 'pocket'
+  else if (OPENING_SHOWER_RE.test(famBlob)) subKind = 'shower_door'
+  else if (OPENING_SLIDER_RE.test(famBlob)) subKind = 'slider'
+  else if (OPENING_DOUBLE_RE.test(famBlob)) subKind = 'double_door'
+  return { subKind, winStyle: '' }
+}
+
+const OPENING_KIND_LABELS: Record<OpeningKind, string> = {
+  window: 'WINDOW',
+  garage: 'OVERHEAD DOOR',
+  cased_opening: 'CASED OPENING',
+  pocket: 'POCKET DOOR',
+  shower_door: 'SHOWER GLASS DOOR',
+  slider: 'SLIDING DOOR',
+  double_door: 'DOUBLE DOOR',
+  door: 'DOOR',
+}
+
+export function openingKindLabel(subKind: OpeningKind | string): string {
+  return OPENING_KIND_LABELS[subKind as OpeningKind] || String(subKind || 'opening').toUpperCase()
+}
+
+/**
+ * Effective opening width in feet (reference geometry rule): scan width, else
+ * 3 ft; a garage bay narrower than 3'-6" takes the width from its type name
+ * ("16'W x 14'H") or 12 ft.
+ */
+export function openingWidthFt(o: Pick<ShellOpening, 'width_ft' | 'type_name'>, subKind: OpeningKind): number {
+  let w = typeof o.width_ft === 'number' && Number.isFinite(o.width_ft) && o.width_ft > 0 ? o.width_ft : 3.0
+  if (subKind === 'garage' && w <= 3.5) {
+    const m = String(o.type_name ?? '').match(/(\d{1,2})\s*'/)
+    w = m ? parseFloat(m[1]) : 12.0
+  }
+  return w
+}
+
+const WALL_STRUCT_RE =
+  /(\b2\s*x\s*\d+\b|stud|frame|\bcmu\b|cinder|masonry|\bint\b|interior|\bext\b|exterior|pony|sheetrock|pdf vector)/i
+
+/** Glass panel wall: scan wall_class "glass", or "glass" in the type name on a non-structural wall. */
+export function isGlassPanelWall(w: Pick<ShellWall, 'wall_class' | 'type_name'> | null | undefined): boolean {
+  if (w && w.wall_class === 'glass') return true
+  const tn = String((w && w.type_name) || '')
+  return /\bglass\b/i.test(tn) && !WALL_STRUCT_RE.test(tn)
+}
+
+/** Wall thickness in feet: scan value, else the reference defaults (0.55 exterior / 0.38 interior). */
+export function wallThicknessFt(w: Pick<ShellWall, 'thickness_ft' | 'is_exterior'>): number {
+  const t = w.thickness_ft
+  return typeof t === 'number' && Number.isFinite(t) && t > 0 ? t : w.is_exterior ? 0.55 : 0.38
 }
 
 /** Opening screen angle: host wall direction beats raw rotation (Y flip handled by caller). */
@@ -376,4 +479,72 @@ export function openingModelAngle(o: ShellOpening, wallById: Map<string, ShellWa
   if (host) return Math.atan2(host.p2[1] - host.p1[1], host.p2[0] - host.p1[0])
   const rot = typeof o.rotation === 'number' && Number.isFinite(o.rotation) ? o.rotation : 0
   return rot
+}
+
+export interface OpeningOrientation {
+  /** +1 = leaf opens toward local +Y */
+  swing: 1 | -1
+  /** +1 = hinge on the +X jamb */
+  hinge: 1 | -1
+  /** +1 = pocket on the +X side */
+  pocket: 1 | -1
+  /** true when the scan supplied orientation (full-width leaf + jamb ticks) */
+  fromRevit: boolean
+}
+
+/**
+ * Swing side and hinge end of a hinged opening, in the opening's local plan
+ * frame: local +X = wall tangent (cos a, sin a), local +Y = (mSign·sin a, −mSign·cos a).
+ *
+ * Read in this order (mirrors the reference openingOrientation()):
+ *   1. swing_vec / hinge_vec / pocket_vec — explicit plan vectors from the scan (the truth).
+ *   2. Revit facing (swing to +facing) and hand (hinge on the −hand end, pocket on the +hand end).
+ *      Which end of `hand` carries the hinge differs by family, so a scan should write (1).
+ *   3. Neither: hinge at −halfPx, swing to local +Y.
+ */
+export function openingOrientation(
+  o: Pick<ShellOpening, 'facing' | 'hand' | 'swing_vec' | 'hinge_vec' | 'pocket_vec'>,
+  wallAngle: number,
+  mSign = 1,
+): OpeningOrientation {
+  const out: OpeningOrientation = { swing: 1, hinge: -1, pocket: 1, fromRevit: false }
+  const a = Number.isFinite(wallAngle) ? wallAngle : 0
+  const vec = (v: unknown): [number, number] | null => {
+    if (!Array.isArray(v) || v.length < 2) return null
+    const [x, y] = v as [unknown, unknown]
+    if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return null
+    return x !== 0 || y !== 0 ? [x, y] : null
+  }
+  const across = (v: [number, number]) => v[0] * (mSign * Math.sin(a)) + v[1] * -mSign * Math.cos(a)
+  const along = (v: [number, number]) => v[0] * Math.cos(a) + v[1] * Math.sin(a)
+
+  const sw = vec(o.swing_vec) || vec(o.facing)
+  if (sw) {
+    const d = across(sw)
+    if (Math.abs(d) > 0.2) {
+      out.swing = d > 0 ? 1 : -1
+      out.fromRevit = true
+    }
+  }
+  const hingeVec = vec(o.hinge_vec)
+  const hand = vec(o.hand)
+  if (hingeVec) {
+    const d = along(hingeVec)
+    if (Math.abs(d) > 0.2) {
+      out.hinge = d > 0 ? 1 : -1
+      out.fromRevit = true
+    }
+  } else if (hand) {
+    const d = along(hand)
+    if (Math.abs(d) > 0.2) {
+      out.hinge = d > 0 ? -1 : 1
+      out.fromRevit = true
+    }
+  }
+  const pk = vec(o.pocket_vec) || hand
+  if (pk) {
+    const d = along(pk)
+    if (Math.abs(d) > 0.2) out.pocket = d > 0 ? 1 : -1
+  }
+  return out
 }

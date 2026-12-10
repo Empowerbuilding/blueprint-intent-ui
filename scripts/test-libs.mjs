@@ -15,8 +15,8 @@ import { sheetCards, orderCards, deriveSheetFacts, cardsForSheetToken, cardsForS
 import { deriveCardImpact, cardAcceptsKind, cardsForLine } from '../src/lib/change-orders.ts'
 import { domainOfLesson, compileDomainDoc, learningsSlug } from '../src/lib/learnings.ts'
 import { domainOfRole, domainPackForRole as domainPackOfRole } from '../src/lib/context-pack.ts'
-import { normalizeLevel, normalizeShell, levelGeometry, intentRoomStatus, formatFtIn, roomNumberMatches, roomSpanLabel, openingKind, openingModelAngle } from '../src/lib/canvas/shell-types.ts'
-import { fitCamera, makeProjector, pointInPoly, hitRoom } from '../src/lib/canvas/shell-render.ts'
+import { normalizeLevel, normalizeShell, levelGeometry, intentRoomStatus, formatFtIn, roomNumberMatches, roomSpanLabel, classifyOpening, openingKindLabel, openingWidthFt, openingModelAngle, openingOrientation, isGlassPanelWall, wallThicknessFt } from '../src/lib/canvas/shell-types.ts'
+import { fitCamera, makeProjector, pointInPoly, hitRoom, drawShell } from '../src/lib/canvas/shell-render.ts'
 import fs from 'node:fs'
 let fails = 0
 const canon = (v) => Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v
@@ -627,6 +627,8 @@ const g2 = levelGeometry(norm, '2')
 eq('shell: upper level gets its own walls/rooms and a dashed underlay from the level below',
   [g2.walls.length, g2.rooms.length, g2.openings.length, g2.underlayWalls.length], [1, 1, 1, 2])
 eq('shell: levelGeometry returns null for an unknown level', levelGeometry(norm, '9'), null)
+eq('shell: levelGeometry indexes every wall by id for opening host lookup (host ids are unique across levels)',
+  [g1.wallById.size, g1.wallById.get('3')?.level, g2.wallById.get('1')?.is_exterior], [3, 'Level 2.0', true])
 
 eq('shell: formatFtIn formats architectural feet-inches',
   [formatFtIn(12.5), formatFtIn(12), formatFtIn(0.25), formatFtIn(-1.5), formatFtIn(undefined)],
@@ -640,9 +642,86 @@ eq('shell: roomSpanLabel prefers span_ft, falls back to polygon extents',
 eq('shell: intentRoomStatus maps review_state + drift flags to tint tiers',
   [intentRoomStatus({ review_state: '2d_approved' }), intentRoomStatus({ review_state: 'Confirmed' }), intentRoomStatus({ needs_2d: true }), intentRoomStatus({ shell_changed: true }), intentRoomStatus({}), intentRoomStatus({ review_state: 'needs_review' })],
   ['2d_approved', 'confirmed', 'needs_review', 'needs_review', 'unreviewed', 'needs_review'])
-eq('shell: openingKind classifies window/door/garage/slider',
-  [openingKind({ category: 'window' }), openingKind({ category: 'door', family_name: 'Overhead_Door' }), openingKind({ category: 'door', family_name: '4 panel sliding' }), openingKind({ category: 'door' })],
-  ['window', 'garage', 'slider', 'door'])
+// classification — first match wins: window, garage, cased_opening, pocket, shower_door, slider, double_door, door
+const kindOf = (o) => classifyOpening(o).subKind
+eq('shell: a window is always a window first, whatever its family says',
+  [kindOf({ category: 'window', family_name: 'Instance-Window-Fixed', type_name: '4020' }), kindOf({ kind: 'window', family_name: 'Fixed' }), kindOf({ category: 'window', family_name: 'Garage', type_name: 'sliding pocket door' })],
+  ['window', 'window', 'window'])
+eq('shell: a sliding window keeps winStyle sliding (and is never a sliding door)',
+  [classifyOpening({ category: 'window', family_name: 'Window-Slider', type_name: '6060' }), classifyOpening({ category: 'window', family_name: 'Fixed', type_name: '6060' })],
+  [{ subKind: 'window', winStyle: 'sliding' }, { subKind: 'window', winStyle: '' }])
+eq('shell: overhead / roll-up / sectional bays are garage doors',
+  ['Glass_Panel_Overhead_2705 18x10\'', 'Overhead_Door_-_Sectional_with_Glass', 'roll-up door', 'Garage Door'].map((fam) => kindOf({ category: 'door', family_name: fam })),
+  ['garage', 'garage', 'garage', 'garage'])
+eq('shell: cased openings are recognised by strong tokens and by casing/opening wording that names no door',
+  ['Int-Opening-Craftsman_Casing_1726 36" x 96"', 'archway', 'Cased Opening', 'ext-opening', 'pass-through', 'Casing_Only'].map((fam) => kindOf({ category: 'door', family_name: fam })),
+  ['cased_opening', 'cased_opening', 'cased_opening', 'cased_opening', 'cased_opening', 'cased_opening'])
+eq('shell: casing/opening wording that names a door, window, garage, slider, pocket or bifold is NOT a cased opening',
+  ['Opening_With_Pocket', 'Cased_Sliding', 'Garage Opening', 'casing window'].map((fam) => kindOf({ category: 'door', family_name: fam })),
+  ['pocket', 'slider', 'garage', 'door'])
+eq('shell: a 12 ft cased opening no longer draws as a 12 ft hinged door',
+  kindOf({ category: 'door', family_name: 'Int-Opening-Craftsman_Casing_1726', type_name: '144" x 96"', width_ft: 12 }), 'cased_opening')
+eq('shell: pocket doors are pocket doors (the word door does not make them swing)',
+  kindOf({ category: 'door', family_name: 'Door-Interior-Single-Pocket-2_Panel-Wood', type_name: '28"' }), 'pocket')
+eq('shell: shower glass doors are shower doors, not room doors',
+  ['shower_door', 'Shower Door', 'shower_glass', 'frameless_glass_shower', 'Frameless_Glass_shower_door_19168 2\'-6" x 7\'-0"'].map((fam) => kindOf({ category: 'door', family_name: fam })),
+  ['shower_door', 'shower_door', 'shower_door', 'shower_door', 'shower_door'])
+// Mirrors the reference 1:1, gaps included: its regex knows shower_glass (underscore) and shower door,
+// so a family typed with spaces as "Shower Glass Door" is still a plain door. Flagged to Blueprint 2026-12-10.
+eq('shell: reference gap kept 1:1 — "Shower Glass Door" typed with spaces is not matched by the shower rule',
+  kindOf({ category: 'door', family_name: 'Shower Glass Door' }), 'door')
+eq('shell: sliding, multi-slide, barn and bifold doors are sliders — and beat the double rule ("Double-Sliding")',
+  ['Door-Interior-Double-Sliding-2_Panel-Wood 6080', 'Barn Door 3080', 'multi-slide', 'bi-fold', 'slider'].map((fam) => kindOf({ category: 'door', family_name: fam })),
+  ['slider', 'slider', 'slider', 'slider', 'slider'])
+eq('shell: double / french / pair / twin doors are double doors',
+  ['Door-Exterior-Double-Full Glass-Wood_Clad 72" x 96"', 'french door', 'pair', 'twin'].map((fam) => kindOf({ category: 'door', family_name: fam })),
+  ['double_door', 'double_door', 'double_door', 'double_door'])
+eq('shell: everything else with a leaf is a plain single door',
+  ['Door-Interior-Single-1_Panel-Wood 36" x 96"', 'Door-Exterior-Single-Entry-Half Flat Glass-Wood_Clad 36" x 96"'].map((fam) => kindOf({ category: 'door', family_name: fam })),
+  ['door', 'door'])
+eq('shell: only door and double_door are hinged kinds (the only ones that draw a 90° arc)',
+  ['window', 'garage', 'cased_opening', 'pocket', 'shower_door', 'slider', 'double_door', 'door'].filter((k) => k === 'door' || k === 'double_door'),
+  ['double_door', 'door'])
+eq('shell: openingKindLabel names every kind and upper-cases anything unknown',
+  [openingKindLabel('cased_opening'), openingKindLabel('double_door'), openingKindLabel('door'), openingKindLabel('weird')],
+  ['CASED OPENING', 'DOUBLE DOOR', 'DOOR', 'WEIRD'])
+eq('shell: openingWidthFt is the scan width, else 3 ft; a narrow garage bay takes its type-name width or 12 ft',
+  [openingWidthFt({ width_ft: 2.5 }, 'door'), openingWidthFt({}, 'door'), openingWidthFt({ width_ft: 3, type_name: "Sectional 16'W x 14'H" }, 'garage'), openingWidthFt({ width_ft: 3, type_name: 'Sectional' }, 'garage'), openingWidthFt({ width_ft: 16 }, 'garage')],
+  [2.5, 3, 16, 12, 16])
+
+// orientation — wall along +X: local +X = (1,0), local +Y = (0,-1)
+const oriX = (o, mSign = 1) => { const r = openingOrientation(o, 0, mSign); return [r.swing, r.hinge, r.pocket, r.fromRevit] }
+eq('shell: with no scan orientation a door keeps the old look (hinge at -halfPx, swing to local +Y)',
+  oriX({}), [1, -1, 1, false])
+eq('shell: swing_vec is the truth for the swing side and marks the door as model-oriented',
+  [oriX({ swing_vec: [0, -1] }), oriX({ swing_vec: [0, 1] })], [[1, -1, 1, true], [-1, -1, 1, true]])
+eq('shell: Revit facing swings the leaf to +facing when there is no swing_vec',
+  [oriX({ facing: [0, -1] }), oriX({ facing: [0, 1] }), oriX({ facing: [0, 1], swing_vec: [0, -1] })],
+  [[1, -1, 1, true], [-1, -1, 1, true], [1, -1, 1, true]])
+eq('shell: hinge_vec points from the opening centre to the hinge jamb and wins over hand',
+  [oriX({ hinge_vec: [1, 0] }), oriX({ hinge_vec: [-1, 0] }), oriX({ hinge_vec: [-1, 0], hand: [1, 0] })],
+  [[1, 1, 1, true], [1, -1, 1, true], [1, -1, 1, true]])
+eq('shell: Revit hand alone puts the hinge on the -hand end and the pocket on the +hand end',
+  [oriX({ hand: [1, 0] }), oriX({ hand: [-1, 0] })], [[1, -1, 1, true], [1, 1, -1, true]])
+eq('shell: pocket_vec sets the pocket side directly',
+  [oriX({ pocket_vec: [-1, 0], hand: [1, 0] }), oriX({ pocket_vec: [1, 0] })[2]], [[1, -1, -1, true], 1])
+eq('shell: vectors run along the wall (or are missing/zero) leave that value at its default',
+  [oriX({ facing: [1, 0] }), oriX({ facing: [0, 0] }), oriX({ facing: 'nope', hand: [0, 0] })],
+  [[1, -1, 1, false], [1, -1, 1, false], [1, -1, 1, false]])
+eq('shell: orientation follows the wall angle — wall along +Y: local +X = (0,1), local +Y = (1,0)',
+  (() => {
+    const a = Math.PI / 2
+    const f = (o, mSign = 1) => { const r = openingOrientation(o, a, mSign); return [r.swing, r.hinge] }
+    return [f({ facing: [1, 0] }), f({ facing: [-1, 0] }), f({ facing: [0, 1] }), f({ hand: [0, 1] }), f({ hand: [0, -1] }), f({ facing: [-1, 0] }, -1)]
+  })(),
+  [[1, -1], [-1, -1], [1, -1], [1, -1], [1, 1], [1, -1]])
+eq('shell: wall thickness falls back to the reference defaults',
+  [wallThicknessFt({ thickness_ft: 0.5, is_exterior: true }), wallThicknessFt({ is_exterior: true }), wallThicknessFt({ is_exterior: false }), wallThicknessFt({ thickness_ft: 0, is_exterior: false })],
+  [0.5, 0.55, 0.38, 0.38])
+eq('shell: glass panel walls are the scan glass class, or glass in a non-structural type name',
+  [isGlassPanelWall({ wall_class: 'glass', type_name: 'Storefront' }), isGlassPanelWall({ type_name: 'Glass Panel' }), isGlassPanelWall({ type_name: 'Glass' }),
+   isGlassPanelWall({ type_name: 'Wall 2x6 Ext Wood Stud' }), isGlassPanelWall({ type_name: 'Curtain Wall Glass Frame' }), isGlassPanelWall(null)],
+  [true, true, true, false, false, false])
 eq('shell: opening angle follows the host wall direction and falls back to rotation',
   [openingModelAngle({ host_wall_id: 1, rotation: 9 }, new Map([['1', shellFix.walls[0]]])),
    openingModelAngle({ rotation: Math.PI / 2 }, new Map())],
@@ -674,5 +753,105 @@ eq('shell: hitRoom misses outside mapped rooms',
   hitRoom(hitGeom, statusMap, 2, 2, hitCam, hitView), null)
 eq('shell: hitRoom ignores rooms with no intent mapping',
   hitRoom({ ...hitGeom, rooms: [{ id: 99, number: '999', polygon: [[0, 0], [40, 0], [40, 20], [0, 20]] }] }, statusMap, 250, 150, hitCam, hitView), null)
+
+
+// ---- opening drawing contract (reference section 5) — recorded canvas calls -------------
+// One host wall along +X (so local +X = model +X and local +Y = model -Y), one 3 ft opening at
+// its centre, scale 10 px/ft → halfPx 15. Every canvas call is recorded with the style in force.
+function recCtx() {
+  const ops = []
+  let dash = []
+  const st = () => ({ style: ctx.strokeStyle, lw: ctx.lineWidth, dash: dash.slice(), alpha: ctx.globalAlpha })
+  const ctx = {
+    fillStyle: '', strokeStyle: '', lineWidth: 1, lineCap: 'butt', lineJoin: 'miter', globalAlpha: 1, font: '', textAlign: 'left', textBaseline: 'alphabetic',
+    setLineDash(d) { dash = d.slice() }, save() {}, restore() {}, beginPath() {}, closePath() {},
+    moveTo(x, y) { ops.push({ op: 'moveTo', x, y, ...st() }) }, lineTo(x, y) { ops.push({ op: 'lineTo', x, y, ...st() }) },
+    quadraticCurveTo() {}, arc(x, y, r, a0, a1, ccw) { ops.push({ op: 'arc', x, y, r, a0, a1, ccw, ...st() }) }, ellipse() {}, rect() {},
+    fill() { ops.push({ op: 'fill', ...st() }) }, stroke() { ops.push({ op: 'stroke', ...st() }) },
+    fillRect(x, y, w, h) { ops.push({ op: 'fillRect', x, y, w, h, fill: ctx.fillStyle, ...st() }) },
+    strokeRect(x, y, w, h) { ops.push({ op: 'strokeRect', x, y, w, h, ...st() }) },
+    fillText() {}, measureText(t) { return { width: String(t).length * 6 } }, translate() {}, rotate() {}, scale() {},
+  }
+  return { ctx, ops }
+}
+// opening colours only (walls / grid / sheet use other styles)
+const isOp = (o) => ['#0c0c0c', '#e8c468', '#7cc8f8'].includes(o.style) || /^rgba\(165, 225, 250/.test(o.style)
+const drawOne = (opening, host = { thickness_ft: 0.5 }) => {
+  const hostWall = { id: 77, is_exterior: false, p1: [0, 0], p2: [20, 0], ...host }
+  const geom = { levelKey: '1', levelLabel: 'Level 1', walls: [hostWall], openings: [{ id: 1, loc: [10, 0], width_ft: 3, host_wall_id: 77, ...opening }],
+    rooms: [], components: [], floors: [], zones: [], underlayWalls: [], wallById: new Map([['77', hostWall]]) }
+  const { ctx, ops } = recCtx()
+  drawShell(ctx, geom, { scale: 10, cx: 10, cy: 0 }, { w: 400, h: 300 }, { showFixtures: false, showDims: false, statusMap: new Map(), hoverRoom: null })
+  return ops.filter(isOp)
+}
+const near = (a, b) => Math.abs(a - b) < 1e-6
+const arcsOf = (ops) => ops.filter((o) => o.op === 'arc')
+const cuts = (ops) => ops.filter((o) => o.style === '#0c0c0c')
+
+const plain = (extra) => ({ category: 'door', family_name: 'Door-Interior-Single-1_Panel-Wood', ...extra })
+eq('draw: a plain single door draws exactly one 90° swing arc, the old 0.82-width leaf with no scan orientation',
+  (() => { const a = arcsOf(drawOne(plain())); return [a.length, near(a[0].r, 30 * 0.82), near(a[0].a1, Math.PI / 2)] })(), [1, true, true])
+eq('draw: no scan orientation keeps the hinge at the -halfPx jamb and the swing toward local +Y (model -Y)',
+  (() => { const o = drawOne(plain()); const leaf = o.filter((x) => x.style === '#e8c468' && (x.op === 'moveTo' || x.op === 'lineTo')).slice(0, 2); return [leaf[0].x, leaf[0].y, leaf[1].x, near(leaf[1].y, 30 * 0.82)] })(),
+  [-15, 0, -15, true])
+eq('draw: a cased opening draws jambs and never a leaf or an arc (the 12 ft swing bug)',
+  [arcsOf(drawOne({ category: 'door', family_name: 'Int-Opening-Craftsman_Casing_1726', width_ft: 12 })).length,
+   drawOne({ category: 'door', family_name: 'Int-Opening-Craftsman_Casing_1726', width_ft: 12 }).filter((x) => x.style === '#e8c468' && x.op === 'lineTo').length >= 2],
+  [0, true])
+eq('draw: a wide cased opening (>= 5 ft) adds the faint dashed header lines; a narrow one does not',
+  [drawOne({ category: 'door', family_name: 'archway', width_ft: 6 }).some((x) => x.op === 'stroke' && x.dash.length === 2 && x.alpha === 0.5),
+   drawOne({ category: 'door', family_name: 'archway', width_ft: 4 }).some((x) => x.op === 'stroke' && x.dash.length === 2 && x.alpha === 0.5)],
+  [true, false])
+eq('draw: a pocket door draws a leaf slab and a dashed pocket, never an arc',
+  (() => { const o = drawOne({ category: 'door', family_name: 'Door-Interior-Single-Pocket-2_Panel_Wood' }); return [arcsOf(o).length, o.filter((x) => x.op === 'fillRect' && x.fill === '#e8c468').length, o.some((x) => x.op === 'strokeRect' && x.dash.length === 2)] })(),
+  [0, 1, true])
+eq('draw: the pocket side follows pocket_vec — leaf from the centre into the wall on the pocket side',
+  (() => { const leaf = (v) => drawOne({ category: 'door', family_name: 'Pocket_Door', pocket_vec: v }).find((x) => x.op === 'fillRect' && x.fill === '#e8c468'); return [leaf([1, 0]).x, leaf([-1, 0]).x, leaf(undefined).x] })(),
+  [0, -30, 0])
+eq('draw: a shower glass door draws a glass line with an ajar tick and never an arc',
+  [arcsOf(drawOne({ category: 'door', family_name: 'Frameless_Glass_shower_door_19168' })).length,
+   drawOne({ category: 'door', family_name: 'Frameless_Glass_shower_door_19168' }).some((x) => x.style === 'rgba(165, 225, 250, 0.95)')],
+  [0, true])
+eq('draw: a sliding door draws jambs + the two offset panel lines and never an arc',
+  [arcsOf(drawOne({ category: 'door', family_name: 'Door-Interior-Double-Sliding-2_Panel_Wood' })).length,
+   drawOne({ category: 'door', family_name: 'Door-Interior-Double-Sliding-2_Panel_Wood' }).filter((x) => x.style === '#e8c468' && (x.y === -2 || x.y === 2)).length],
+  [0, 4])
+eq('draw: a double door draws two leaves and two arcs that meet at the centre',
+  (() => { const o = drawOne({ category: 'door', family_name: 'Door-Exterior-Double-Full Glass-Wood_Clad' }); const a = arcsOf(o); return [a.length, a[0].x, a[1].x, a[0].r, a[1].r] })(),
+  [2, -15, 15, 15, 15])
+eq('draw: a garage bay draws its dashed bay and never an arc',
+  [arcsOf(drawOne({ category: 'door', family_name: 'Glass_Panel_Overhead_2705', width_ft: 18 })).length, drawOne({ category: 'door', family_name: 'Glass_Panel_Overhead_2705', width_ft: 18 }).some((x) => x.op === 'strokeRect' && x.dash.length === 2)],
+  [0, true])
+eq('draw: a window draws a frame across the host wall thickness with one centre line; a sliding window gets two lapping sashes',
+  (() => {
+    const frame = (fam) => drawOne({ category: 'window', family_name: fam }).find((x) => x.op === 'strokeRect')
+    const sashes = (fam) => drawOne({ category: 'window', family_name: fam }).filter((x) => (x.op === 'moveTo' || x.op === 'lineTo') && (x.y === 1 || x.y === -1))
+    return [frame('Fixed 4020').y, frame('Fixed 4020').h, sashes('Fixed 4020').length, sashes('Window-Slider 6060').length]
+  })(),
+  [-2.5, 5, 0, 4])
+eq('draw: with scan orientation the single-door leaf is the full door width and jambs close the cut',
+  (() => { const o = drawOne(plain({ swing_vec: [0, -1] })); return [near(arcsOf(o)[0].r, 30), o.filter((x) => x.style === '#e8c468' && x.op === 'moveTo' && (x.x === -15 || x.x === 15) && x.y === -2.5).length] })(),
+  [true, 2])
+eq('draw: swing_vec picks the swing side (local +Y = model -Y)',
+  (() => { const tip = (v) => drawOne(plain({ swing_vec: v })).find((x) => x.op === 'lineTo' && x.style === '#e8c468' && x.lw === 1.5); return [tip([0, -1]).y, tip([0, 1]).y] })(),
+  [30, -30])
+eq('draw: facing is used for the swing side when there is no swing_vec',
+  (() => { const tip = (v) => drawOne(plain({ facing: v })).find((x) => x.op === 'lineTo' && x.style === '#e8c468' && x.lw === 1.5); return [tip([0, -1]).y, tip([0, 1]).y] })(),
+  [30, -30])
+eq('draw: hinge_vec picks the hinge jamb (leaf starts there, arc sweeps back to the centre)',
+  (() => { const start = (v) => drawOne(plain({ hinge_vec: v })).find((x) => x.op === 'moveTo' && x.style === '#e8c468' && x.y === 0); return [start([1, 0]).x, start([-1, 0]).x] })(),
+  [15, -15])
+eq('draw: Revit hand alone puts the hinge on the -hand end',
+  (() => { const start = (v) => drawOne(plain({ hand: v })).find((x) => x.op === 'moveTo' && x.style === '#e8c468' && x.y === 0); return [start([1, 0]).x, start([-1, 0]).x] })(),
+  [-15, 15])
+eq('draw: hinge_vec beats hand when the scan writes both',
+  (() => { const start = drawOne(plain({ hand: [1, 0], hinge_vec: [1, 0] })).find((x) => x.op === 'moveTo' && x.style === '#e8c468' && x.y === 0); return start.x })(),
+  15)
+eq('draw: the wall cut is sized to the host wall thickness (not a fixed width)',
+  [cuts(drawOne(plain()))[0].lw, cuts(drawOne(plain(), { thickness_ft: 1.0 }))[0].lw, cuts(drawOne(plain(), { thickness_ft: 0.2 }))[0].lw],
+  [6.6, 11.6, 6])
+eq('draw: a shower glass screen gets the narrow cut',
+  (() => { const shower = (t) => cuts(drawOne({ category: 'door', family_name: 'Frameless_Glass_shower_door_19168' }, { thickness_ft: t }))[0].lw; return [shower(1.0), shower(0.2), cuts(drawOne(plain(), { thickness_ft: 0.2 }))[0].lw] })(),
+  [5, 4, 6])
 
 process.exit(fails ? 1 : 0)

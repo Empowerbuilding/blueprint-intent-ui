@@ -9,13 +9,17 @@
 //   1 sheet background + grid          5 openings (door knockouts + swings)
 //   2 zones / floors / room fills      6 fixtures (CAD symbols)
 //   3 lower-level dashed underlay      7 room labels + status tint chips
-//   4 walls (poche)                    8 dimension chains
+//   4 walls (face strokes + core)      8 dimension chains
 
 import {
+  classifyOpening,
   formatFtIn,
-  openingKind,
+  isGlassPanelWall,
   openingModelAngle,
+  openingOrientation,
+  openingWidthFt,
   roomSpanLabel,
+  wallThicknessFt,
   type LevelGeometry,
   type ShellBBox,
   type ShellRoom,
@@ -289,35 +293,70 @@ function drawUnderlay(ctx: Ctx2D, walls: Array<ShellWall>, P: (x: number, y: num
   ctx.restore()
 }
 
+/** Wall thickness in px: glass panels are a hairline; everything else is its real thickness with a floor. */
+function wallPx(w: ShellWall, scale: number): number {
+  return isGlassPanelWall(w)
+    ? Math.max(1.5, Math.min(2.4, 0.09 * scale))
+    : Math.max(w.is_exterior ? 4.5 : 3.0, wallThicknessFt(w) * scale)
+}
+
+/**
+ * Double-line walls, three passes over the wall list (reference section 4):
+ * (a) every wall body in its face colour, (b) then every non-glass core in
+ * dark slate — all bodies before all cores, or corners and tees show a line
+ * across them — (c) callout tags (none here: the intent shell has no edited walls).
+ */
 function drawWalls(
   ctx: Ctx2D,
   walls: Array<ShellWall>,
   cam: ShellCamera,
   P: (x: number, y: number) => [number, number],
 ) {
-  ctx.lineCap = 'square'
-  for (const w of walls) {
+  const seg = (w: ShellWall) => {
     const a = P(w.p1[0], w.p1[1])
     const b = P(w.p2[0], w.p2[1])
-    const th = typeof w.thickness_ft === 'number' && Number.isFinite(w.thickness_ft) ? w.thickness_ft : w.is_exterior ? 0.5 : 0.35
-    const pxThick = Math.max(w.is_exterior ? 4.5 : 3.0, th * cam.scale)
-    ctx.strokeStyle = w.is_exterior ? '#eee6d4' : '#8f9299'
-    ctx.lineWidth = pxThick
-    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke()
+    ctx.beginPath()
+    ctx.moveTo(a[0], a[1])
+    ctx.lineTo(b[0], b[1])
+    ctx.stroke()
+  }
+  // (a) wall bodies in the face colour
+  for (const w of walls) {
+    const glass = isGlassPanelWall(w)
+    ctx.lineCap = glass ? 'butt' : 'square'
+    ctx.strokeStyle = glass ? '#8fd0f5' : w.is_exterior ? '#eee6d4' : '#8f9299'
+    ctx.lineWidth = wallPx(w, cam.scale)
+    seg(w)
+  }
+  // (b) dark slate core over the body; glass and hairline walls have no core
+  for (const w of walls) {
+    if (isGlassPanelWall(w)) continue
+    const pxThick = wallPx(w, cam.scale)
+    if (pxThick < 3.6) continue
+    const edge = Math.max(0.9, Math.min(1.6, pxThick * 0.2))
+    ctx.lineCap = 'square'
+    ctx.strokeStyle = w.is_exterior ? '#2c2e34' : '#25272c'
+    ctx.lineWidth = pxThick - 2 * edge
+    seg(w)
   }
 }
 
+/**
+ * Doors, cased openings, pocket / sliding / shower doors, windows and overhead
+ * bays — drawn in the opening's local frame (x along the wall), mirroring the
+ * reference renderer's section 5.
+ */
 function drawOpenings(
   ctx: Ctx2D,
   geom: LevelGeometry,
   cam: ShellCamera,
   P: (x: number, y: number) => [number, number],
 ) {
-  const wallById = new Map(geom.walls.map((w) => [String(w.id), w]))
+  const wallById = geom.wallById ?? new Map(geom.walls.map((w) => [String(w.id), w] as const))
   for (const o of geom.openings) {
-    const kind = openingKind(o)
+    const { subKind, winStyle } = classifyOpening(o)
     const [cx, cy] = P(o.loc[0], o.loc[1])
-    const wFt = typeof o.width_ft === 'number' && Number.isFinite(o.width_ft) && o.width_ft > 0 ? o.width_ft : 3
+    const wFt = openingWidthFt(o, subKind)
     const halfPx = Math.max(5, 0.5 * wFt * cam.scale)
     const ang = openingModelAngle(o, wallById)
     const screenAng = Math.atan2(-Math.sin(ang), Math.cos(ang))
@@ -326,37 +365,164 @@ function drawOpenings(
     ctx.translate(cx, cy)
     ctx.rotate(screenAng)
 
-    // wall cut — knocks the wall out of the opening span
+    // wall cut in the sheet colour, sized to the host wall so it never eats into
+    // casework standing against the wall (narrow on a shower glass screen)
+    const hostWall = o.host_wall_id != null ? wallById.get(String(o.host_wall_id)) : undefined
+    const hostPx = hostWall
+      ? Math.max(hostWall.is_exterior ? 4.5 : 3.0, wallThicknessFt(hostWall) * cam.scale)
+      : Math.max(4.5, 0.55 * cam.scale)
     ctx.strokeStyle = SHEET_BG
-    ctx.lineWidth = Math.max(7, 0.72 * cam.scale)
-    ctx.beginPath(); ctx.moveTo(-halfPx, 0); ctx.lineTo(halfPx, 0); ctx.stroke()
+    ctx.lineCap = 'butt'
+    ctx.lineWidth = subKind === 'shower_door' ? Math.max(3.5, Math.min(5, hostPx + 1)) : Math.max(6, hostPx + 1.6)
+    ctx.beginPath()
+    ctx.moveTo(-halfPx, 0)
+    ctx.lineTo(halfPx, 0)
+    ctx.stroke()
 
-    if (kind === 'window') {
-      ctx.strokeStyle = '#7cc8f8'
-      ctx.lineWidth = 1.5
-      ctx.strokeRect(-halfPx, -2.5, halfPx * 2, 5)
-      ctx.beginPath(); ctx.moveTo(-halfPx, 0); ctx.lineTo(halfPx, 0); ctx.stroke()
-    } else if (kind === 'garage') {
-      ctx.strokeStyle = '#e8c468'
-      ctx.lineWidth = 1.5
+    const col = subKind === 'window' ? '#7cc8f8' : '#e8c468'
+    ctx.strokeStyle = col
+    ctx.lineWidth = 1.5
+    const jT = hostPx * 0.5
+    // jamb end-ticks across the host wall thickness close the two wall ends at the cut
+    const drawJambs = () => {
+      ctx.beginPath()
+      ctx.moveTo(-halfPx, -jT)
+      ctx.lineTo(-halfPx, jT)
+      ctx.moveTo(halfPx, -jT)
+      ctx.lineTo(halfPx, jT)
+      ctx.stroke()
+    }
+    const ori = openingOrientation(o, ang)
+    const swingDir = ori.swing * (o.flipped ? -1 : 1)
+    // quarter arc from a leaf tip back to the wall at x = 0 (hinge side decides the sweep)
+    const arcFrom = (hingeX: number, r: number, hingeAtMinus: boolean) => {
+      ctx.arc(hingeX, 0, r, hingeAtMinus ? 0 : Math.PI, swingDir * Math.PI * 0.5, hingeAtMinus ? swingDir < 0 : swingDir > 0)
+    }
+
+    if (subKind === 'window') {
+      // frame spans the full wall thickness (both wall faces carry through)
+      const winT = Math.max(5, hostPx)
+      ctx.strokeRect(-halfPx, -winT * 0.5, halfPx * 2, winT)
+      if (winStyle === 'sliding') {
+        // two offset sashes that lap at the centre, inside the frame
+        const off = Math.max(1.0, winT * 0.2)
+        const lap = Math.min(4, halfPx * 0.12)
+        ctx.beginPath()
+        ctx.moveTo(-halfPx, -off)
+        ctx.lineTo(lap, -off)
+        ctx.moveTo(-lap, off)
+        ctx.lineTo(halfPx, off)
+        ctx.stroke()
+      } else {
+        ctx.beginPath()
+        ctx.moveTo(-halfPx, 0)
+        ctx.lineTo(halfPx, 0)
+        ctx.stroke()
+      }
+    } else if (subKind === 'garage') {
       ctx.setLineDash([4, 2])
       ctx.strokeRect(-halfPx, -3.5, halfPx * 2, 7)
       ctx.setLineDash([])
-    } else if (kind === 'slider') {
-      ctx.strokeStyle = '#e8c468'
+    } else if (subKind === 'cased_opening') {
+      // framed opening: jambs only, plus a faint dashed header on a wide portal. No leaf, no swing.
+      ctx.lineWidth = 1.3
+      drawJambs()
+      if (wFt >= 5.0) {
+        ctx.save()
+        ctx.globalAlpha = 0.5
+        ctx.lineWidth = 0.9
+        ctx.setLineDash([5, 4])
+        ctx.beginPath()
+        ctx.moveTo(-halfPx, -hostPx * 0.38)
+        ctx.lineTo(halfPx, -hostPx * 0.38)
+        ctx.moveTo(-halfPx, hostPx * 0.38)
+        ctx.lineTo(halfPx, hostPx * 0.38)
+        ctx.stroke()
+        ctx.restore()
+      }
+    } else if (subKind === 'pocket') {
+      // pocket door: jambs, a thin leaf drawn half open with its other half inside
+      // the wall on the pocket side, and the dashed pocket cavity one leaf deep. No swing.
+      const pk = ori.pocket * (o.flipped ? -1 : 1)
+      const lt = Math.max(1.6, Math.min(3, hostPx * 0.3))
+      const fullW = halfPx * 2
+      ctx.lineWidth = 1.3
+      drawJambs()
+      ctx.save()
+      ctx.globalAlpha = 0.75
+      ctx.lineWidth = 0.9
+      ctx.setLineDash([3, 2.5])
+      ctx.strokeRect(pk > 0 ? halfPx : -halfPx - fullW, -lt * 0.5 - 1, fullW, lt + 2)
+      ctx.restore()
+      ctx.fillStyle = col
+      ctx.fillRect(pk > 0 ? 0 : -fullW, -lt * 0.5, fullW, lt)
+    } else if (subKind === 'shower_door') {
+      // frameless glass door: one glass line in the screen plus a short 30° ajar
+      // tick at the hinge. No arc.
+      const hs = ori.hinge
+      const tick = 0.35 * halfPx * 2
+      const ajar = Math.PI / 6
+      ctx.strokeStyle = 'rgba(165, 225, 250, 0.95)'
+      ctx.lineWidth = 1.4
+      ctx.beginPath()
+      ctx.moveTo(-halfPx, 0)
+      ctx.lineTo(halfPx, 0)
+      ctx.stroke()
+      ctx.strokeStyle = 'rgba(165, 225, 250, 0.75)'
+      ctx.lineWidth = 1.0
+      ctx.beginPath()
+      ctx.moveTo(hs * halfPx, 0)
+      ctx.lineTo(hs * halfPx - hs * tick * Math.cos(ajar), swingDir * tick * Math.sin(ajar))
+      ctx.moveTo(-halfPx, -2)
+      ctx.lineTo(-halfPx, 2)
+      ctx.moveTo(halfPx, -2)
+      ctx.lineTo(halfPx, 2)
+      ctx.stroke()
+    } else if (subKind === 'slider') {
+      ctx.lineWidth = 1.3
+      drawJambs()
       ctx.lineWidth = 1.5
       ctx.beginPath()
-      ctx.moveTo(-halfPx, -2); ctx.lineTo(2, -2)
-      ctx.moveTo(-2, 2); ctx.lineTo(halfPx, 2)
+      ctx.moveTo(-halfPx, -2)
+      ctx.lineTo(2, -2)
+      ctx.moveTo(-2, 2)
+      ctx.lineTo(halfPx, 2)
       ctx.stroke()
+    } else if (subKind === 'double_door') {
+      // double hinged door: twin leaves of half the opening each, hinged at the
+      // two jambs, arcs meeting at the centre
+      ctx.lineWidth = 1.3
+      drawJambs()
+      for (const hs of [-1, 1] as const) {
+        ctx.lineWidth = 1.5
+        ctx.beginPath()
+        ctx.moveTo(hs * halfPx, 0)
+        ctx.lineTo(hs * halfPx, swingDir * halfPx)
+        ctx.stroke()
+        ctx.beginPath()
+        ctx.lineWidth = 1.0
+        arcFrom(hs * halfPx, halfPx, hs < 0)
+        ctx.stroke()
+      }
     } else {
-      // hinged door: leaf + 90° swing arc
-      ctx.strokeStyle = '#e8c468'
-      ctx.lineWidth = 1.8
-      const r = halfPx * 2
-      ctx.beginPath(); ctx.moveTo(-halfPx, 0); ctx.lineTo(-halfPx, r * 0.82); ctx.stroke()
+      // hinged single door: leaf + 90° swing arc. With scan orientation the hinge
+      // end and swing side are the model's and the leaf is the full door width;
+      // without it the old look (hinge at −halfPx, 0.82 leaf).
+      const hs = ori.hinge
+      const r = halfPx * 2 * (ori.fromRevit ? 1.0 : 0.82)
+      if (ori.fromRevit) {
+        ctx.lineWidth = 1.3
+        drawJambs()
+        ctx.lineWidth = 1.5
+      }
+      ctx.beginPath()
+      ctx.moveTo(hs * halfPx, 0)
+      ctx.lineTo(hs * halfPx, swingDir * r)
+      ctx.stroke()
+      ctx.beginPath()
       ctx.lineWidth = 1.0
-      ctx.beginPath(); ctx.arc(-halfPx, 0, r * 0.82, 0, Math.PI * 0.5); ctx.stroke()
+      arcFrom(hs * halfPx, r, hs < 0)
+      ctx.stroke()
     }
     ctx.restore()
   }
