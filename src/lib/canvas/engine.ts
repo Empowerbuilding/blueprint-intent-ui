@@ -95,6 +95,11 @@ projectId?: string,
   return engineFetch<Record<string, unknown>>(withProject('/api/redraw', projectId), { method: 'POST', body, timeoutMs: 20000 })
 }
 
+/** GET /api/drawing-contract — the drawing contract: stages, room bindings, engines, gates. */
+export function engineDrawingContract(): Promise<EngineResult<Record<string, unknown>>> {
+  return engineFetch<Record<string, unknown>>('/api/drawing-contract', { timeoutMs: 6000 })
+}
+
 /** POST /api/redraw-pattern — sub-second pattern re-render. */
 export function engineRedrawPattern(body: {
   patternId: string

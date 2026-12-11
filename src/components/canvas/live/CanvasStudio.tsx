@@ -2,7 +2,8 @@
 
 // Designer Canvas — live studio tab (v1).
 // Data: StudioStateV16 from Blueprint's canvas engine via /api/canvas/* proxy.
-// Modes: Room Studio (17 sheets) | Pattern & Settings Library (see PatternLibrary).
+// Modes: Building Shell | Project Room Studio | 3-Stage Benchmark | Drawing Contract |
+// Pattern & Settings Library (see PatternLibrary).
 // Freeze-lock: rooms with status "frozen" need an explicit unlock before
 // the Redraw button fires (contract ask #2 makes the engine the real guard).
 
@@ -23,8 +24,11 @@ import {
 } from '@/lib/canvas/types'
 import { PatternLibrary } from './PatternLibrary'
 import { ThreeStageStudio } from './ThreeStageStudio'
+import { DrawingContractView, RoomContractBar } from './DrawingContract'
+import { useDrawingContract } from './useDrawingContract'
+import type { PlanRoom } from '@/lib/canvas/drawing-contract'
 
-type Mode = 'shell' | 'rooms' | 'library' | '3stage'
+type Mode = 'shell' | 'rooms' | 'library' | '3stage' | 'contract'
 type InspectorTab = 'spec' | 'transcripts' | 'shell' | 'standards'
 
 export type ProjectOption = {
@@ -68,6 +72,7 @@ export function CanvasStudio({
   knownRoomIds,
   houseShell,
   intentRoomStatuses,
+  drawRooms,
 }: {
   projectLabel?: string
   /** Phase 1b: scopes all engine calls to this project (?project_id=). */
@@ -80,6 +85,8 @@ export function CanvasStudio({
   houseShell?: unknown
   /** Intent room review status (section_code, review_state, needs_2d, shell_changed). */
   intentRoomStatuses?: BuildingShellViewProps['intentRooms']
+  /** This project's board rooms with their role and 2D yes/no — what the draw plan is built from. */
+  drawRooms?: PlanRoom[]
 }) {
   const router = useRouter()
   const [phase, setPhase] = useState<'loading' | 'ready' | 'offline'>('loading')
@@ -98,6 +105,9 @@ export function CanvasStudio({
     [houseShell],
   )
   const mode: Mode = modeOverride ?? (shellLanding ? 'shell' : 'rooms')
+  // Drawing contract (stages, engines, room bindings): read by its own tab and by the per-room bar in the
+  // Room Studio. Served from the engine, or from Blueprint's hosted copy when the engine is down.
+  const [drawingContract] = useDrawingContract(mode === 'contract' || phase === 'ready')
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null)
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('spec')
   const [focusSpecKey, setFocusSpecKey] = useState<string | null>(null)
@@ -211,6 +221,17 @@ export function CanvasStudio({
   const onShellRoomClick = useCallback(
     (roomNumber: string) => {
       const key = roomNumber.trim().toLowerCase()
+      const room = state?.rooms.find((r) => String(r.code ?? '').trim().toLowerCase() === key)
+      if (room) setActiveRoomId(room.id)
+      setMode('rooms')
+    },
+    [state],
+  )
+
+  // Drawing Contract -> Room Studio: open the room with this number when the engine has it
+  const onOpenRoom = useCallback(
+    (code: string) => {
+      const key = code.trim().toLowerCase()
       const room = state?.rooms.find((r) => String(r.code ?? '').trim().toLowerCase() === key)
       if (room) setActiveRoomId(room.id)
       setMode('rooms')
@@ -514,6 +535,18 @@ export function CanvasStudio({
     return [...map.entries()]
   }, [state])
 
+  const drawRoomByCode = useMemo(() => {
+    const m = new Map<string, PlanRoom>()
+    for (const r of drawRooms ?? []) {
+      const k = String(r.code || '').trim().toLowerCase()
+      if (k) m.set(k, r)
+    }
+    return m
+  }, [drawRooms])
+  const activeRoomPlan = activeRoom
+    ? drawRoomByCode.get(String(activeRoom.code ?? '').trim().toLowerCase()) ?? null
+    : null
+
   // ---- render -------------------------------------------------------------
 
   // The Building Shell is drawn entirely in the browser from houseShell — it
@@ -559,6 +592,13 @@ export function CanvasStudio({
             onClick={() => setMode('3stage')}
           >
             3-Stage Benchmark &amp; S-26 Studio
+          </button>
+          <button
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md ${mode === 'contract' ? 'bg-gold text-slate-950' : 'text-slate-300 hover:text-white'}`}
+            onClick={() => setMode('contract')}
+            title="How a room gets drawn: the stages, which CAD engine draws which room, the templates, and the plan to draw every intent at once"
+          >
+            Drawing Contract
           </button>
           <button
             className={`px-3 py-1.5 text-xs font-semibold rounded-md ${mode === 'library' ? 'bg-gold text-slate-950' : 'text-slate-300 hover:text-white'}`}
@@ -636,6 +676,19 @@ export function CanvasStudio({
         </div>
       ) : mode === '3stage' ? (
         <ThreeStageStudio onSwitchToRooms={() => setMode('rooms')} />
+      ) : mode === 'contract' ? (
+        <div className="min-h-[520px]">
+          <DrawingContractView
+            projectLabel={projectLabel}
+            projectId={projectId}
+            rooms={drawRooms ?? []}
+            contract={drawingContract.contract}
+            loading={drawingContract.loading}
+            error={drawingContract.error}
+            onOpenLibrary={() => setMode('library')}
+            onOpenRoom={onOpenRoom}
+          />
+        </div>
       ) : engineDown ? (
         <div className="flex min-h-[520px] items-center justify-center rounded-xl border border-bh-border bg-bh-black p-8 lg:h-[calc(100vh-9rem)]">
           <EnginePending
@@ -698,6 +751,9 @@ export function CanvasStudio({
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="font-semibold text-slate-200">{activeRoom?.code}</span>
               <span className="text-slate-500 truncate flex-1 min-w-0">{activeRoom?.name}</span>
+              {activeRoomPlan && (
+                <RoomContractBar contract={drawingContract.contract} room={activeRoomPlan} projectId={projectId} />
+              )}
               {activeRoom?.roomVersion && <Pill tone="outline">{activeRoom.roomVersion}</Pill>}
               {activeRoom?.lastRedrawMs != null && (
                 <Pill tone="blue" title="Last sheet redraw">{`${Math.round(activeRoom.lastRedrawMs)}ms`}</Pill>

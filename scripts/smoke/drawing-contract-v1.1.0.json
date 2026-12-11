@@ -1,0 +1,412 @@
+{
+  "schema": "barnhaus-intent-drawing-contract/1",
+  "version": "1.1.0",
+  "generated_utc": "2026-12-10T22:00:00Z",
+  "project_id": "27c3dfc7-cc19-4f9a-9396-676354a2f322",
+  "project_code": "Project M-26",
+  "revit_writes": 0,
+  "client_pii": 0,
+  "stages": [
+    {
+      "stage": "1_floorplan_shell_scan",
+      "title": "Stage 1 \u2014 3D Floorplan Shell Scan",
+      "status": "verified_green",
+      "tools": [
+        "automation/canvas_scan_view.py",
+        "automation/intake_room_scan.py"
+      ],
+      "artifact": "house_shell.json",
+      "metrics": {
+        "rooms_scanned": 28,
+        "canvas_rooms_bound": 22,
+        "walls_double_line": 142,
+        "openings_classified": 65,
+        "furniture_fixtures": 21,
+        "grid_lines_leaked": 0
+      }
+    },
+    {
+      "stage": "2_pattern_settings_binding",
+      "title": "Stage 2 \u2014 Room Pattern & Settings Binding",
+      "status": "active",
+      "tools": [
+        "automation/wall_pattern.py",
+        "automation/room_settings.py",
+        "automation/canvas_room_solver.py"
+      ],
+      "library": {
+        "validated_patterns_count": 26,
+        "room_settings_count": 14,
+        "new_patterns_proving": 7
+      }
+    },
+    {
+      "stage": "3_vector_cad_compile",
+      "title": "Stage 3 \u2014 Real Python Vector CAD Engine",
+      "status": "running_v2",
+      "tools": [
+        "automation/wall_detail.py",
+        "automation/blueprint_cad_engine.py",
+        "automation/matrix_cad_cs.py",
+        "automation/room_redraw.py",
+        "automation/detail_kit/kit_lib.py",
+        "automation/canvas_intent3_lib.py"
+      ],
+      "banned_tools": [
+        "automation/outline_draft.py",
+        "automation/outline_render.py"
+      ],
+      "deliverables_per_room": [
+        "3600x2400 4-Panel Master Sheet (sx==sy)",
+        "Standalone Full-Wall Hero CAD Elevation (PNG+SVG)",
+        "Interactive specKey Vector Hit-Boxes"
+      ]
+    },
+    {
+      "stage": "4_qa_gate_and_tool_loop",
+      "title": "Stage 4 \u2014 QA Gate, Scope Promotion & Tool Upgrade Loop",
+      "status": "enforced",
+      "gates": [
+        {
+          "id": "sx_eq_sy",
+          "label": "True Orthographic Scale (sx == sy)",
+          "pass": true
+        },
+        {
+          "id": "no_box_plotter",
+          "label": "Zero outline_draft.py / Box-Plotter Overlays",
+          "pass": true
+        },
+        {
+          "id": "no_enlarged_grids",
+          "label": "Zero Grid Lines on Enlarged Plans",
+          "pass": true
+        },
+        {
+          "id": "no_text_overlap",
+          "label": "Zero Label / Dimension Collisions",
+          "pass": true
+        },
+        {
+          "id": "zero_pii",
+          "label": "Zero Client Surname / Street Address PII",
+          "pass": true
+        }
+      ]
+    }
+  ],
+  "room_bindings": [
+    {
+      "room_id": "room_101",
+      "room_label": "101 Great Room",
+      "pattern": "fireplace_wall_shelves.pattern.json",
+      "settings": "fireplace.json",
+      "engine": "wall_detail + matrix_cad_cs",
+      "architectural_detail_or_tool_upgrade": "Full-height HSS 8x8 columns to rafters (#1)",
+      "target_sheet": "m26_room_101_intent_v2.png"
+    },
+    {
+      "room_id": "room_103",
+      "room_label": "103 Kitchen",
+      "pattern": "kitchen_cooking_wall + kitchen_island",
+      "settings": "kitchen.json",
+      "engine": "wall_detail + blueprint_cad_engine",
+      "architectural_detail_or_tool_upgrade": "2'-0\" upper fascia band + hood pilasters (#1)",
+      "target_sheet": "m26_room_103_intent_v2.png"
+    },
+    {
+      "room_id": "room_104",
+      "room_label": "104 Butler Pantry",
+      "pattern": "pantry_shelf_wall + pantry_tall_wall",
+      "settings": "pantry.json",
+      "engine": "wall_detail + wall_pattern",
+      "architectural_detail_or_tool_upgrade": "Full-height oak shelf pilasters",
+      "target_sheet": "m26_room_104_intent_v2.png"
+    },
+    {
+      "room_id": "room_105",
+      "room_label": "105 Powder Bath",
+      "pattern": "bath_vanity_wall.pattern.json",
+      "settings": "bath.json",
+      "engine": "wall_detail + wall_pattern",
+      "architectural_detail_or_tool_upgrade": "70\" wall-to-wall Shaker + steel reveal",
+      "target_sheet": "m26_room_105_intent_v2.png"
+    },
+    {
+      "room_id": "room_106",
+      "room_label": "106 Master Bedroom",
+      "pattern": "media_wall_bedroom -> bedroom_headboard",
+      "settings": "media.json",
+      "engine": "blueprint_cad_engine + matrix_cad_cs",
+      "architectural_detail_or_tool_upgrade": "NEW: bedroom_headboard_wall.pattern (#4)",
+      "target_sheet": "m26_room_106_intent_v2.png"
+    },
+    {
+      "room_id": "room_107",
+      "room_label": "107 Master Sitting",
+      "pattern": "window_daybench_alcove (proving)",
+      "settings": "common.json",
+      "engine": "wall_detail + matrix_cad_cs",
+      "architectural_detail_or_tool_upgrade": "NEW: window_daybench_alcove.pattern (#4)",
+      "target_sheet": "m26_room_107_intent_v2.png"
+    },
+    {
+      "room_id": "room_108",
+      "room_label": "108 Master Bath",
+      "pattern": "bath_vanity_wall.pattern.json",
+      "settings": "bath.json",
+      "engine": "wall_detail + matrix_cad_cs",
+      "architectural_detail_or_tool_upgrade": "Full-height slab + 18\" shower transom (#1)",
+      "target_sheet": "m26_room_108_intent_v2.png"
+    },
+    {
+      "room_id": "room_109",
+      "room_label": "109 Master Shower",
+      "pattern": "bath_shower_wall.pattern.json",
+      "settings": "bath.json",
+      "engine": "wall_detail + matrix_cad_cs",
+      "architectural_detail_or_tool_upgrade": "9' clerestory + dual 7' columns + bench",
+      "target_sheet": "m26_room_109_intent_v2.png"
+    },
+    {
+      "room_id": "room_110",
+      "room_label": "110 His Closet",
+      "pattern": "closet_focal_wall + closet_side_wall",
+      "settings": "closet.json",
+      "engine": "wall_detail + wall_pattern",
+      "architectural_detail_or_tool_upgrade": "Full-height Shaker hutch + crown fascia",
+      "target_sheet": "m26_room_110_intent_v2.png"
+    },
+    {
+      "room_id": "room_111",
+      "room_label": "111 Hers Closet",
+      "pattern": "closet_focal_wall + closet_side_wall",
+      "settings": "closet.json",
+      "engine": "wall_detail + wall_pattern",
+      "architectural_detail_or_tool_upgrade": "Valet tower + cased LED shoe shelves",
+      "target_sheet": "m26_room_111_intent_v2.png"
+    },
+    {
+      "room_id": "room_112",
+      "room_label": "112 Guest Suite",
+      "pattern": "media_wall_bedroom -> bedroom_headboard",
+      "settings": "media.json",
+      "engine": "blueprint_cad_engine + matrix_cad_cs",
+      "architectural_detail_or_tool_upgrade": "NEW: bedroom_headboard_wall.pattern (#4)",
+      "target_sheet": "m26_room_112_intent_v2.png"
+    },
+    {
+      "room_id": "room_114",
+      "room_label": "114 Guest Bath 2",
+      "pattern": "bath_vanity_wall + bath_shower_wall",
+      "settings": "bath.json",
+      "engine": "wall_detail + wall_pattern",
+      "architectural_detail_or_tool_upgrade": "90\" double Shaker vanity + 9' clerestory",
+      "target_sheet": "m26_room_114_intent_v2.png"
+    },
+    {
+      "room_id": "room_115",
+      "room_label": "115 Guest WIC",
+      "pattern": "closet_side_wall.pattern.json",
+      "settings": "closet.json",
+      "engine": "wall_detail + wall_pattern",
+      "architectural_detail_or_tool_upgrade": "Built-in drawer tower + double-hang",
+      "target_sheet": "m26_room_115_intent_v2.png"
+    },
+    {
+      "room_id": "room_116",
+      "room_label": "116 Home Office",
+      "pattern": "office_bookcase_credenza (proving)",
+      "settings": "media.json",
+      "engine": "wall_detail + blueprint_cad_engine",
+      "architectural_detail_or_tool_upgrade": "NEW: office_bookcase_credenza.pattern (#3)",
+      "target_sheet": "m26_room_116_intent_v2.png"
+    },
+    {
+      "room_id": "room_117",
+      "room_label": "117 Office Closet",
+      "pattern": "closet_side_wall.pattern.json",
+      "settings": "closet.json",
+      "engine": "wall_detail + wall_pattern",
+      "architectural_detail_or_tool_upgrade": "81\" reach-in shelf/pole + wood floor",
+      "target_sheet": "m26_room_117_intent_v2.png"
+    },
+    {
+      "room_id": "room_118",
+      "room_label": "118 East Bath 3",
+      "pattern": "bath_vanity_wall + bath_shower_wall",
+      "settings": "bath.json",
+      "engine": "wall_detail + wall_pattern",
+      "architectural_detail_or_tool_upgrade": "Continuous marble band behind WC",
+      "target_sheet": "m26_room_118_intent_v2.png"
+    },
+    {
+      "room_id": "room_119",
+      "room_label": "119 Mud & Laundry",
+      "pattern": "mud_bench_wall + laundry_machine_wall",
+      "settings": "mud.json + laundry.json",
+      "engine": "wall_detail + wall_pattern",
+      "architectural_detail_or_tool_upgrade": "36\"-84\" open pass-through to desk",
+      "target_sheet": "m26_room_119_intent_v2.png"
+    },
+    {
+      "room_id": "room_120",
+      "room_label": "120 3-Car Garage",
+      "pattern": "garage_overhead_bay (proving)",
+      "settings": "workshop.json",
+      "engine": "blueprint_cad_engine + matrix_cad_cs",
+      "architectural_detail_or_tool_upgrade": "NEW: garage_overhead_bay.pattern (#7)",
+      "target_sheet": "m26_room_120_intent_v2.png"
+    },
+    {
+      "room_id": "room_121",
+      "room_label": "121 Workbench Bay",
+      "pattern": "workshop_bench_wall.pattern.json",
+      "settings": "workshop.json",
+      "engine": "wall_detail + wall_pattern",
+      "architectural_detail_or_tool_upgrade": "12'-4\" heavy maple/steel tool bay",
+      "target_sheet": "m26_room_121_intent_v2.png"
+    },
+    {
+      "room_id": "room_124",
+      "room_label": "124 East Patio",
+      "pattern": "patio_colonnade (proving)",
+      "settings": "bar.json",
+      "engine": "blueprint_cad_engine + droof_gen_patio",
+      "architectural_detail_or_tool_upgrade": "NEW: patio_colonnade.pattern (#2)",
+      "target_sheet": "m26_room_124_intent_v2.png"
+    },
+    {
+      "room_id": "room_126",
+      "room_label": "126 Outdoor Kitchen",
+      "pattern": "bar_service_wall -> outdoor_grill_hood",
+      "settings": "bar.json",
+      "engine": "wall_detail + blueprint_cad_engine",
+      "architectural_detail_or_tool_upgrade": "NEW: outdoor_grill_hood_wall.pattern (#2)",
+      "target_sheet": "m26_room_126_intent_v2.png"
+    },
+    {
+      "room_id": "room_127",
+      "room_label": "127 Garage Patio",
+      "pattern": "patio_colonnade (proving)",
+      "settings": "common.json",
+      "engine": "blueprint_cad_engine + droof_gen_patio",
+      "architectural_detail_or_tool_upgrade": "NEW: patio_colonnade.pattern (#2)",
+      "target_sheet": "m26_room_127_intent_v2.png"
+    }
+  ],
+  "tool_upgrade_backlog": [
+    {
+      "id": "UPG-01",
+      "target": "automation/wall_detail.py",
+      "feature": "Full-height HSS steel columns-to-rafters + vaulted wall clip + 2'-0\" fascia bands + interior transoms",
+      "status": "proving_on_m26"
+    },
+    {
+      "id": "UPG-02",
+      "target": "standards/rooms/patterns/outdoor_grill_hood_wall.pattern.json",
+      "feature": "Stone backing + stainless Danver + full-height hood flue to sloped porch ceiling + HSS 6x6 colonnade",
+      "status": "proving_on_m26"
+    },
+    {
+      "id": "UPG-03",
+      "target": "standards/rooms/patterns/office_bookcase_credenza_wall.pattern.json",
+      "feature": "Dark walnut Shaker lower credenzas + full-height cased library towers + 96\" executive desk cut",
+      "status": "proving_on_m26"
+    },
+    {
+      "id": "UPG-04",
+      "target": "standards/rooms/patterns/bedroom_headboard_wall.pattern.json",
+      "feature": "Feature slat/board-and-batten headboard wall w/ pilasters & sconces + window day-bench alcove",
+      "status": "proving_on_m26"
+    },
+    {
+      "id": "UPG-05",
+      "target": "standards/rooms/patterns/dining_wine_buffet_wall.pattern.json",
+      "feature": "Steel-and-glass wine display / buffet hutch w/ flanking full-height columns",
+      "status": "queued_next"
+    },
+    {
+      "id": "UPG-06",
+      "target": "standards/rooms/patterns/stair_guardrail_wall.pattern.json",
+      "feature": "Exposed steel stringer, thick oak treads & steel picket/cable guardrail",
+      "status": "queued_next"
+    },
+    {
+      "id": "UPG-07",
+      "target": "standards/rooms/patterns/garage_overhead_bay.pattern.json",
+      "feature": "Flush overhead doors, 8\" stem-wall drop curb, HSS portal frame + workshop_bench_wall tie-in",
+      "status": "proving_on_m26"
+    }
+  ],
+  "updated_utc": "2026-12-11T00:44:00Z",
+  "design_principle": "Each room discipline routes through its matching proven Python CAD compiler (wall_detail.py + wall_pattern.py + matrix_cad_cs.py + discipline engine). Great Room 101 is one fireplace-wall proof of real CAD tool execution, not a one-size-fits-all template.",
+  "proven_discipline_engines": [
+    {
+      "discipline": "kitchen_scullery",
+      "engine_files": [
+        "automation/generate_kitchen_canvas.py",
+        "automation/wall_detail.py",
+        "automation/room_matrix_compiler.py"
+      ],
+      "proven_on": "Project S-26 Kitchen & Pantry v16"
+    },
+    {
+      "discipline": "master_and_guest_baths",
+      "engine_files": [
+        "build_guest_baths_v16.py",
+        "automation/wall_detail.py",
+        "automation/matrix_cad_cs.py"
+      ],
+      "proven_on": "Project S-26 Master & Guest Baths (110/203/206/A400) v16"
+    },
+    {
+      "discipline": "closets_wardrobes",
+      "engine_files": [
+        "build_closets_v18.py",
+        "build_closets_v16.py",
+        "automation/wall_detail.py"
+      ],
+      "proven_on": "Project S-26 His/Hers & Guest Closets v18"
+    },
+    {
+      "discipline": "laundry_mudroom",
+      "engine_files": [
+        "build_laundry_109_v21.py",
+        "automation/wall_detail.py",
+        "automation/wall_pattern.py"
+      ],
+      "proven_on": "Project S-26 Mud & Laundry 109 v21"
+    },
+    {
+      "discipline": "bar_pantry_outdoor_grill",
+      "engine_files": [
+        "build_bar_storage_108_103_v24.py",
+        "automation/wall_detail.py",
+        "automation/blueprint_cad_engine.py"
+      ],
+      "proven_on": "Project S-26 Wet Bar & Storage 108/103 v24"
+    },
+    {
+      "discipline": "fireplace_great_room",
+      "engine_files": [
+        "render_m26_room_101_cad.py",
+        "m26_room_101_v3_upgrade.py",
+        "automation/wall_detail.py",
+        "automation/matrix_cad_cs.py"
+      ],
+      "proven_on": "Project M-26 Great Room 101 v4"
+    },
+    {
+      "discipline": "whole_house_site_plan_elev_sect_det",
+      "engine_files": [
+        "automation/canvas_intent3_site.py",
+        "automation/canvas_intent3_plan.py",
+        "automation/canvas_intent3_elev.py",
+        "automation/canvas_intent3_sect.py",
+        "automation/canvas_intent3_det.py"
+      ],
+      "proven_on": "Project S-26 3-Stage Design Intent Studio v1"
+    }
+  ]
+}

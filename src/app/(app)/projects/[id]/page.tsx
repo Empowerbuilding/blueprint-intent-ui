@@ -335,12 +335,13 @@ export default async function ProjectPage({
                 </button>
               </form>
             )}
-            {progress.current === 'build' && status !== 'building' && (
+            {/* "sheets" is the runner's own mid-run status: the model is done, sheets are finishing. */}
+            {progress.current === 'build' && status !== 'building' && status !== 'sheets' && (
               <form action={setProjectStatus.bind(null, id, 'building')}>
                 <button className="btn-secondary">Mark build started</button>
               </form>
             )}
-            {progress.current === 'build' && status === 'building' && (
+            {progress.current === 'build' && (status === 'building' || status === 'sheets') && (
               <form action={setProjectStatus.bind(null, id, 'done')}>
                 <button className="btn-secondary">Mark build complete</button>
               </form>

@@ -32,7 +32,7 @@ export default async function ProjectCanvasPage({
 
   const { data: roomRows } = await supabase
     .from('intent_rooms')
-    .select('section_code, name, review_state, needs_2d, shell_changed')
+    .select('section_code, name, review_state, needs_2d, shell_changed, role')
     .eq('project_id', id)
   const knownRoomIds = (roomRows ?? [])
     .map((r) => String(r.section_code ?? '').trim())
@@ -63,6 +63,12 @@ export default async function ProjectCanvasPage({
       knownRoomIds={knownRoomIds}
       houseShell={data.house_shell ?? undefined}
       intentRoomStatuses={intentRoomStatuses}
+      drawRooms={(roomRows ?? []).map((r) => ({
+        code: String(r.section_code ?? '').trim(),
+        name: r.name ? String(r.name) : '',
+        role: r.role ? String(r.role) : null,
+        needs_2d: r.needs_2d ?? null,
+      }))}
     />
   )
 }

@@ -3,6 +3,12 @@
 // project list, project page): where is this project, what is done, and what is
 // next and who is it waiting on.
 //
+// No stop after the lock (Michael, 2026-12-10 17:38Z relayed by Blueprint; 2026-12-11 07:34Z): once a
+// contract is locked and emitted the run goes through on its own. Room intent is settled on the Designer
+// Canvas before the lock, so the old post-lock 2D step (every drawn room clicked "2D approved" before
+// the build could even show) is no longer a step. Drawings and their review are still reported
+// (Progress.drawings); they just never hold anything.
+//
 // Pure: no imports, no I/O.
 
 export type ProgressRoom = {
@@ -35,7 +41,7 @@ export type ProgressData = {
   phases?: { phase_key: string; state: string }[]
 }
 
-export type StepKey = 'board' | 'review' | 'lock' | '2d' | 'build' | 'sheets' | 'generate' | 'package'
+export type StepKey = 'board' | 'review' | 'lock' | 'build' | 'sheets' | 'generate' | 'package'
 export type Step = { key: StepKey; label: string; state: 'done' | 'current' | 'todo'; detail: string }
 export type NextStep = { who: 'you' | 'blueprint' | 'nobody'; label: string; detail: string; href: string }
 
@@ -45,6 +51,14 @@ export type Progress = {
   currentLabel: string
   next: NextStep
   stale: boolean // contract emitted, then intent changed
+  // Intent drawings on a rooms process that has them (null otherwise). Reported, never waited on.
+  drawings: {
+    designed: number // rooms that get drawings
+    drawn: number // of those: at least one drawing pushed or approved
+    reviewed: number // of those: clicked 2D approved
+    pendingOutlines: number // drawings pushed and not yet looked at
+    reviewHref: string | null // the next drawing to look at, when there is one
+  } | null
   counts: {
     rooms: number
     unreviewed: number
@@ -61,7 +75,6 @@ const STEP_LABEL: Record<StepKey, string> = {
   board: 'Board',
   review: 'Review',
   lock: 'Lock',
-  '2d': '2D',
   build: 'Build',
   sheets: 'Sheets',
   generate: 'Generate',
@@ -116,7 +129,6 @@ export function projectProgress(d: ProgressData): Progress {
     board: false,
     review: false,
     lock: false,
-    '2d': false,
     build: false,
     sheets: false,
     generate: false,
@@ -125,7 +137,6 @@ export function projectProgress(d: ProgressData): Progress {
   done.board = total > 0
   done.review = done.board && unreviewed.length === 0 && blocking.length === 0 && d.unassignedImages === 0
   done.lock = done.review && emitted > 0 && !stale
-  done['2d'] = done.lock && (!has2d || approved2d.length === designed.length)
   if (flow === 'lite') {
     // the runner moves the project building → sheets (frame built, sheet set generating) → done
     done.build = done.lock && (status === 'sheets' || status === 'done')
@@ -135,7 +146,8 @@ export function projectProgress(d: ProgressData): Progress {
     done.generate = done.lock && (phaseDone('generate') || status === 'done')
     done.package = done.generate && status === 'done'
   } else {
-    done.build = done['2d'] && status === 'done'
+    // The lock is the go: no 2D-approval gate between the contract and the run (see the note at the top).
+    done.build = done.lock && status === 'done'
   }
 
   // which steps this process runs (flow picks the pack; has2d only matters for the rooms flow)
@@ -144,9 +156,7 @@ export function projectProgress(d: ProgressData): Progress {
       ? ['board', 'review', 'lock', 'generate', 'package']
       : flow === 'lite'
         ? ['board', 'review', 'lock', 'build', 'sheets']
-        : has2d
-          ? ['board', 'review', 'lock', '2d', 'build']
-          : ['board', 'review', 'lock', 'build']
+        : ['board', 'review', 'lock', 'build']
   const current: StepKey | 'done' = order.find((k) => !done[k]) || 'done'
 
   const reviewBits: string[] = []
@@ -179,11 +189,6 @@ export function projectProgress(d: ProgressData): Progress {
           : 'no rooms yet',
     review: reviewBits.join(' · ') || 'not started',
     lock: emitted ? 'contract v' + emitted + (stale ? ' · out of date' : '') : 'not locked',
-    '2d': designed.length
-      ? approved2d.length + '/' + designed.length + ' rooms approved'
-      : done.lock
-        ? 'no rooms need drawings'
-        : 'not started',
     build:
       flow === 'lite'
         ? status === 'done' || status === 'sheets'
@@ -193,9 +198,11 @@ export function projectProgress(d: ProgressData): Progress {
             : 'not started'
         : status === 'done'
           ? 'complete'
-          : status === 'building'
-            ? 'in progress'
-            : 'not started',
+          : status === 'sheets'
+            ? 'in progress — sheets'
+            : status === 'building'
+              ? 'in progress'
+              : 'not started',
     sheets:
       flow === 'lite'
         ? status === 'done'
@@ -318,46 +325,36 @@ export function projectProgress(d: ProgressData): Progress {
               : 'Every room is reviewed. Locking sends the contract to Blueprint.',
           href: base + '/emit',
         }
-  } else if (current === '2d') {
-    if (firstPendingRoom) {
+  } else if (current === 'build') {
+    if (status === 'building' || status === 'sheets') {
+      // the runner posts building, then sheets, then done; the first two both mean it is working
       next = {
-        who: 'you',
-        label: 'Review ' + plural(pendingOutlines, '2D outline'),
-        detail: 'Next: ' + firstPendingRoom.section_code + ' ' + firstPendingRoom.name,
-        href: roomHref(firstPendingRoom.id, '2d'),
+        who: 'blueprint',
+        label: 'Build in progress',
+        detail:
+          flow === 'lite'
+            ? 'Blueprint is building the 3D frame in Revit.'
+            : status === 'sheets'
+              ? 'Model work is finished — Blueprint is completing the sheets.'
+              : 'Blueprint is running the work order in Revit.',
+        href: base,
       }
-    } else if (readyFor2d.length) {
+    } else if (has2d) {
       next = {
-        who: 'you',
-        label: 'Mark ' + plural(readyFor2d.length, 'room') + ' 2D approved',
-        detail: 'Every outline in ' + readyFor2d[0]!.section_code + ' ' + readyFor2d[0]!.name + ' has been reviewed.',
-        href: roomHref(readyFor2d[0]!.id, '2d'),
+        who: 'blueprint',
+        label: 'Build starts from the locked contract',
+        detail:
+          'Lock & Emit handed the contract to Blueprint. The run goes through to the sheets on its own — room approvals and drawing reviews never hold it.',
+        href: base,
       }
     } else {
       next = {
-        who: 'blueprint',
-        label: 'Waiting on Blueprint to draft 2D',
-        detail: plural(designed.length - approved2d.length, 'room') + ' still to draw or redraw.',
+        who: 'you',
+        label: 'Give Blueprint the go in chat',
+        detail: 'The contract is locked. Blueprint compiles the work order; your go in chat starts the build.',
         href: base,
       }
     }
-  } else if (current === 'build') {
-    next =
-      status === 'building'
-        ? {
-            who: 'blueprint',
-            label: 'Build in progress',
-            detail: flow === 'lite' ? 'Blueprint is building the 3D frame in Revit.' : 'Blueprint is running the work order in Revit.',
-            href: base,
-          }
-        : {
-            who: 'you',
-            label: 'Give Blueprint the go in chat',
-            detail: has2d
-              ? 'All 2D is approved. Blueprint compiles the work order; your go in chat starts the build.'
-              : 'The contract is locked. Blueprint compiles the work order; your go in chat starts the build.',
-            href: base,
-          }
   } else if (current === 'sheets') {
     next = {
       who: 'blueprint',
@@ -390,6 +387,24 @@ export function projectProgress(d: ProgressData): Progress {
     currentLabel: current === 'done' ? 'Done' : STEP_LABEL[current],
     next,
     stale,
+    drawings:
+      has2d && designed.length
+        ? {
+            designed: designed.length,
+            drawn: designed.filter(
+              (r) =>
+                r.review_state === '2d_approved' ||
+                d.outlines.some((o) => o.room_id === r.id && (o.status === 'pushed' || o.status === 'approved')),
+            ).length,
+            reviewed: approved2d.length,
+            pendingOutlines,
+            reviewHref: firstPendingRoom
+              ? roomHref(firstPendingRoom.id, '2d')
+              : readyFor2d[0]
+                ? roomHref(readyFor2d[0].id, '2d')
+                : null,
+          }
+        : null,
     counts: {
       rooms: total,
       unreviewed: unreviewed.length,

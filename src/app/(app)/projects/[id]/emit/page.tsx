@@ -285,15 +285,15 @@ export default async function EmitPage({
             </>
           )}
           <p className="text-xs text-slate-600 leading-relaxed">
-            Emits the versioned intent contract, locks the project, and hands off to Blueprint in
-            blueprint-mitch — it compiles the work order from it. Your in-thread &quot;go&quot; is still
-            required before it builds.
+            Emits the versioned intent contract, locks the project, and hands it to Blueprint. Blueprint
+            compiles the work order from it and the run starts from the locked contract — it goes through
+            to the sheets on its own. No &quot;go&quot; and no room approvals are needed after this.
           </p>
           <p className="text-xs text-slate-600 leading-relaxed">
-            After emit — the canvas-first stage: rooms are drawn and ✓ approved in the project&apos;s
-            Designer Canvas. Each approved room&apos;s locked sheet (version + URL + spec) rides on its
-            contract block, so the work order compiles to match the locked sheets — a room whose 2D is
-            already locked is never asked to generate 2D again.
+            Before you lock: each room&apos;s design intent is drawn and settled on the project&apos;s Designer
+            Canvas. A room you ✓ approved there carries its locked sheet (version + URL + spec) on its
+            contract block, so the work order matches the locked sheets — a room whose intent is already
+            locked is never asked to draw it again. Looking at drawings after the lock is optional.
           </p>
         </section>
 

@@ -63,10 +63,26 @@ async function wakeOnConflicts(
   }
 }
 
+// Retired 2026-12-11 (Michael, 2026-12-10 17:38Z, relayed by Blueprint): the GLM picture-check read the
+// legacy box-plotter outlines and raised false conflicts on rooms that were already drawn in CAD, and its
+// conflict wake kept pulling Blueprint back into a stage that no longer exists. Design intent is settled
+// on the Designer Canvas before Lock & Emit now. The math gate on outlines is untouched.
+// INTENT_VISION_GATE=1 turns the picture check back on for a run that still relies on it.
+const VISION_GATE_ENABLED = process.env.INTENT_VISION_GATE === '1'
+
 export async function visionGateForOutline(
   client: AnyClient,
   opts: { outlineId: string; projectId: string; roomId: string; storagePath: string; outlineType: string; roomName: string }
 ): Promise<VisionCheck> {
+  if (!VISION_GATE_ENABLED) {
+    // still written to the outline, so a card that showed "running" settles on "skipped" instead
+    return {
+      ran_at: new Date().toISOString(),
+      model: 'glm-4.6v',
+      status: 'skipped',
+      skipped: 'Picture check retired — design intent is reviewed on the Designer Canvas before the lock.',
+    }
+  }
   const [{ data: roomDecisions }, { data: houseDecisions }, { data: outline }] = await Promise.all([
     client.from('intent_decisions').select('topic, value').eq('room_id', opts.roomId).eq('status', 'active'),
     client

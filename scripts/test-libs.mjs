@@ -12,6 +12,7 @@ import { UNREVIEWED, addedEntrySource, addedFolderSource, adoptRoles, adoptUnrev
 import { contentOfV1, contentOfV2, sameAsBeingWritten, sameAsEmitted } from '../src/lib/emit-same.ts'
 import { ANALYSIS_PROMPT, LAYOUT_DETAILS_MAX, LAYOUT_DETAIL_CHARS, detailState, inspoUse, mergeTags, parseAnalysis, tidyLayoutDetails } from '../src/lib/inspo-analysis.ts'
 import { sheetCards, orderCards, deriveSheetFacts, cardsForSheetToken, cardsForSheetWorkText } from '../src/lib/sheet-cards.ts'
+import { ROOM_TYPE_PLANS, bindingForRoom, buildDrawPlan, contractEngines, engineInfo, engineList, readDrawingContract, resolvePlan } from '../src/lib/canvas/drawing-contract.ts'
 import { deriveCardImpact, cardAcceptsKind, cardsForLine } from '../src/lib/change-orders.ts'
 import { domainOfLesson, compileDomainDoc, learningsSlug } from '../src/lib/learnings.ts'
 import { domainOfRole, domainPackForRole as domainPackOfRole } from '../src/lib/context-pack.ts'
@@ -93,17 +94,26 @@ eq('lock', [p.current, p.next.label, p.next.href], ['lock', 'Lock & Emit', '/pro
 p = P({ project: { id: 'p', status: 'locked', emitted_version: 1 }, rooms: [R('101', 'confirmed')], changesSinceLock: 3 })
 eq('stale', [p.current, p.stale, p.next.label, p.steps[2].detail], ['lock', true, 'Re-emit the contract (v2)', 'contract v1 · out of date'])
 p = P({ project: { id: 'p', status: 'locked', emitted_version: 1 }, rooms: [R('101', 'confirmed'), R('102', 'confirmed')], outlines: [{ room_id: '102', status: 'pushed' }, { room_id: '102', status: 'approved' }] })
-eq('2d: pending', [p.current, p.next.label, p.next.href], ['2d', 'Review 1 2D outline', '/projects/p/rooms/102?view=2d'])
+// No stop after the lock (Michael 2026-12-11): a pending or unapproved drawing never holds the build.
+p = P({ project: { id: 'p', status: 'locked', emitted_version: 1 }, rooms: [R('101', 'confirmed'), R('102', 'confirmed')], outlines: [{ room_id: '102', status: 'pushed' }, { room_id: '102', status: 'approved' }] })
+eq('locked: build is next and it is on blueprint, pending drawings do not hold it', [p.current, p.next.who, p.next.label], ['build', 'blueprint', 'Build starts from the locked contract'])
+eq('drawings: reported, never waited on', [p.drawings.designed, p.drawings.drawn, p.drawings.reviewed, p.drawings.pendingOutlines, p.drawings.reviewHref], [1, 1, 0, 1, '/projects/p/rooms/102?view=2d'])
 p = P({ project: { id: 'p', status: 'locked', emitted_version: 1 }, rooms: [R('101', 'confirmed'), R('102', '2d_approved')], outlines: [{ room_id: '101', status: 'approved' }] })
-eq('2d: ready to approve', [p.current, p.next.label, p.steps[3].detail], ['2d', 'Mark 1 room 2D approved', '1/2 rooms approved'])
+eq('drawings: reviewed count, and a link to open them when nothing is pending', [p.current, p.drawings.reviewed, p.drawings.reviewHref], ['build', 1, '/projects/p/rooms/101?view=2d'])
 p = P({ project: { id: 'p', status: 'locked', emitted_version: 1 }, rooms: [R('101', 'confirmed'), R('102', '2d_approved')], outlines: [{ room_id: '101', status: 'rejected' }] })
-eq('2d: waiting on blueprint', [p.current, p.next.who, p.next.detail], ['2d', 'blueprint', '1 room still to draw or redraw.'])
+eq('rejected drawing: that room leaves the count, the build is still next', [p.current, p.drawings.designed, p.drawings.drawn], ['build', 1, 1])
 p = P({ project: { id: 'p', status: 'locked', emitted_version: 1 }, rooms: [R('101', '2d_approved'), R('102', 'defaults_accepted')] })
-eq('build: go', [p.current, p.next.who, p.next.label], ['build', 'you', 'Give Blueprint the go in chat'])
+eq('build: starts from the locked contract', [p.current, p.next.who, p.next.label], ['build', 'blueprint', 'Build starts from the locked contract'])
+p = P({ project: { id: 'p', status: 'sheets', emitted_version: 1 }, rooms: [R('101', 'confirmed')] })
+eq('build: sheets is mid-run (the runner moved past building)', [p.current, p.next.who, p.next.label, p.steps[3].detail], ['build', 'blueprint', 'Build in progress', 'in progress \u2014 sheets'])
 p = P({ project: { id: 'p', status: 'building', emitted_version: 1 }, rooms: [R('101', '2d_approved')] })
 eq('build: running', [p.current, p.next.who], ['build', 'blueprint'])
 p = P({ project: { id: 'p', status: 'done', emitted_version: 1 }, rooms: [R('101', '2d_approved')] })
-eq('done', [p.current, p.steps.map((s) => s.state).join()], ['done', 'done,done,done,done,done'])
+eq('done', [p.current, p.steps.map((s) => s.state).join()], ['done', 'done,done,done,done'])
+p = P({ project: { id: 'p', status: 'locked', emitted_version: 1 }, rooms: [{ id: '103', section_code: '103', name: 'Kitchen', review_state: 'confirmed', needs_2d: true }] })
+eq('drawings: a needs_2d room with no drawing yet counts as to-draw, build still next', [p.current, p.drawings.designed, p.drawings.drawn, p.drawings.reviewHref], ['build', 1, 0, null])
+p = P({ shape: { board: 'rooms', has2d: false }, project: { id: 'p', status: 'locked', emitted_version: 1 }, rooms: [R('101', 'confirmed')] })
+eq('no drawings step on a process without drawings', [p.current, p.drawings, p.steps.map((x) => x.key).join()], ['build', null, 'board,review,lock,build'])
 p = P({ project: { id: 'p', status: 'done', emitted_version: 0 }, rooms: [R('101', 'unreviewed')] })
 eq('manual done ignored when data says review', p.current, 'review')
 
@@ -121,7 +131,7 @@ eq('frame: build comes straight after the lock', [p.current, p.next.who, p.next.
 p = F({ project: { id: 'p', status: 'done', emitted_version: 1 }, rooms: [R('HOUSE', 'confirmed')] })
 eq('frame: done in four steps', [p.current, p.steps.map((s) => s.state).join()], ['done', 'done,done,done,done'])
 p = P({ shape: { board: 'rooms', has2d: true } })
-eq('rooms shape said = as before', [p.next.label, p.steps.length], ['Waiting on the room board', 5])
+eq('rooms shape: four steps, the 2D gate is gone', [p.next.label, p.steps.length], ['Waiting on the room board', 4])
 
 // ---- the shape of a process: from the table, or the known one when the table does not say ----
 const procDb = (rows, hasShapeColumns) => ({ from: () => ({ select: (cols) => ({ order: async () => (!hasShapeColumns && cols.includes('board') ? { data: null, error: { message: 'column intent_processes.board does not exist' } } : { data: rows, error: null }) }) }) })
@@ -132,6 +142,41 @@ procs = await loadProcesses(procDb([{ ...seedRows[0], board: 'rooms', has_2d: tr
 eq('shape from the table: a new process says its own', procs.map((x) => x.key + ':' + x.board + ':' + x.has_2d), ['d1_to_d2:rooms:true', 'eng_frame:frame:false', 'new_frame:frame:true'])
 eq('shape of a project with no process = the default room board', shapeOf(processOf(procs, null)), { board: 'rooms', has2d: true })
 eq('shape when the table cannot be read at all', (await loadProcesses({ from: () => { throw new Error('down') } })).map((x) => x.key + ':' + x.board), ['d1_to_d2:rooms'])
+
+// ---- drawing contract: read it, name the engines, plan the drawing work (2026-12-11) ----
+// fixture: Blueprint's contract v1.1.0 as issued (no client data in it)
+const DC = JSON.parse(fs.readFileSync(new URL('./smoke/drawing-contract-v1.1.0.json', import.meta.url), 'utf8'))
+const DCC = readDrawingContract(DC)
+eq('contract: read as issued', [DCC.version, DCC.stages.length, DCC.room_bindings.length, DCC.tool_upgrade_backlog.length, DCC.proven_discipline_engines.length], ['1.1.0', 4, 22, 7, 7])
+eq('contract: wrapped by the engine, still read', readDrawingContract({ ok: true, contract: DC }).stages.length, 4)
+eq('contract: an error body or empty answer is not a contract', [readDrawingContract(null), readDrawingContract({ error: 'down' }), readDrawingContract({ schema: 'something-else/1' })].map((x) => x === null), [true, true, true])
+eq('contract: drifted shapes read as empty rows, never throw', (() => {
+  const c = readDrawingContract({ ...DC, stages: 'nope', room_bindings: [null, { room_id: 5 }], proven_discipline_engines: 'x' })
+  return [c.stages.length, c.room_bindings.length, c.room_bindings[1].room_id, c.proven_discipline_engines.length]
+})(), [0, 2, '5', 0])
+eq('engines: a combined engine field splits, and each part is named', engineList('wall_detail + matrix_cad_cs').map((f) => engineInfo(f).name), ['Architectural detail engine', 'Plan & cross-section projector'])
+eq('engines: folder and ending are ignored; an unknown tool is said to be unknown; the plotter is banned', [engineInfo('automation/wall_detail.py').id, engineInfo('automation/nope_new.py').known, engineInfo('outline_draft.py').group], ['wall_detail', false, 'banned'])
+const DCE = contractEngines(DCC)
+eq('engines: every tool the contract names appears once, in drawing order', [DCE.map((g) => g.group).join(), DCE.flatMap((g) => g.engines).filter((e) => e.id === 'wall_detail').length, DCE.flatMap((g) => g.engines).some((e) => e.id === 'build_closets_v18'), DCE.flatMap((g) => g.engines).some((e) => e.id === 'canvas_live_server')], ['shell,solve,draw,builder,sheet,detail,canvas,banned', 1, true, true])
+const PR = (code, name, role, needs_2d = true) => ({ code, name, role, needs_2d })
+const planRooms = [PR('110', 'His Closet', 'closet'), PR('111', 'Hers Closet', 'closet'), PR('115', 'Guest WIC', 'wic'), PR('105', 'Powder Bath', 'bath'), PR('108', 'Master Bath', 'primary-bath'), PR('101', 'Great Room', 'great'), PR('116', 'Office', 'office'), PR('106', 'Master Bedroom', 'bedroom'), PR('120', 'Garage', 'garage'), PR('104B', 'Hall', 'hallway'), PR('HOUSE', 'House-Level (global)', null), PR('116B', 'Not drawn', 'storage', false)]
+const plan = buildDrawPlan(planRooms, null)
+eq('plan: every closet shares one agent, every bath shares one, the rest get one each', [plan.drawings, plan.workers, plan.batches.filter((b) => b.batched).map((b) => b.label)], [10, 7, ['Closets & wardrobes — all 3 at once, one agent', 'Master & guest baths — all 2 at once, one agent']])
+eq('plan: a house row and a room marked "no drawing" stay out', [plan.skipped, plan.batches.flatMap((b) => b.rooms).some((r) => r.code === 'HOUSE' || r.code === '116B')], [1, false])
+eq('plan: a room with no pattern of its kind is listed as drawn bespoke', plan.unbound.map((r) => r.code), ['104B'])
+eq('plan: without the contract a group is named after the engines its room type uses', plan.batches.find((b) => b.key === 'discipline:closets_wardrobes').engine, 'wall_detail + wall_pattern')
+const MCP = DCC.project_id // the project the contract was written for
+const withC = buildDrawPlan(planRooms, DCC, MCP)
+eq('plan: with the contract a group is named after its own proven builder', withC.batches.find((b) => b.key === 'discipline:closets_wardrobes').engine, 'Closet builder (v18) + Closet builder (v16)')
+eq('plan: a room the contract names keeps its own binding', (() => { const p = resolvePlan(DCC, PR('101', 'Great Room', 'great'), MCP); return [p.pattern, p.settings, p.boundToRoom, p.patternStatus] })(), ['fireplace_wall_shelves.pattern.json', 'fireplace.json', true, 'validated'])
+eq('plan: "room_110" in the contract binds the board room "110" of that project', bindingForRoom(DCC, '110', MCP).room_label, '110 His Closet')
+eq('plan: room 110 of ANOTHER project is not bound to McGee\u2019s closet', [bindingForRoom(DCC, '110', 'some-other-project'), resolvePlan(DCC, PR('110', 'His Closet', 'closet'), 'some-other-project').boundToRoom], [null, false])
+eq('plan: without a project id nothing is bound by number (no guess)', bindingForRoom(DCC, '110'), null)
+eq('plan: a binding that is still proving is reported as proving', resolvePlan(DCC, PR('116', 'Office', 'office'), MCP).patternStatus, 'proving')
+eq('plan: a room marked "no drawing" is not pulled in by a same-numbered binding', buildDrawPlan([PR('105', 'Store', 'storage', false)], DCC, MCP).drawings, 0)
+eq('plan: a retired bucket row is not a drawing', (() => { const p = buildDrawPlan([PR('107', '[Retired Bucket — Moved to A108.1]', 'mech')], null); return [p.drawings, p.skipped, p.unbound.length] })(), [0, 1, 0])
+eq('plan: an unknown role falls back to the shared engines and no pattern', (() => { const p = resolvePlan(null, PR('999', 'Mystery', 'nope-role', null)); return [p.engine, p.pattern, p.patternStatus] })(), ['wall_detail + matrix_cad_cs', '', 'none'])
+eq('room types: every role the board can hold has a plan entry', ['kitchen', 'great', 'bedroom', 'hallway', 'patio', 'site'].every((r) => r in ROOM_TYPE_PLANS), true)
 
 // ---- contract v2: vocabulary suggestions (never saved by themselves) ----
 eq('role: suggestions from names', ['Master Bath', 'Bath 2', 'M Closet', 'Great Room / Living', 'Golf Room', 'Bedroom 3', 'Master Suite', 'Covered Patio', 'Outdoor Kitchen', 'Zzz'].map(suggestRole), ['primary-bath', 'bath', 'closet', 'great', 'game-room', 'bedroom', 'primary-bedroom', 'patio', 'outdoor-kitchen', null])

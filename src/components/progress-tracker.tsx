@@ -42,6 +42,24 @@ export function ProgressTracker({ progress }: { progress: Progress }) {
           </div>
         </li>
       ))}
+      {/* Intent drawings are reported here, never waited on: Lock & Emit already handed the contract over. */}
+      {progress.drawings && (
+        <li className="basis-full pt-3 mt-1 border-t border-bh-border flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          <span className="font-semibold text-slate-400">Intent drawings</span>
+          <span className="text-slate-500">
+            {progress.drawings.drawn} of {progress.drawings.designed} rooms drawn
+            {progress.drawings.reviewed ? ` · ${progress.drawings.reviewed} reviewed` : ''}
+          </span>
+          <span className="text-slate-600">Review them any time — drawings never hold the build.</span>
+          {progress.drawings.reviewHref && (
+            <Link href={progress.drawings.reviewHref} className="text-gold-light hover:text-gold">
+              {progress.drawings.pendingOutlines
+                ? `Review ${progress.drawings.pendingOutlines} drawing${progress.drawings.pendingOutlines === 1 ? '' : 's'} →`
+                : 'Open drawings →'}
+            </Link>
+          )}
+        </li>
+      )}
     </ol>
   )
 }
