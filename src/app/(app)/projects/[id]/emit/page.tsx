@@ -17,6 +17,19 @@ import { BUILDERS, D1_BUILD, cardsAllowed, defaultSelection, offersBuilders, off
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
+/** one line of the emission history; the three package fields are there when the database selected them */
+type EmissionHistoryRow = {
+  id: string
+  version: number
+  emitted_at: string
+  blueprint_status: string | null
+  v2_work_items: number | null
+  v2_errors: unknown
+  process?: string | null
+  selected_sheet_cards?: unknown
+  selected_builders?: unknown
+}
+
 export default async function EmitPage({
   params,
   searchParams,
@@ -180,11 +193,18 @@ export default async function EmitPage({
   }
   const told = (handoff || '').startsWith('portal notified')
 
-  const { data: emissions } = await supabase
+  // Which package each version holds rides along as three fields of the stored contract. If the database
+  // will not select those, the history is read without them: the package line is a nicety and must never
+  // keep the Lock & Emit page from loading.
+  const historyWithPackage = await supabase
     .from('intent_emissions')
     .select("id, version, emitted_at, blueprint_status, v2_work_items, v2_errors, intent_json->>process, intent_json->selected_sheet_cards, intent_json->selected_builders")
     .eq('project_id', id)
     .order('version', { ascending: false })
+  const history = historyWithPackage.error
+    ? await supabase.from('intent_emissions').select('id, version, emitted_at, blueprint_status, v2_work_items, v2_errors').eq('project_id', id).order('version', { ascending: false })
+    : historyWithPackage
+  const emissions = history.data as unknown as (EmissionHistoryRow[] | null)
 
   // The pieces of the lock-and-emit section are rendered here and laid out by the package picker
   // (components/contract-package.tsx): the package sits above the gates, and the button posts the ticks.
@@ -483,7 +503,7 @@ export default async function EmitPage({
           <div className="space-y-2">
             {emissions?.map((raw) => {
               // which package a version holds: a Draft 1 core set or Custom contract, or builders added to a playbook contract
-              const e = raw as typeof raw & { process?: string | null; selected_sheet_cards?: unknown; selected_builders?: unknown }
+              const e = raw
               const count = (v: unknown) => (Array.isArray(v) ? v.length : 0)
               const cards = count(e.selected_sheet_cards)
               const addedBuilders = count(e.selected_builders)
