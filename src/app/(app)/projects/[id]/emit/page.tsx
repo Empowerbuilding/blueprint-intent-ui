@@ -11,6 +11,7 @@ import { WORKER_MODEL_DEFAULT } from '@/lib/context-pack'
 import { loadModelRules } from '@/lib/model-rules'
 import { PageHeader } from '@/components/page-header'
 import { ContractPackage, type PackageBuilder, type PackageCard, type PackageRoom } from '@/components/contract-package'
+import { ContractInspector, type PinnedStandardDetail } from '@/components/contract-inspector'
 import { setProjectProcess } from '@/app/actions'
 import { loadProcesses, processOf } from '@/lib/processes'
 import { BUILDERS, D1_BUILD, cardsAllowed, defaultSelection, offersBuilders, offersCards, selectionFromContract } from '@/lib/contract-selection'
@@ -150,10 +151,20 @@ export default async function EmitPage({
   // as the rooms are ticked, so a room that has left the board since is pointed out there, before any lock.
   const defaults = defaultSelection(processKey, lastSelection)
   const pickSlugs = [...new Set([...cardsAllowed(processKey).flatMap((c) => c.standards), ...(pickBuilders ? BUILDERS.flatMap((b) => b.standards) : [])])]
-  const { data: stdRows } = await supabase.from('intent_standards').select('slug, version, active').in('slug', pickSlugs)
+  const { data: stdRows } = await supabase.from('intent_standards').select('slug, version, active, title').in('slug', pickSlugs.length ? pickSlugs : ['_none_'])
   const liveVersion = new Map(
-    ((stdRows || []) as { slug: string; version: number | null; active: boolean | null }[]).map((s) => [s.slug, s.active === true && s.version ? s.version : null])
+    ((stdRows || []) as { slug: string; version: number | null; active: boolean | null; title: string | null }[]).map((s) => [s.slug, s.active === true && s.version ? s.version : null])
   )
+  const stdMap = new Map(((stdRows || []) as { slug: string; version: number | null; active: boolean | null; title: string | null }[]).map((s) => [s.slug, s]))
+  const pinnedStandardsDetail: PinnedStandardDetail[] = pickSlugs.map((slug) => {
+    const s = stdMap.get(slug)
+    return {
+      slug,
+      version: s?.active === true && s?.version ? s.version : 0,
+      title: s?.title || undefined,
+      active: s?.active === true && !!s?.version,
+    }
+  })
   const pinned = (slug: string) => ({ slug, version: liveVersion.get(slug) ?? null })
   const packageCards: PackageCard[] = cardsAllowed(processKey).map((c) => ({
     key: c.key,
@@ -187,8 +198,10 @@ export default async function EmitPage({
   // not offered: there is nothing new to emit. A dry run that fails a gate simply leaves no version to match.
   const nextVersion = (project.emitted_version || 0) + 1
   let current: { version: number; emitted_at: string | null } | null = null
+  const preview = await buildAndEmit(id, null, { dryRun: true, client: supabase })
+  const intentJsonPreview = preview.ok ? preview.contract : null
+  const briefMdPreview = preview.ok ? preview.briefMd : null
   if ((project.emitted_version || 0) > 0) {
-    const preview = await buildAndEmit(id, null, { dryRun: true, client: supabase })
     current = preview.ok ? preview.unchanged : null
   }
   const told = (handoff || '').startsWith('portal notified')
@@ -407,6 +420,20 @@ export default async function EmitPage({
           warnings={warnings}
           footer={footer}
           draftNotice={draftNotice}
+        />
+
+        <ContractInspector
+          processKey={processKey}
+          processTitle={proc.title}
+          processStatus={proc.status}
+          pinnedStandards={pinnedStandardsDetail}
+          workItemsCount={v2.work_items}
+          v2Errors={v2.errors}
+          v2Contract={v2.contract as unknown as Record<string, unknown> | null}
+          intentJson={intentJsonPreview as unknown as Record<string, unknown> | null}
+          briefMd={briefMdPreview}
+          version={project.emitted_version || nextVersion}
+          emittedAt={current?.emitted_at}
         />
 
         <section id="typed" className="space-y-3 scroll-mt-24">
