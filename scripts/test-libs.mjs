@@ -1,6 +1,6 @@
 
 import { projectProgress } from '../src/lib/progress.ts'
-import { loadProcesses, processOf, shapeOf } from '../src/lib/processes.ts'
+import { flowOf, loadProcesses, processOf, shapeOf } from '../src/lib/processes.ts'
 import { lineDiff, foldDiff, diffStats } from '../src/lib/diff.ts'
 import { describeRule, describeScope, ruleToFields, fieldsToRule, keyFromDescription } from '../src/lib/rule-text.ts'
 import { roomNameMatches, runMathGate } from '../src/lib/rules.ts'
@@ -16,6 +16,8 @@ import { ROOM_TYPE_PLANS, bindingForRoom, buildDrawPlan, contractEngines, engine
 import { deriveCardImpact, cardAcceptsKind, cardsForLine } from '../src/lib/change-orders.ts'
 import { domainOfLesson, compileDomainDoc, learningsSlug } from '../src/lib/learnings.ts'
 import { domainOfRole, domainPackForRole as domainPackOfRole } from '../src/lib/context-pack.ts'
+import { BUILDERS, CUSTOM, D1_BUILD, D1_CORE_CARDS, SHEET_CARDS, cardsAllowed, defaultSelection, describeSelection, gateRoomIds, needsRooms, offersBuilders, offersCards, pinnedSlugs, resolveSelection, selectionFromContract } from '../src/lib/contract-selection.ts'
+import { buildBriefMd } from '../src/lib/emit.ts'
 import { normalizeLevel, normalizeShell, levelGeometry, intentRoomStatus, formatFtIn, roomNumberMatches, roomSpanLabel, classifyOpening, openingKindLabel, openingWidthFt, openingModelAngle, openingOrientation, isGlassPanelWall, wallThicknessFt } from '../src/lib/canvas/shell-types.ts'
 import { fitCamera, makeProjector, pointInPoly, hitRoom, drawShell } from '../src/lib/canvas/shell-render.ts'
 import fs from 'node:fs'
@@ -130,6 +132,25 @@ p = F({ project: { id: 'p', status: 'locked', emitted_version: 1 }, rooms: [R('H
 eq('frame: build comes straight after the lock', [p.current, p.next.who, p.next.label, p.next.detail], ['build', 'you', 'Give Blueprint the go in chat', 'The contract is locked. Blueprint compiles the work order; your go in chat starts the build.'])
 p = F({ project: { id: 'p', status: 'done', emitted_version: 1 }, rooms: [R('HOUSE', 'confirmed')] })
 eq('frame: done in four steps', [p.current, p.steps.map((s) => s.state).join()], ['done', 'done,done,done,done'])
+// ---- progress of the Draft 1 core set / Custom Contract (2026-12-13): the review before the lock is the house's ----
+eq('flow: the two package processes, and nothing else', [flowOf({ key: 'd1_build', board: 'rooms', has_2d: true }), flowOf({ key: 'custom', board: 'rooms', has_2d: true }), flowOf({ key: 'd1_to_d2', board: 'rooms', has_2d: true })], ['package', 'package', 'rooms'])
+const G = (o) => P({ flow: 'package', ...o })
+p = G({})
+eq('package: nothing on the board yet — the lock is the next thing', [p.current, p.next.who, p.next.label, p.next.href, p.steps.map((x) => x.key).join(), p.steps[0].detail], ['lock', 'you', 'Lock & Emit', '/projects/p/emit', 'board,review,lock,build', 'no rooms yet — none needed to lock a package'])
+p = G({ rooms: [{ id: 'h', section_code: 'HOUSE', name: 'House', review_state: 'confirmed' }, ...Array.from({ length: 22 }, (_, i) => R(String(101 + i), 'unreviewed'))], openQuestions: [{ room_id: '103', blocking: true }] })
+eq('package: 22 unreviewed rooms and a blocking question on one of them do not hold the lock', [p.current, p.next.label, p.steps[0].detail, p.steps[1].detail], ['lock', 'Lock & Emit', '23 rooms · picked per package', 'house reviewed'])
+p = G({ rooms: [{ id: 'h', section_code: 'HOUSE', name: 'House', review_state: 'unreviewed' }, R('101', 'confirmed')] })
+eq('package: the house row unreviewed is the thing to do', [p.current, p.next.label, p.next.href, p.steps[1].detail], ['review', 'Review the house', '/projects/p/rooms/h?view=decide', 'house to review'])
+p = G({ rooms: [R('HOUSE', 'confirmed')], openQuestions: [{ room_id: null, blocking: true }, { room_id: '999', blocking: false }] })
+eq('package: a house-level blocking question still holds the lock', [p.current, p.next.label, p.next.href], ['review', 'Answer 1 blocking question', '/projects/p'])
+p = G({ rooms: [R('HOUSE', 'confirmed')], unassignedImages: 1 })
+eq('package: an unassigned image still holds the lock', [p.current, p.next.label], ['review', 'Assign 1 image'])
+p = G({ shape: { board: 'rooms', has2d: true }, project: { id: 'p', status: 'locked', emitted_version: 1 }, rooms: [{ id: 'h', section_code: 'HOUSE', name: 'House', review_state: 'confirmed' }, R('101', 'unreviewed')] })
+eq('package: locked — the build is next, on the no-stop flow', [p.current, p.next.who, p.next.label], ['build', 'blueprint', 'Build starts from the locked contract'])
+p = G({ project: { id: 'p', status: 'done', emitted_version: 1 }, rooms: [R('HOUSE', 'confirmed')] })
+eq('package: done in four steps', [p.current, p.steps.map((s) => s.state).join()], ['done', 'done,done,done,done'])
+p = P({ rooms: [{ id: 'h', section_code: 'HOUSE', name: 'House', review_state: 'confirmed' }, R('101', 'unreviewed')], openQuestions: [{ room_id: '101', blocking: true }] })
+eq('the room flows are unchanged: every room and every blocking question still counts', [p.current, p.next.label], ['review', 'Review 1 room'])
 p = P({ shape: { board: 'rooms', has2d: true } })
 eq('rooms shape: four steps, the 2D gate is gone', [p.next.label, p.steps.length], ['Waiting on the room board', 4])
 
@@ -898,5 +919,87 @@ eq('draw: the wall cut is sized to the host wall thickness (not a fixed width)',
 eq('draw: a shower glass screen gets the narrow cut',
   (() => { const shower = (t) => cuts(drawOne({ category: 'door', family_name: 'Frameless_Glass_shower_door_19168' }, { thickness_ft: t }))[0].lw; return [shower(1.0), shower(0.2), cuts(drawOne(plain(), { thickness_ft: 0.2 }))[0].lw] })(),
   [5, 4, 6])
+
+
+// ---- contract selection (2026-12-13): the Draft 1 core set and the Custom Contract ----
+const pkgCardKeys = SHEET_CARDS.map((c) => c.key)
+const pkgBuilderKeys = BUILDERS.map((b) => b.key)
+eq('select: 13 sheet cards and 8 builders, every key used once', [pkgCardKeys.length, new Set(pkgCardKeys).size, pkgBuilderKeys.length, new Set(pkgBuilderKeys).size], [13, 13, 8, 8])
+eq('select: the sheet cards are the ones Michael asked for', pkgCardKeys, ['a100', 'a100-1', 'a100-2', 'a101', 'a102', 'a103', 'a105-a106', 'a106-4', 'a106-6-8', 'a107', 'a108-1', 'a109-1', 'a110'])
+eq('select: the builders carry the ids Blueprint named', pkgBuilderKeys, ['builder-model-tightener', 'builder-opening-schedule', 'builder-material-enscape', 'builder-site-grading', 'builder-room-program-frank', 'builder-interior-room-3d', 'builder-hybrid-framing-check', 'builder-set-qa-packager'])
+eq('select: the Draft 1 core set is the five core cards, the site plan its one optional card', [D1_CORE_CARDS, cardsAllowed(D1_BUILD).map((c) => c.key).filter((k) => !D1_CORE_CARDS.includes(k))], [['a100', 'a101', 'a102', 'a103', 'a105-a106'], ['a100-2']])
+eq('select: the standards pinned for the five core cards, in Blueprint\'s list (each once)', pinnedSlugs({ selected_sheet_cards: D1_CORE_CARDS, selected_builders: [] }),
+  ['page-a100', 'enscape-rendering-pipeline', 'page-a101', 'd1-playbook', 'page-a102', 'dimension-plan-standard', 'page-a103', 'page-a105', 'page-a106', 'exterior-elevations-cuts-details'])
+eq('select: the standards the site plan and the eight builders pin', [
+  pinnedSlugs({ selected_sheet_cards: ['a100-2'], selected_builders: [] }),
+  ...pkgBuilderKeys.map((b) => pinnedSlugs({ selected_sheet_cards: [], selected_builders: [b] }).join(',')),
+], [['page-a100-2', 'site-plan-standard'], 'd1-playbook', '', 'enscape-rendering-pipeline', 'site-plan-standard', 'd1-to-d2-runbook', 'views-first-interior-pipeline', '', ''])
+eq('select: one pin per standard however many cards name it', pinnedSlugs({ selected_sheet_cards: D1_CORE_CARDS, selected_builders: ['builder-model-tightener'] }).filter((s) => s === 'd1-playbook').length, 1)
+eq('select: the three trade cards pin the trade standards the app already pins for them', ['a108-1', 'a109-1', 'a110'].map((k) => pinnedSlugs({ selected_sheet_cards: [k], selected_builders: [] }).length), [4, 3, 3])
+eq('select: which processes pick sheet cards, which offer builders', [offersCards(D1_BUILD), offersCards(CUSTOM), offersCards('d1_to_d2'), offersCards('eng_frame'), offersBuilders('d1_to_d2'), offersBuilders('d2_to_d3'), offersBuilders('study_set'), offersBuilders('eng_frame'), cardsAllowed('eng_frame').length], [true, true, false, false, true, true, false, false, 0])
+eq('select: the starting package of a Draft 1 core set is the five core cards', defaultSelection(D1_BUILD, null), { process: 'd1_build', selected_sheet_cards: D1_CORE_CARDS, selected_builders: [], selected_rooms: [] })
+eq('select: a Draft 1 core set starts again from what its last contract carried (site plan and builders included)',
+  defaultSelection(D1_BUILD, { process: 'd1_build', selected_sheet_cards: ['a103', 'a100-2'], selected_builders: ['builder-set-qa-packager'], selected_rooms: [] }),
+  { process: 'd1_build', selected_sheet_cards: ['a100-2', 'a103'], selected_builders: ['builder-set-qa-packager'], selected_rooms: [] })
+eq('select: a Draft 1 core set whose last contract was a Custom one starts from the five core cards again',
+  defaultSelection(D1_BUILD, { process: 'custom', selected_sheet_cards: ['a105-a106'], selected_builders: [], selected_rooms: [] })?.selected_sheet_cards, D1_CORE_CARDS)
+eq('select: a Custom Contract starts from the last package, whichever of the two it was; with none, from nothing',
+  [defaultSelection(CUSTOM, { process: 'd1_build', selected_sheet_cards: D1_CORE_CARDS, selected_builders: [], selected_rooms: [] })?.selected_sheet_cards,
+    defaultSelection(CUSTOM, null),
+    defaultSelection('eng_frame', null)],
+  [D1_CORE_CARDS, { process: 'custom', selected_sheet_cards: [], selected_builders: [], selected_rooms: [] }, null])
+eq('select: a Draft 2 to Draft 3 contract starts from the builders its last contract added (that contract names no process)',
+  defaultSelection('d2_to_d3', { process: '', selected_sheet_cards: [], selected_builders: ['builder-material-enscape'], selected_rooms: [] }),
+  { process: 'd2_to_d3', selected_sheet_cards: [], selected_builders: ['builder-material-enscape'], selected_rooms: [] })
+const pkgKnown = { rooms: ['101', '103', '105', 'HOUSE'], last: null }
+const pkgResolve = (process, input, known = pkgKnown) => resolveSelection(process, input, known)
+const pkgOk = (r) => (r.ok ? r.selection : 'REFUSED: ' + r.errors.join(' | '))
+const pkgWhy = (r) => (r.ok ? 'pkgOk' : r.errors)
+eq('select: a process with nothing to pick emits no package at all', pkgOk(pkgResolve('eng_frame', undefined)), null)
+eq('select: the Custom Contract takes any cards, builders and rooms; lists are ordered and without repeats',
+  pkgOk(pkgResolve(CUSTOM, { cards: ['a103', 'a110', 'a107', 'a103'], builders: ['builder-set-qa-packager', 'builder-model-tightener'], rooms: ['105', '101', '105'] })),
+  { process: 'custom', selected_sheet_cards: ['a103', 'a107', 'a110'], selected_builders: ['builder-model-tightener', 'builder-set-qa-packager'], selected_rooms: ['101', '105'] })
+eq('select: the elevations-only run on its own', pkgOk(pkgResolve(CUSTOM, { cards: ['a105-a106'] })), { process: 'custom', selected_sheet_cards: ['a105-a106'], selected_builders: [], selected_rooms: [] })
+eq('select: the kitchen and master bath 3D run on its own', pkgOk(pkgResolve(CUSTOM, { builders: ['builder-interior-room-3d'], rooms: ['101', '105'] })), { process: 'custom', selected_sheet_cards: [], selected_builders: ['builder-interior-room-3d'], selected_rooms: ['101', '105'] })
+eq('select: a key that is not in the list, a card the Draft 1 core set does not offer, a room not on the board: each is refused by name',
+  [pkgWhy(pkgResolve(CUSTOM, { cards: ['a999'] })), pkgWhy(pkgResolve(CUSTOM, { builders: ['builder-made-up'] })), pkgWhy(pkgResolve(CUSTOM, { cards: ['a100'], rooms: ['999'] })), pkgWhy(pkgResolve(D1_BUILD, { cards: ['a107'] }))],
+  [['"a999" is not a sheet card the Custom Contract offers'], ['"builder-made-up" is not in the list of builders'], ['Room 999 is not on this project\'s board'], ['"Interior Room Sheets" is not a sheet card the Draft 1 core set offers']])
+eq('select: a package with nothing in it is refused, not emitted empty', [pkgWhy(pkgResolve(CUSTOM, { cards: [], builders: [], rooms: [] })), pkgWhy(pkgResolve(D1_BUILD, { cards: [] }))],
+  [['A Custom Contract needs at least one sheet card or builder ticked'], ['The Draft 1 core set needs at least one sheet card ticked']])
+eq('select: room-by-room work needs a room picked; rooms need room-by-room work',
+  [pkgWhy(pkgResolve(CUSTOM, { cards: ['a107'] })), pkgWhy(pkgResolve(CUSTOM, { builders: ['builder-interior-room-3d'] })), pkgWhy(pkgResolve(CUSTOM, { cards: ['a100'], rooms: ['101'] })), pkgWhy(pkgResolve(D1_BUILD, { cards: ['a100'], rooms: ['101'] }))],
+  [['Interior Room Sheets works room by room: pick at least one room'], ['Targeted 3D Room Casework & Fixture Builder works room by room: pick at least one room'],
+    ['Rooms go with the Interior Room Sheets card or the Targeted 3D Room Builder: pick one of them or untick the rooms'], ['The Draft 1 core set takes no rooms: untick the rooms']])
+eq('select: builders can be added to a Draft 2 to Draft 3 contract; sheet cards cannot, and rooms only with the room builder',
+  [pkgOk(pkgResolve('d2_to_d3', { builders: ['builder-hybrid-framing-check'] })), pkgWhy(pkgResolve('d2_to_d3', { cards: ['a100'] })), pkgWhy(pkgResolve('d2_to_d3', { rooms: ['101'] })), pkgOk(pkgResolve('d1_to_d2', { builders: ['builder-interior-room-3d'], rooms: ['101'] }))?.selected_rooms],
+  [{ process: 'd2_to_d3', selected_sheet_cards: [], selected_builders: ['builder-hybrid-framing-check'], selected_rooms: [] }, ['This process takes its sheets from its playbook: sheet cards cannot be picked for it'], ['Rooms go with the Interior Room Sheets card or the Targeted 3D Room Builder: pick one of them or untick the rooms'], ['101']])
+eq('select: something posted that is not a list is refused rather than guessed', pkgWhy(pkgResolve(CUSTOM, { cards: 'a100' })), ['The picked sheet cards could not be read. Reload the page and pick them again.'])
+eq('select: nothing posted = the starting package, checked the same way', [pkgOk(pkgResolve(D1_BUILD, undefined)), pkgWhy(pkgResolve(CUSTOM, undefined)), pkgWhy(pkgResolve(CUSTOM, undefined, { rooms: [], last: { process: 'custom', selected_sheet_cards: ['a100'], selected_builders: [], selected_rooms: ['101'] } }))],
+  [{ process: 'd1_build', selected_sheet_cards: D1_CORE_CARDS, selected_builders: [], selected_rooms: [] }, ['A Custom Contract needs at least one sheet card or builder ticked'], ['Room 101 is not on this project\'s board']])
+eq('select: what a stored contract carries, read back', [selectionFromContract({ process: 'custom', selected_sheet_cards: ['a100', 5], selected_builders: [], selected_rooms: ['105'] }), selectionFromContract({ rooms: [] }), selectionFromContract(null)],
+  [{ process: 'custom', selected_sheet_cards: ['a100'], selected_builders: [], selected_rooms: ['105'] }, null, null])
+eq('select: the gates of a selection-driven contract look at its rooms and the house; every other contract at every room',
+  [gateRoomIds(null, []), gateRoomIds({ process: 'custom', selected_sheet_cards: [], selected_builders: [], selected_rooms: ['103'] }, [{ id: 'a', section_code: '101' }, { id: 'b', section_code: '103' }, { id: 'h', section_code: 'HOUSE' }, { id: 'z', section_code: 'house' }]),
+    gateRoomIds({ process: 'd2_to_d3', selected_sheet_cards: [], selected_builders: ['builder-model-tightener'], selected_rooms: [] }, [{ id: 'a', section_code: '101' }])],
+  [null, new Set(['b', 'h', 'z']), null])
+eq('select: the one-line summary and the room-by-room test', [describeSelection({ selected_sheet_cards: ['a100'], selected_builders: [], selected_rooms: ['101', '103'] }), needsRooms({ selected_sheet_cards: ['a107'], selected_builders: [] }), needsRooms({ selected_sheet_cards: [], selected_builders: ['builder-opening-schedule'] })], ['1 sheet card · 0 builders · 2 rooms', true, false])
+
+// ---- what the lock writes and says ----
+const pkgRoomRow = (section_code) => ({ section_code, name: section_code, review_state: 'confirmed', decisions: [], open_questions: [], redline_notes: [], images: [] })
+const pkgBase = { project: { name: 'Example', client: null, emitted_version: 1, emitted_at: '2026-12-13T08:00:00.000Z' }, rooms: [pkgRoomRow('HOUSE'), pkgRoomRow('101')], unassigned_images: 0, parked_images: 0 }
+const pkgBrief = (c) => buildBriefMd(c).split('\n')
+const pkgPlainBrief = pkgBrief(pkgBase)
+const pkgD1 = { ...pkgBase, process: 'd1_build', selected_sheet_cards: ['a100', 'a105-a106'], selected_builders: ['builder-material-enscape'], selected_rooms: [], pinned_standards: [{ slug: 'page-a100', version: 5 }, { slug: 'enscape-rendering-pipeline', version: 4 }] }
+const pkgD1Brief = pkgBrief(pkgD1)
+const pkgBriefAdded = pkgBrief({ ...pkgBase, selected_builders: ['builder-hybrid-framing-check'], pinned_standards: [] })
+eq('brief: a contract without a package reads exactly as before', [pkgPlainBrief[0], pkgPlainBrief.some((l) => l.includes('Package'))], ['# Example — D2 Intent Contract (BRIEF)', false])
+eq('brief: a Draft 1 core set or Custom contract is titled for it and lists its package', [
+  pkgD1Brief[0], pkgD1Brief.find((l) => l.startsWith('## Package')), pkgD1Brief.find((l) => l.startsWith('Process:')),
+  pkgD1Brief.some((l) => l === '- Cover Sheet — A100  (`a100`)'), pkgD1Brief.some((l) => l === '- Exterior Elevations — A105, A106  (`a105-a106`)'),
+    pkgD1Brief.some((l) => l === '- `page-a100` v5'), pkgD1Brief.some((l) => l === '- `enscape-rendering-pipeline` v4'), pkgD1Brief.some((l) => l.includes('builder-material-enscape')), pkgD1Brief.some((l) => l.startsWith('Only the phases below are compiled'))],
+  ['# Example — Draft 1 core set Contract (BRIEF)', '## Package — Draft 1 core set', 'Process: `d1_build` · 2 sheet cards · 1 builder · 0 rooms', true, true, true, true, true, true])
+eq('brief: a Custom contract with a room names it', (() => { const b = pkgBrief({ ...pkgBase, process: 'custom', selected_sheet_cards: [], selected_builders: ['builder-interior-room-3d'], selected_rooms: ['101'], pinned_standards: [] }); return [b[0], b.some((l) => l === '- 101 101'), b.some((l) => l.includes('builder-interior-room-3d'))] })(), ['# Example — Custom Contract (BRIEF)', true, true])
+eq('brief: builders added to a playbook contract are listed under their own heading', [pkgBriefAdded[0], pkgBriefAdded.some((l) => l.startsWith('## Builders added to this contract')), pkgBriefAdded.some((l) => l.includes('builder-hybrid-framing-check')), pkgBriefAdded.some((l) => l.startsWith('## Package'))], ['# Example — D2 Intent Contract (BRIEF)', true, true, false])
+eq('emit-same: another package is another contract; the same package is the same', [sameAsEmitted({ ...EROW, intent_json: pkgBase }, { ...pkgBase, process: 'custom', selected_sheet_cards: ['a100'], selected_builders: [], selected_rooms: [], pinned_standards: [] }, E2next, null), sameAsEmitted({ ...EROW, intent_json: pkgD1 }, { ...pkgD1, project: { ...pkgD1.project, emitted_version: 9, emitted_at: 'later' } }, E2next, null), sameAsEmitted({ ...EROW, intent_json: pkgD1 }, { ...pkgD1, selected_builders: [] }, E2next, null)], [false, true, false])
 
 process.exit(fails ? 1 : 0)

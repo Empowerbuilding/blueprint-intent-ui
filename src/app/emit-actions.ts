@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { buildAndEmit } from '@/lib/emit-core'
+import { formSelection } from '@/lib/contract-selection'
 import { analyseStoredImage } from '@/lib/inspo-analyse-run'
 
 export async function assignImage(imageId: string, roomId: string | null, projectId: string) {
@@ -64,7 +65,9 @@ export async function emitContract(formData: FormData) {
   // "again" comes only from the second button of the page ("Emit the same contract again"), never from the main one
   const again = String(formData.get('again') || '') === '1'
 
-  const result = await buildAndEmit(projectId, user?.id ?? null, { again })
+  // the package ticked on the page rides along (2026-12-13); buildAndEmit checks every key against the
+  // project's own process — the page cannot make a contract that process does not offer
+  const result = await buildAndEmit(projectId, user?.id ?? null, { again, selection: formSelection(formData) })
 
   if (!result.ok) {
     redirect(`/projects/${projectId}/emit?error=${encodeURIComponent(result.errors.join(' · '))}`)

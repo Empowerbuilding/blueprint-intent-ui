@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 import { createClient } from '@/lib/supabase/server'
 import { createStandardRooms, setProjectStatus, deleteProject, setProjectProcess } from '@/app/actions'
 import { loadProcesses, processOf, flowOf } from '@/lib/processes'
+import { SELECTION_PROCESSES, offersCards } from '@/lib/contract-selection'
 import { decisionGaps, decisionFreshness } from '@/lib/decision-gaps'
 import { loadOverview } from '@/lib/overview'
 import { deriveSheetFacts, deriveSheetClaims, orderCards, sheetCards, cardsForSheet, type SheetCard } from '@/lib/sheet-cards'
@@ -240,6 +241,10 @@ export default async function ProjectPage({
   const flow = flowOf(proc)
   const status = project.status || ''
   const total = rooms.length
+  // a Draft 1 core set or Custom contract is driven by the package picked at Lock & Emit: it can be locked
+  // with no room on the board, and the project can switch between those two packages at any time
+  const selectionDriven = offersCards(proc.key)
+  const switchable = emitted === 0 ? processes : processes.filter((p) => SELECTION_PROCESSES.includes(p.key))
 
   return (
     <main>
@@ -252,14 +257,14 @@ export default async function ProjectPage({
           Designer Canvas
         </Link>
         {total > 0 && (
-          <>
-            <Link href={'/projects/' + id + '/images'} className="btn-secondary">
-              Inspo images{unassignedImages ? ' (' + unassignedImages + ' unassigned)' : ''}
-            </Link>
-            <Link href={'/projects/' + id + '/emit'} className="btn-secondary">
-              {emitted ? 'Contract v' + emitted : 'Lock & Emit'}
-            </Link>
-          </>
+          <Link href={'/projects/' + id + '/images'} className="btn-secondary">
+            Inspo images{unassignedImages ? ' (' + unassignedImages + ' unassigned)' : ''}
+          </Link>
+        )}
+        {(total > 0 || selectionDriven) && (
+          <Link href={'/projects/' + id + '/emit'} className="btn-secondary">
+            {emitted ? 'Contract v' + emitted : 'Lock & Emit'}
+          </Link>
         )}
       </PageHeader>
 
@@ -292,10 +297,10 @@ export default async function ProjectPage({
               <span className="text-sm font-semibold text-white">{proc.title}</span>
               {proc.status === 'draft' && <Pill tone="outline">draft playbook</Pill>}
             </div>
-            {emitted === 0 && processes.length > 1 ? (
+            {switchable.length > 1 ? (
               <form action={setProjectProcess.bind(null, id)} className="flex items-center gap-2">
                 <select name="process" defaultValue={proc.key} className="field py-1.5 text-sm w-auto" aria-label="Process">
-                  {processes.map((p) => (
+                  {switchable.map((p) => (
                     <option key={p.key} value={p.key}>
                       {p.title + (p.status === 'draft' ? ' (draft)' : '')}
                     </option>
@@ -308,12 +313,24 @@ export default async function ProjectPage({
             ) : null}
           </div>
           {proc.description && <p className="text-sm text-slate-400">{proc.description}</p>}
-          {process_saved && <p className="text-sm text-emerald-300">Process saved. Blueprint sets up the work order from this playbook.</p>}
+          {process_saved && (
+            <p className="text-sm text-emerald-300">
+              {selectionDriven ? 'Process saved. Lock & Emit shows the package for it.' : 'Process saved. Blueprint sets up the work order from this playbook.'}
+            </p>
+          )}
           {process_error && <p className="text-sm text-red-300">{process_error}</p>}
+          {selectionDriven && emitted > 0 && (
+            <p className="text-xs text-slate-500">
+              The Draft 1 core set and the Custom Contract can be switched between at any time: each contract says which package it is.
+              The other processes are set at the first Lock &amp; Emit.
+            </p>
+          )}
           {proc.status === 'draft' && (
             <p className="text-sm text-amber-300">
-              This playbook is a draft: Blueprint cannot compile a work order for it yet.
-              {flow === 'rooms' && proc.key !== 'd1_to_d2' && proc.key !== 'd2_to_d3'
+              {selectionDriven
+                ? 'Not marked live yet. Lock & Emit works and the contract carries the picked sheet cards, builders and rooms; until it is marked live, check with Blueprint that its work order is ready for this package.'
+                : 'This playbook is a draft: Blueprint cannot compile a work order for it yet.'}
+              {!selectionDriven && flow === 'rooms' && proc.key !== 'd1_to_d2' && proc.key !== 'd2_to_d3'
                 ? ' The steps below (room board, Lock & Emit, 2D, build) belong to Draft 1 to Draft 2 and do not describe this process.'
                 : ''}
             </p>

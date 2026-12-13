@@ -3,6 +3,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { isHouseSection, suggestNeeds2d, suggestSheetGroup, type ScanEvidence } from '@/lib/vocab'
 import { DEFAULT_PROCESS, loadProcesses } from '@/lib/processes'
+import { SELECTION_PROCESSES } from '@/lib/contract-selection'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
@@ -396,16 +397,24 @@ export async function setProjectProcess(projectId: string, formData: FormData) {
   const supabase = await createClient()
   const picked = String(formData.get('process') || '').trim()
   const processes = await loadProcesses(supabase)
-  const back = '/projects/' + projectId
+  // the Lock & Emit page switches between the two packages in place; any other "back" is ignored
+  const back = String(formData.get('back') || '') === '/projects/' + projectId + '/emit' ? '/projects/' + projectId + '/emit' : '/projects/' + projectId
   if (!processes.some((p) => p.key === picked)) redirect(back + '?process_error=' + encodeURIComponent('That process is not in the list. Nothing was changed.'))
-  const { data: project } = await supabase.from('intent_projects').select('id, emitted_version').eq('id', projectId).maybeSingle()
+  const { data: project } = await supabase.from('intent_projects').select('id, emitted_version, process').eq('id', projectId).maybeSingle()
   if (!project) redirect('/projects')
   if (((project as { emitted_version: number | null }).emitted_version || 0) > 0) {
-    redirect(back + '?process_error=' + encodeURIComponent('This project is already locked and emitted under its process. Nothing was changed.'))
+    // The one exception (2026-12-13): the Draft 1 core set and the Custom Contract. Each of their contracts
+    // names its own package, so a project can go from one to the other at any time — a cherry-picked
+    // Custom run after a Draft 1 core set, or the other way round.
+    const from = String((project as { process?: string | null }).process || DEFAULT_PROCESS)
+    if (!SELECTION_PROCESSES.includes(from) || !SELECTION_PROCESSES.includes(picked)) {
+      redirect(back + '?process_error=' + encodeURIComponent('This project is already locked and emitted under its process. Nothing was changed.'))
+    }
   }
   const { error } = await supabase.from('intent_projects').update({ process: picked }).eq('id', projectId)
   if (error) redirect(back + '?process_error=' + encodeURIComponent('The process could not be saved: ' + error.message))
   revalidatePath(back)
+  revalidatePath('/projects/' + projectId)
   revalidatePath('/projects')
   revalidatePath('/')
   redirect(back + '?process_saved=1')

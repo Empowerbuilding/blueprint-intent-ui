@@ -31,7 +31,10 @@ export type ProcessShape = { board: 'rooms' | 'frame'; has2d: boolean }
 //   study  — board → review → lock → generate → package (the $99 study set: one plan row to confirm, then
 //            pure generation in the open project — STUDY layouts, elevations, upsell page — then packaging
 //            for the Shopify listing. No decisions, no 2D outlines)
-export type FlowKey = 'rooms' | 'frame' | 'lite' | 'study'
+//   package — board → review → lock → build (2026-12-13: the Draft 1 core set and the Custom Contract. The
+//            contract says what to compile — the sheet cards, builders and rooms picked at Lock & Emit — so
+//            the review before the lock is the house's; the other rooms are reviewed per package, when picked)
+export type FlowKey = 'rooms' | 'frame' | 'lite' | 'study' | 'package'
 
 const FLOW_BY_KEY: Record<string, FlowKey> = {
   d1_to_d2: 'rooms',
@@ -39,6 +42,8 @@ const FLOW_BY_KEY: Record<string, FlowKey> = {
   eng_frame: 'frame',
   eng_frame_lite: 'lite',
   study_set: 'study',
+  d1_build: 'package',
+  custom: 'package',
 }
 
 export function flowOf(p: ProcessRow): FlowKey {

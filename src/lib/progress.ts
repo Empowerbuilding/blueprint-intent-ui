@@ -35,7 +35,7 @@ export type ProgressData = {
   //   frame  — board → review → lock → build
   //   lite   — board → review → lock → build → sheets (catalog framing package: generated sheet set)
   //   study  — board → review → lock → generate → package ($99 study set from the plan model)
-  flow?: 'rooms' | 'frame' | 'lite' | 'study'
+  flow?: 'rooms' | 'frame' | 'lite' | 'study' | 'package'
   // Live phase rows from the runner (intent_run_phases), when a run has reported them: the fine-grained
   // "what is it actually doing" under the steps. A 32-phase run is no longer one opaque Build dot.
   phases?: { phase_key: string; state: string }[]
@@ -87,17 +87,25 @@ export function projectProgress(d: ProgressData): Progress {
   const base = '/projects/' + d.project.id
   const roomHref = (roomId: string, view: 'decide' | '2d') => base + '/rooms/' + roomId + '?view=' + view
 
-  const total = d.rooms.length
-  const unreviewed = d.rooms.filter((r) => r.review_state === 'unreviewed')
-  const blocking = d.openQuestions.filter((q) => q.blocking)
+  // the flow picks the step pack; the shape is the pre-flow way of saying the same thing for rooms/frame
+  const flow: 'rooms' | 'frame' | 'lite' | 'study' | 'package' = d.flow || (d.shape?.board === 'frame' ? 'frame' : 'rooms')
+  // A Draft 1 core set or Custom contract is driven by the package picked at Lock & Emit (flow 'package').
+  // What it waits for before the lock is the house — the house rows and the house-level lines — because the
+  // contract says which rooms to compile: a room is reviewed for a package when it is picked for one, so
+  // the other rooms are not waited for here (2026-12-13; the same rule as the lock gates in emit-core.ts).
+  const pkg = flow === 'package'
+  const reviewRooms = pkg ? d.rooms.filter((r) => String(r.section_code).toUpperCase() === 'HOUSE') : d.rooms
+  const reviewRoomIds = new Set(reviewRooms.map((r) => r.id))
+  const total = reviewRooms.length
+  const unreviewed = reviewRooms.filter((r) => r.review_state === 'unreviewed')
+  const blocking = d.openQuestions.filter((q) => q.blocking && (!pkg || !q.room_id || reviewRoomIds.has(q.room_id)))
   const emitted = d.project.emitted_version || 0
   const stale = emitted > 0 && d.changesSinceLock > 0
   const status = d.project.status || ''
-  // the flow picks the step pack; the shape is the pre-flow way of saying the same thing for rooms/frame
-  const flow: 'rooms' | 'frame' | 'lite' | 'study' = d.flow || (d.shape?.board === 'frame' ? 'frame' : 'rooms')
   // a frame-line board: the engineer-set process and the lite catalog package both work this way
   const frame = flow === 'frame' || flow === 'lite'
-  const has2d = flow === 'rooms' && (d.shape ? d.shape.has2d : true)
+  // (a package process is on the same no-stop flow as the room processes when its row says so)
+  const has2d = (flow === 'rooms' || flow === 'package') && (d.shape ? d.shape.has2d : true)
   const phaseDone = (key: string) => !!d.phases?.some((p) => p.phase_key === key && p.state === 'done')
 
   const pendingByRoom = new Map<string, number>()
@@ -134,7 +142,8 @@ export function projectProgress(d: ProgressData): Progress {
     generate: false,
     package: false,
   }
-  done.board = total > 0
+  // a package can be locked with no room on its board
+  done.board = pkg || total > 0
   done.review = done.board && unreviewed.length === 0 && blocking.length === 0 && d.unassignedImages === 0
   done.lock = done.review && emitted > 0 && !stale
   if (flow === 'lite') {
@@ -170,7 +179,11 @@ export function projectProgress(d: ProgressData): Progress {
           ? unreviewed.length
             ? 'plan to confirm'
             : 'plan confirmed'
-          : total - unreviewed.length + '/' + total + ' rooms reviewed'
+          : pkg
+            ? unreviewed.length
+              ? 'house to review'
+              : 'house reviewed'
+            : total - unreviewed.length + '/' + total + ' rooms reviewed'
     )
   if (blocking.length) reviewBits.push(plural(blocking.length, 'blocking question'))
   if (d.unassignedImages) reviewBits.push(plural(d.unassignedImages, 'unassigned image'))
@@ -184,9 +197,13 @@ export function projectProgress(d: ProgressData): Progress {
         ? total
           ? 'plan row pushed'
           : 'no plan row yet'
-        : total
-          ? plural(total, 'room')
-          : 'no rooms yet',
+        : pkg
+          ? d.rooms.length
+            ? plural(d.rooms.length, 'room') + ' · picked per package'
+            : 'no rooms yet — none needed to lock a package'
+          : total
+            ? plural(total, 'room')
+            : 'no rooms yet',
     review: reviewBits.join(' · ') || 'not started',
     lock: emitted ? 'contract v' + emitted + (stale ? ' · out of date' : '') : 'not locked',
     build:
@@ -278,12 +295,19 @@ export function projectProgress(d: ProgressData): Progress {
           href: roomHref(unreviewed[0]!.id, 'decide'),
         }
       } else {
-        next = {
-          who: 'you',
-          label: 'Review ' + plural(unreviewed.length, 'room'),
-          detail: 'Next: ' + unreviewed[0]!.section_code + ' ' + unreviewed[0]!.name,
-          href: roomHref(unreviewed[0]!.id, 'decide'),
-        }
+        next = pkg
+          ? {
+              who: 'you',
+              label: 'Review the house',
+              detail: 'Only the house is reviewed before a package is locked. Rooms are picked — and reviewed — per package at Lock & Emit.',
+              href: roomHref(unreviewed[0]!.id, 'decide'),
+            }
+          : {
+              who: 'you',
+              label: 'Review ' + plural(unreviewed.length, 'room'),
+              detail: 'Next: ' + unreviewed[0]!.section_code + ' ' + unreviewed[0]!.name,
+              href: roomHref(unreviewed[0]!.id, 'decide'),
+            }
       }
     } else if (blocking.length) {
       const roomId = blocking[0]!.room_id
@@ -322,6 +346,8 @@ export function projectProgress(d: ProgressData): Progress {
             ? 'The frame lines are confirmed. Locking sends the contract to Blueprint.'
             : flow === 'study'
               ? 'The plan is confirmed. Locking sends the study-set contract to Blueprint.'
+              : pkg
+              ? 'The house is reviewed. Pick the sheet cards, builders and rooms at Lock & Emit; the contract carries them to Blueprint.'
               : 'Every room is reviewed. Locking sends the contract to Blueprint.',
           href: base + '/emit',
         }

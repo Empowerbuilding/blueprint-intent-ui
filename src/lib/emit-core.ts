@@ -4,6 +4,15 @@ import { buildBriefMd, type Contract, type ContractDecision, type ContractRoom }
 import { buildContractV2, type ContractV2, type KindRow, type ModelRuleRow } from '@/lib/emit-v2'
 import { loadDefaults } from '@/lib/defaults'
 import { sameAsBeingWritten, sameAsEmitted, type EmittedRow } from '@/lib/emit-same'
+import {
+  offersCards,
+  pinnedSlugs,
+  resolveSelection,
+  selectionFromContract,
+  describeSelection,
+  type PinnedStandard,
+  type SelectionInput,
+} from '@/lib/contract-selection'
 
 // Contract v2 rides beside v1. `ok: false` is not a failed emit: v1 is emitted either way, and the
 // list says what is still missing before the typed contract can be written.
@@ -87,13 +96,20 @@ async function emissionAt(supabase: Awaited<ReturnType<typeof createClient>>, pr
 export async function buildAndEmit(
   projectId: string,
   userId: string | null,
-  opts: { dryRun?: boolean; again?: boolean; client?: Awaited<ReturnType<typeof createClient>> } = {}
+  opts: {
+    dryRun?: boolean
+    again?: boolean
+    client?: Awaited<ReturnType<typeof createClient>>
+    /** what was ticked on the Lock & Emit page (2026-12-13). Left out = the default package of the project's process:
+     *  the pre-loaded Draft 1 core set, or the selection the last emission already carried. */
+    selection?: SelectionInput
+  } = {}
 ): Promise<EmitResult> {
   const supabase = opts.client || (await createClient())
 
   const { data: project } = await supabase
     .from('intent_projects')
-    .select('id, name, client, emitted_version')
+    .select('id, name, client, emitted_version, process')
     .eq('id', projectId)
     .single()
   if (!project) return { ok: false, errors: ['project not found'] }
@@ -111,12 +127,61 @@ export async function buildAndEmit(
     supabase.from('intent_inspo_images').select('*').eq('project_id', projectId),
   ])
 
+  // ---- PACKAGE (2026-12-13): what this contract compiles ----
+  // A Draft 1 core set or Custom contract carries the sheet cards, builders and rooms picked for it; the
+  // Draft 1 to Draft 2 / Draft 2 to Draft 3 contracts can carry builders added to them. The last emission
+  // is read here (not again below): it is both the default package and what the repeat guard compares with.
+  const lastRow = await emissionAt(supabase, projectId, project.emitted_version || 0)
+  const resolved = resolveSelection(project.process as string | null, opts.selection, {
+    rooms: (rooms || []).map((r) => String(r.section_code)),
+    last: lastRow ? selectionFromContract(lastRow.intent_json) : null,
+  })
+  if (!resolved.ok) return { ok: false, errors: resolved.errors }
+  const selection = resolved.selection
+  const selectionDriven = !!selection && offersCards(selection.process)
+  // every standard the package pins, at the version live now. A pin that cannot be resolved is refused
+  // here: the runner hard-stops on a missing pin, so a contract never leaves with one.
+  let pinned: PinnedStandard[] = []
+  if (selection) {
+    const slugs = pinnedSlugs(selection)
+    if (slugs.length) {
+      const { data: stdRows, error: stdErr } = await supabase
+        .from('intent_standards')
+        .select('slug, version, active')
+        .in('slug', slugs)
+      if (stdErr) return { ok: false, errors: ['The pinned standards could not be read: ' + stdErr.message] }
+      const live = new Map(((stdRows || []) as { slug: string; version: number | null; active: boolean | null }[]).map((s) => [s.slug, s]))
+      const missing = slugs.filter((slug) => {
+        const s = live.get(slug)
+        return !s || s.active !== true || !Number.isInteger(s.version) || (s.version as number) < 1
+      })
+      if (missing.length) {
+        return {
+          ok: false,
+          errors: [
+            'A standard this package pins is not in the library, so nothing was emitted: ' + missing.join(', ') +
+              '. Ask Blueprint to push it, or untick the card or builder that needs it.',
+          ],
+        }
+      }
+      pinned = slugs.map((slug) => ({ slug, version: (live.get(slug)!.version as number) }))
+    }
+  }
+  // the lock gates of a selection-driven contract look at its package: the picked rooms, the house rows
+  // and the house-level lines. A surgical package does not wait for the rooms it does not touch.
+  const codeOfRoom = new Map((rooms || []).map((r) => [r.id as string, String(r.section_code)]))
+  const inPackage = (roomId: string | null | undefined): boolean => {
+    if (!selectionDriven) return true
+    const code = roomId ? codeOfRoom.get(roomId) : null
+    return !code || code.toUpperCase() === 'HOUSE' || !!selection && selection.selected_rooms.includes(code)
+  }
+
   // ---- GATES ----
   const gateErrors: string[] = []
-  for (const room of rooms || []) {
+  for (const room of (rooms || []).filter((r) => inPackage(r.id))) {
     if (room.review_state === 'unreviewed') gateErrors.push(`Room ${room.section_code} "${room.name}" is unreviewed`)
   }
-  for (const o of (opens || []).filter((o) => !o.answer && o.blocking)) {
+  for (const o of (opens || []).filter((o) => !o.answer && o.blocking && inPackage(o.room_id))) {
     gateErrors.push(`Blocking open question unanswered: "${o.question}"`)
   }
   const unassigned = (images || []).filter((i) => !i.room_id && !i.parked)
@@ -198,6 +263,19 @@ export async function buildAndEmit(
     unassigned_images: 0,
     parked_images: (images || []).filter((i) => i.parked).length,
   }
+  if (selectionDriven && selection) {
+    contract.process = selection.process
+    contract.selected_sheet_cards = [...selection.selected_sheet_cards]
+    contract.selected_builders = [...selection.selected_builders]
+    contract.selected_rooms = [...selection.selected_rooms]
+    contract.pinned_standards = pinned
+  } else if (selection?.selected_builders.length) {
+    // builders added to a playbook-driven contract: additive only. It names no sheet cards and no process,
+    // so its work order is still compiled from the playbook it was emitted under.
+    contract.selected_builders = [...selection.selected_builders]
+    contract.pinned_standards = pinned
+    if (selection.selected_rooms.length) contract.selected_rooms = [...selection.selected_rooms]
+  }
   const briefMd = buildBriefMd(contract)
 
   // contract v2: same rows, typed. Built after v1 and never allowed to change or block it.
@@ -217,7 +295,7 @@ export async function buildAndEmit(
   // ---- REPEAT GUARD (flag 52) ----
   // A press that would write exactly what the last emission holds writes nothing: no new version, no second message.
   const v2Missing = v2.ok ? null : v2.errors
-  const last = await emissionAt(supabase, projectId, project.emitted_version || 0)
+  const last = lastRow
   const unchanged = last && sameAsEmitted(last, contract, v2.contract, v2Missing) ? { version: last.version, emitted_at: last.emitted_at ?? null } : null
 
   if (opts.dryRun) {
@@ -294,6 +372,15 @@ export async function buildAndEmit(
   if (portalUrl && portalKey) {
     try {
       const v2InlineJson = v2.ok && v2.contract ? `\n\n\`\`\`json\n${JSON.stringify(v2.contract)}\n\`\`\`` : ''
+      // the handoff says what the contract compiles: the compiler reads the lists on the contract itself
+      const packageLine = selectionDriven && selection
+        ? ` Package: ${contract.process} — ${describeSelection(selection)}. Compile ONLY the phases picked for it: the contract's selected_sheet_cards, selected_builders and selected_rooms say which, and pinned_standards holds the version of every standard it pins.`
+        : contract.selected_builders?.length
+          ? ` Builders added to this contract (selected_builders): ${contract.selected_builders.join(', ')} — their standards are pinned in pinned_standards.`
+          : ''
+      const reviewedLine = selectionDriven
+        ? 'Rooms in this package reviewed, blocking questions in this package resolved, images assigned.'
+        : 'Every room reviewed, blocking questions resolved, images assigned.'
       const res = await fetch(`${portalUrl}/rest/v1/portal_messages`, {
         method: 'POST',
         headers: {
@@ -307,7 +394,7 @@ export async function buildAndEmit(
           org_id: '1c466ccb-ef35-4ba4-bf00-5fcabf20edec',
           sender_type: 'user',
           sender_name: 'WorkOrderUI',
-          content: `📋 **Intent contract v${version} for ${project.name} locked & emitted.** Every room reviewed, blocking questions resolved, images assigned. Fetch the contract: GET /api/contract/${projectId}?version=${version} (header x-prefill-secret) — intent.json + BRIEF.md inside. Compile the work order from it per the runbook. Do NOT set approved:true until Mitch says go in-thread.${v2Line}${v2InlineJson}`,
+          content: `📋 **Intent contract v${version} for ${project.name} locked & emitted.** ${reviewedLine} Fetch the contract: GET /api/contract/${projectId}?version=${version} (header x-prefill-secret) — intent.json + BRIEF.md inside. Compile the work order from it per the runbook.${packageLine} Do NOT set approved:true until Mitch says go in-thread.${v2Line}${v2InlineJson}`,
           attachments: [],
           metadata: {},
           processed: false,

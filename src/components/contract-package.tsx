@@ -1,0 +1,370 @@
+'use client'
+
+import { useState, type ReactNode } from 'react'
+import { EmitButton } from '@/components/emit-button'
+import {
+  CUSTOM,
+  D1_BUILD,
+  describeSelection,
+  needsRooms,
+  resolveSelection,
+  type ContractSelection,
+} from '@/lib/contract-selection'
+
+// The package picker of Lock & Emit (2026-12-13, Michael via Blueprint): which sheet cards, builders
+// and rooms this contract compiles. The ticks are held here and posted with the emit button as hidden
+// fields; the server checks every key again against the project's own process — this page can only
+// offer what lib/contract-selection.ts allows for that process.
+//
+// The quick-approve form and the notes under the button are rendered by the server and passed in as
+// slots. The lock gates are drawn here from the counts the page read, so they follow the rooms ticked
+// for the package.
+
+export type PackageCard = { key: string; title: string; sheets: string[]; note: string; standards: PinnedRef[] }
+export type PackageBuilder = { key: string; title: string; note: string; standards: PinnedRef[] }
+/** a standard a card or builder pins, at the version live now. version null = not in the library */
+export type PinnedRef = { slug: string; version: number | null }
+export type PackageRoom = { section_code: string; name: string; review_state: string; blocking: number }
+/** the counts behind the lock gates of a selection-driven contract */
+export type GateCounts = { houseBlocking: number; totalBlocking: number; unassignedImages: number }
+
+type Props = {
+  projectId: string
+  processKey: string
+  /** the emit action and the process switch: server actions, passed down as references */
+  emit: (formData: FormData) => void | Promise<void>
+  switchProcess: (formData: FormData) => void | Promise<void>
+  /** what this process lets a person pick */
+  cards: PackageCard[]
+  builders: PackageBuilder[]
+  /** what is ticked to start with: the pre-loaded Draft 1 core set, or the last emission's package */
+  defaults: ContractSelection | null
+  rooms: PackageRoom[]
+  /** true while the lock gates pass for the package the page starts from */
+  gatesPass: boolean
+  /** given for a Draft 1 core set or Custom contract: the gates then follow the rooms ticked here */
+  gateCounts: GateCounts | null
+  /** the emission that already holds the starting package, when one does: the button then offers to lock the next version anyway */
+  current: { version: number } | null
+  nextVersion: number
+  /** server-rendered: the lock gates of a contract that is not selection-driven */
+  gates: ReactNode
+  /** server-rendered: the one-press approval of the unreviewed rooms */
+  quickApprove: ReactNode
+  /** server-rendered: the non-blocking notes shown under the main button */
+  warnings: ReactNode
+  /** server-rendered: the fixed explanation under it all */
+  footer: ReactNode
+}
+
+const isHouse = (code: string) => code.toUpperCase() === 'HOUSE'
+
+export function ContractPackage({
+  projectId,
+  processKey,
+  emit,
+  switchProcess,
+  cards,
+  builders,
+  defaults,
+  rooms,
+  gatesPass,
+  gateCounts,
+  current,
+  nextVersion,
+  gates,
+  quickApprove,
+  warnings,
+  footer,
+}: Props) {
+  const [pickedCards, setCards] = useState<string[]>(defaults?.selected_sheet_cards || [])
+  const [pickedBuilders, setBuilders] = useState<string[]>(defaults?.selected_builders || [])
+  const [pickedRooms, setRooms] = useState<string[]>(defaults?.selected_rooms || [])
+
+  const selectionDriven = processKey === D1_BUILD || processKey === CUSTOM
+  const byRooms = needsRooms({ selected_sheet_cards: pickedCards, selected_builders: pickedBuilders })
+
+  const toggle = (kind: 'card' | 'builder' | 'room', key: string) => {
+    const flip = (list: string[]) => (list.includes(key) ? list.filter((k) => k !== key) : [...list, key])
+    if (kind === 'room') {
+      setRooms(flip(pickedRooms))
+      return
+    }
+    const nextCards = kind === 'card' ? flip(pickedCards) : pickedCards
+    const nextBuilders = kind === 'builder' ? flip(pickedBuilders) : pickedBuilders
+    setCards(nextCards)
+    setBuilders(nextBuilders)
+    // rooms only go with room-by-room work: unticking the last of it drops the rooms with it
+    if (!needsRooms({ selected_sheet_cards: nextCards, selected_builders: nextBuilders })) setRooms([])
+  }
+
+  // ---- the lock gates of a selection-driven contract: its rooms (and the house), the blocking questions
+  // on them, and the images. The rooms it does not touch are not reviewed for it and hold nothing up. ----
+  const gatedRooms = rooms.filter((r) => isHouse(r.section_code) || pickedRooms.includes(r.section_code))
+  const others = rooms.length - gatedRooms.length
+  const unreviewedIn = gatedRooms.filter((r) => r.review_state === 'unreviewed')
+  const blockingIn =
+    (gateCounts?.houseBlocking || 0) +
+    rooms.filter((r) => !isHouse(r.section_code) && pickedRooms.includes(r.section_code)).reduce((n, r) => n + r.blocking, 0)
+  const packageGates = gateCounts
+    ? [
+        {
+          label: 'Rooms in this package reviewed',
+          ok: unreviewedIn.length === 0,
+          detail: `${gatedRooms.length - unreviewedIn.length}/${gatedRooms.length} reviewed · ${others} other ${others === 1 ? 'room' : 'rooms'} not in this package`,
+        },
+        {
+          label: 'Blocking questions in this package answered',
+          ok: blockingIn === 0,
+          detail:
+            `${blockingIn} unresolved in this package` +
+            (gateCounts.totalBlocking > blockingIn ? ` · ${gateCounts.totalBlocking - blockingIn} outside it` : ''),
+        },
+        { label: 'All images assigned or parked', ok: gateCounts.unassignedImages === 0, detail: `${gateCounts.unassignedImages} unassigned` },
+      ]
+    : null
+  const gatesMet = packageGates ? packageGates.every((g) => g.ok) : gatesPass
+
+  // the same package rules the server applies, so the button says why before anything is sent
+  const check = resolveSelection(processKey, { cards: pickedCards, builders: pickedBuilders, rooms: pickedRooms }, { rooms: rooms.map((r) => r.section_code), last: null })
+  const errors = check.ok ? [] : check.errors
+  const summary = describeSelection({ selected_sheet_cards: pickedCards, selected_builders: pickedBuilders, selected_rooms: pickedRooms })
+  const hasPicker = cards.length > 0 || builders.length > 0
+
+  // what the emit button posts: one hidden field per ticked key
+  const hidden = (
+    <>
+      {pickedCards.map((k) => (
+        <input key={'c' + k} type="hidden" name="card" value={k} />
+      ))}
+      {pickedBuilders.map((k) => (
+        <input key={'b' + k} type="hidden" name="builder" value={k} />
+      ))}
+      {pickedRooms.map((k) => (
+        <input key={'r' + k} type="hidden" name="room" value={k} />
+      ))}
+    </>
+  )
+  const blocked = !gatesMet || errors.length > 0
+  const blockedLabel = !gatesMet ? 'Gates not met — finish the review first' : 'Pick what this package should run'
+  const gateRow = (g: { label: string; ok: boolean; detail: string }) => (
+    <div key={g.label} className={'card flex items-center justify-between gap-3 p-4 ' + (g.ok ? '' : 'border-red-900/60')}>
+      <div className="flex items-center gap-3 min-w-0">
+        <span className={'flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs ' + (g.ok ? 'bg-emerald-900/60 text-emerald-300' : 'bg-red-900/60 text-red-300')}>
+          {g.ok ? '✓' : '✗'}
+        </span>
+        <span className="text-sm font-medium text-slate-100">{g.label}</span>
+      </div>
+      <span className="text-xs text-slate-500 text-right shrink-0">{g.detail}</span>
+    </div>
+  )
+
+  const pins = (standards: PinnedRef[]) => (
+    <span className="flex flex-wrap gap-1 mt-1">
+      {standards.map((s) => (
+        <span
+          key={s.slug}
+          className={'pill ' + (s.version == null ? 'pill-red' : 'pill-outline')}
+          title={s.version == null ? 'Not in the standards library — the lock refuses it until it is pushed' : 'Pinned in the contract at the version live when it is locked'}
+        >
+          {s.slug}
+          {s.version == null ? ' — missing' : ' v' + s.version}
+        </span>
+      ))}
+      {standards.length === 0 && <span className="text-[11px] text-slate-600">no pinned standard named yet</span>}
+    </span>
+  )
+  const row = (on: boolean, onChange: () => void, body: ReactNode) => (
+    <label className="flex items-start gap-3 px-3 py-2.5 rounded-lg border border-bh-border/60 hover:border-gold/40 transition-colors cursor-pointer">
+      <input type="checkbox" checked={on} onChange={onChange} className="mt-0.5 h-4 w-4 shrink-0 accent-amber-400" />
+      <span className="min-w-0 flex-1">{body}</span>
+    </label>
+  )
+
+  return (
+    <div className="space-y-8">
+      {hasPicker && (
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="section-title">Package — what this contract runs</h2>
+            {/* the Draft 1 core set and the Custom Contract are the two packages of one project: switch any time */}
+            {selectionDriven && (
+              <span className="flex flex-wrap items-center gap-1 text-xs">
+                <span className="text-slate-500 mr-1">Package</span>
+                <form action={switchProcess}>
+                  <input type="hidden" name="process" value={D1_BUILD} />
+                  <input type="hidden" name="back" value={`/projects/${projectId}/emit`} />
+                  <button type="submit" disabled={processKey === D1_BUILD} className={processKey === D1_BUILD ? 'btn-secondary-sm border-gold text-gold-light' : 'btn-secondary-sm'}>
+                    Draft 1 core set
+                  </button>
+                </form>
+                <form action={switchProcess}>
+                  <input type="hidden" name="process" value={CUSTOM} />
+                  <input type="hidden" name="back" value={`/projects/${projectId}/emit`} />
+                  <button type="submit" disabled={processKey === CUSTOM} className={processKey === CUSTOM ? 'btn-secondary-sm border-gold text-gold-light' : 'btn-secondary-sm'}>
+                    Custom — pick cards
+                  </button>
+                </form>
+              </span>
+            )}
+          </div>
+          {selectionDriven && (
+            <p className="text-sm text-slate-400 leading-relaxed">
+              {processKey === D1_BUILD
+                ? '0 to Draft 1: the five core Draft 1 sheet cards are pre-loaded, with the site plan as an optional toggle. Blueprint compiles only what is ticked here.'
+                : 'Custom Contract: tick only the cards, builders and rooms this run should do — a surgical or partial run, nothing else.'}
+            </p>
+          )}
+          {cards.length > 0 && (
+            <div className="space-y-1.5">
+              <h3 className="text-xs uppercase tracking-wide text-slate-500">Sheet / page cards</h3>
+              <div className="space-y-1.5">
+                {cards.map((c) =>
+                  row(
+                    pickedCards.includes(c.key),
+                    () => toggle('card', c.key),
+                    <>
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium text-white">{c.title}</span>
+                        {c.sheets.map((s) => (
+                          <span key={s} className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-bh-card text-slate-400">
+                            {s}
+                          </span>
+                        ))}
+                      </span>
+                      {c.note && <span className="block text-xs text-slate-500 mt-0.5">{c.note}</span>}
+                      {pins(c.standards)}
+                    </>
+                  )
+                )}
+              </div>
+            </div>
+          )}
+
+          {builders.length > 0 && (
+            <div className="space-y-1.5">
+              <h3 className="text-xs uppercase tracking-wide text-slate-500">Builders — model &amp; cross-sheet</h3>
+              <p className="text-xs text-slate-600">Builders work on the 3D model, schedules and assets rather than one sheet. Unticked = not part of this contract.</p>
+              <div className="space-y-1.5">
+                {builders.map((b) =>
+                  row(
+                    pickedBuilders.includes(b.key),
+                    () => toggle('builder', b.key),
+                    <>
+                      <span className="text-sm font-medium text-white">{b.title}</span>
+                      <span className="block text-xs text-slate-500 mt-0.5">{b.note}</span>
+                      {pins(b.standards)}
+                    </>
+                  )
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* rooms go with room-by-room work only: the interior room sheets and the targeted 3D room builder */}
+          {byRooms ? (
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs uppercase tracking-wide text-slate-500">Rooms for the room-by-room work</h3>
+                <span className="flex gap-1.5">
+                  <button type="button" onClick={() => setRooms(rooms.map((r) => r.section_code))} className="text-[11px] text-gold-light hover:underline">
+                    All rooms
+                  </button>
+                  <button type="button" onClick={() => setRooms([])} className="text-[11px] text-slate-500 hover:text-slate-300 hover:underline">
+                    Clear
+                  </button>
+                </span>
+              </div>
+              {rooms.length === 0 ? (
+                <p className="text-xs text-amber-300/80">This project has no rooms on its board yet, so room-by-room work has nothing to work on.</p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {rooms.map((r) => {
+                    const on = pickedRooms.includes(r.section_code)
+                    return (
+                      <button
+                        key={r.section_code}
+                        type="button"
+                        onClick={() => toggle('room', r.section_code)}
+                        aria-pressed={on}
+                        className={'px-2.5 py-1 rounded-md border text-xs transition-colors ' + (on ? 'border-gold bg-gold/15 text-gold-light' : 'border-bh-border text-slate-400 hover:border-slate-500')}
+                      >
+                        <span className="font-mono">{r.section_code}</span> {r.name}
+                        {r.review_state === 'unreviewed' && <span className="ml-1.5 text-[10px] text-amber-400">unreviewed</span>}
+                        {r.blocking > 0 && <span className="ml-1.5 text-[10px] text-red-400">{r.blocking} blocking</span>}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+              <p className="text-xs text-slate-600">Only these rooms are compiled room by room, and only they (with the house) have to be reviewed before the lock.</p>
+            </div>
+          ) : (
+            selectionDriven && <p className="text-xs text-slate-600">Rooms: none. Tick Interior Room Sheets or the Targeted 3D Room Builder to pick rooms.</p>
+          )}
+
+          <div className="text-sm">
+            <span className="text-slate-300 font-medium">This package: </span>
+            <span className="text-slate-400">{summary}</span>
+            {errors.map((e) => (
+              <div key={e} className="text-amber-300 mt-1">
+                ⚠ {e}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {packageGates ? (
+        <section className="space-y-3">
+          <h2 className="section-title">Lock Gates</h2>
+          {packageGates.map(gateRow)}
+          {quickApprove}
+        </section>
+      ) : (
+        gates
+      )}
+
+      <section className="space-y-3">
+        {current ? (
+          <div className="card p-5 space-y-4 border-amber-800/60 bg-amber-950/20">
+            <div className="space-y-1">
+              <div className="font-semibold text-amber-200">Contract v{current.version} is saved — ready to lock Contract v{nextVersion}</div>
+              <div className="text-xs text-slate-300 leading-relaxed">
+                Click below to lock <span className="font-semibold text-gold-light">Contract v{nextVersion}</span> with all latest standards, compiled learnings, and active
+                decision lines. This ensures Blueprint and all Revit workers run against the exact pinned rules.
+                {hasPicker && ' Change the package above first if this run should do something else.'}
+              </div>
+            </div>
+            <form action={emit}>
+              <input type="hidden" name="project_id" value={projectId} />
+              <input type="hidden" name="again" value="1" />
+              {hidden}
+              <EmitButton
+                enabled={!blocked}
+                label={blocked ? blockedLabel : `Lock & Emit Contract v${nextVersion}`}
+                busy={`Locking & Emitting Contract v${nextVersion}…`}
+                className={`w-full ${blocked ? 'btn-secondary cursor-not-allowed opacity-50' : 'btn-primary'} !py-3 font-semibold text-sm`}
+              />
+            </form>
+          </div>
+        ) : (
+          <>
+            <form action={emit}>
+              <input type="hidden" name="project_id" value={projectId} />
+              {hidden}
+              <EmitButton
+                enabled={!blocked}
+                label={blocked ? blockedLabel : `Lock & Emit contract v${nextVersion}`}
+                busy={`Emitting contract v${nextVersion}…`}
+                className={`w-full ${blocked ? 'btn-secondary cursor-not-allowed opacity-50' : 'btn-primary'} !py-3`}
+              />
+            </form>
+            {warnings}
+          </>
+        )}
+        {footer}
+      </section>
+    </div>
+  )
+}

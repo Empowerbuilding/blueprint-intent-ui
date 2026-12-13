@@ -51,6 +51,25 @@ The smoke test needs no network and no credentials. It proves pages render and a
 ## Processes (2026-11-17)
 A project follows one process (table `intent_processes`, column `intent_projects.process`, default `d1_to_d2`). The process picks the stage pack Blueprint compiles the work order from (`stages/<key>/` in Blueprint's workspace). It is picked in the New project form and can be changed on the project page until the first Lock & Emit. The dropdown starts empty and is required, and the action refuses a create with no process from the list: the process is chosen by a person before anything starts on the project. For the same reason `POST /api/prefill` never creates a project: a push for a project that is not in the app answers 404 with `code: project_not_created` and writes nothing (2026-11-17). A new process is a row in `intent_processes` (a migration), not a code change. `status`: `live` = an accepted stage pack exists; `draft` = the playbook is written but not accepted, a project can be filed under it and no work order is compiled yet. Machine read: `GET /api/processes` (x-prefill-secret); `GET /api/projects` answers `process` per project. The pages after the picker (room board, Lock & Emit, 2D, build) are still the Draft 1 to Draft 2 steps: a project on another process is told so on its page.
 
+## Packages: the Draft 1 core set and the Custom Contract (2026-12-13)
+Two processes have no stage pack — `d1_build` ("0 to Draft 1 (Core D1 Set)", the five core Draft 1 sheet cards pre-loaded and the site plan as an optional toggle) and `custom` ("Custom Contract (Pick Sheets & Builders)", any subset) — and the eight builders can also be added to a `d1_to_d2` / `d2_to_d3` contract. The contract itself says what to compile. `intent.json` of a `d1_build` or `custom` contract carries:
+
+```
+process                  "d1_build" | "custom"
+selected_sheet_cards[]   keys of SHEET_CARDS in src/lib/contract-selection.ts (13 page cards: a100, a100-1, a100-2, a101, a102, a103, a105-a106, a106-4, a106-6-8, a107, a108-1, a109-1, a110)
+selected_builders[]      keys of BUILDERS there (builder-model-tightener, builder-opening-schedule, builder-material-enscape, builder-site-grading, builder-room-program-frank, builder-interior-room-3d, builder-hybrid-framing-check, builder-set-qa-packager)
+selected_rooms[]         room numbers (section_code) of the rooms picked for room-by-room work; [] = none
+pinned_standards[]       {slug, version} of every standard the picked cards and builders pin, at the version live when the contract was locked
+```
+
+A `d1_to_d2` / `d2_to_d3` contract with builders added carries only `selected_builders`, `pinned_standards` and (with the Targeted 3D Room Builder) `selected_rooms`: it names no sheet cards and no process, so its work order still comes from its playbook. In every case Blueprint's work-order compiler reads the lists and compiles only those phases.
+
+- Lock & Emit shows the picker (`src/components/contract-package.tsx`): sheet cards, builders, rooms. What a process offers, the starting package, and every check is in `src/lib/contract-selection.ts`; the server checks every posted key again.
+- The lock gates of a `d1_build` / `custom` contract look at its package: the picked rooms, the house rows, the house-level blocking questions, and the images. The other rooms are not reviewed for a package and hold nothing up (`src/lib/emit-core.ts`); the progress tracker follows (flow `package`).
+- A pinned standard that is not in `intent_standards` refuses the lock — the runner hard-stops on a missing pin, so a contract never leaves with one.
+- A project can switch between `d1_build` and `custom` at any time, after a lock included: each contract names its own package. Any other process is set at the first Lock & Emit.
+- Rows: migration `20261213073000`. Both start `draft` and work end to end; they are marked `live` once Blueprint confirms its compiler reads the selection.
+
 ## Model scan → room board (the intake flow)
 
 The room board should be born from the **actual model**, not a template. Before any intent capture, run the intake scan and push it:
