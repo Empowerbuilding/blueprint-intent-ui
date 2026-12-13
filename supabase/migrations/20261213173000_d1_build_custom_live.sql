@@ -1,0 +1,12 @@
+-- D1 BUILD + CUSTOM CONTRACT LIVE (2026-12-13). The two processes added this morning (20261213073000) go from draft to live.
+-- WHY: Blueprint's work-order compiler refuses to compile a contract whose process is still draft. The first real Custom
+-- Contract (Conway D1, v1, 10:26:39Z — 6 sheet cards, 10 pinned standards, contract itself complete) was therefore never
+-- compiled, and the sheets that followed did not come from the contract pipeline. Draft was the wrong status to ship them in.
+-- PUT IN SERVICE ON: Michael, barnhaus-codie-intent-app 2026-12-13 17:23:45Z ("We did a contract and it didn't even work even
+--   after emission"); Blueprint, blueprint-michael 17:23:39Z ("Have Codie promote custom … from draft … to accepted").
+-- What live does NOT mean yet: the compiler also needs Blueprint's stage pack (stages/custom/, stages/d1_build/) to route the
+-- contract's selected_sheet_cards + selected_builders into phases. Until Blueprint syncs those packs, a compile still stops
+-- on the missing pack — which is Blueprint's lane.
+-- Idempotent: a second run changes nothing. Nothing else changes.
+-- To take it back: update public.intent_processes set status = 'draft' where key in ('d1_build', 'custom');
+update public.intent_processes set status = 'live' where key in ('d1_build', 'custom') and status = 'draft';
