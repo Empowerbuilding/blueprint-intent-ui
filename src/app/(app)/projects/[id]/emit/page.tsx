@@ -318,6 +318,19 @@ export default async function EmitPage({
     </>
   )
 
+  // A contract can be locked under a process that is not live yet, but nothing runs from it: Blueprint
+  // compiles no work order for a draft process (2026-12-13, Conway D1 v1). Said here, at the button.
+  const draftNotice =
+    proc.status === 'draft' ? (
+      <div className="bg-red-950/40 border border-red-900/70 rounded-lg px-4 py-3 text-sm text-red-200 space-y-1">
+        <div className="font-semibold">This process is not live yet, so nothing will run from this contract.</div>
+        <div>
+          You can still lock and emit it, but no work order is compiled for a process until it is marked live. Have it marked
+          live first{(project.emitted_version || 0) === 0 ? ' — or pick a live process for this project on its page before the first lock' : ''}.
+        </div>
+      </div>
+    ) : null
+
   return (
     <main>
       <UnsavedGuard />
@@ -393,6 +406,7 @@ export default async function EmitPage({
           quickApprove={quickApprove}
           warnings={warnings}
           footer={footer}
+          draftNotice={draftNotice}
         />
 
         <section id="typed" className="space-y-3 scroll-mt-24">

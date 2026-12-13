@@ -55,6 +55,8 @@ type Props = {
   warnings: ReactNode
   /** server-rendered: the fixed explanation under it all */
   footer: ReactNode
+  /** server-rendered: the warning for a process that is not live yet (nothing runs from its contract) */
+  draftNotice?: ReactNode
 }
 
 const isHouse = (code: string) => code.toUpperCase() === 'HOUSE'
@@ -76,6 +78,7 @@ export function ContractPackage({
   quickApprove,
   warnings,
   footer,
+  draftNotice,
 }: Props) {
   const [pickedCards, setCards] = useState<string[]>(defaults?.selected_sheet_cards || [])
   const [pickedBuilders, setBuilders] = useState<string[]>(defaults?.selected_builders || [])
@@ -314,6 +317,8 @@ export function ContractPackage({
           </div>
         </section>
       )}
+
+      {draftNotice}
 
       {packageGates ? (
         <section className="space-y-3">
