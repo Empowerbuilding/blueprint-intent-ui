@@ -337,7 +337,7 @@ export default async function EmitPage({
   // picked sheet cards are checked in the picker as they are ticked. A refused contract is never emitted,
   // so it is no longer possible to lock one that nothing will run from (Conway D1 v1, 2026-12-13).
   const notLive = processNotLiveReason(proc.status, proc.title)
-  const noPack = notLive ? null : processWithoutPackReason(proc.pack_version, proc.key, proc.title)
+  const noPack = notLive ? null : processWithoutPackReason(proc)
   const serverRefusals = [...(notLive ? [notLive] : []), ...(noPack ? [noPack] : []), ...typedContractReasons(v2.errors)]
 
   return (

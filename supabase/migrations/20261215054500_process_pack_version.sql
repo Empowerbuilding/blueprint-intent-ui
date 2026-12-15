@@ -9,8 +9,11 @@
 --   The repository holds a copy of each (stages/<key>/pack.json).
 -- WHAT IT DOES NOT DO: a pack that moves to a newer version after this needs another migration, or an update by hand, to
 --   record it. Nothing in the app records a pack version.
--- Idempotent: a second run changes nothing. The column is added only when it is missing, and each version is written
---   only where none is recorded yet, so a later version is never set back.
+-- THE CHECK AT THE END (second correction, ref exec-step1c-fix2-20261215-0003): when a process that is live still has
+--   no pack version after the lines below, this migration stops with an error. The deploy then stops here, instead
+--   of refusing someone's emit later.
+-- Idempotent: a second run changes nothing. The column is added only when it is missing, each version is written
+--   only where none is recorded yet (so a later version is never set back), and the check finds nothing to stop on.
 -- To take it back: alter table public.intent_processes drop column if exists pack_version;
 alter table public.intent_processes add column if not exists pack_version integer;
 
@@ -26,3 +29,18 @@ update public.intent_processes set pack_version = 1 where key = 'd2_to_d3' and s
 update public.intent_processes set pack_version = 3 where key = 'eng_frame' and status = 'live' and pack_version is null;
 update public.intent_processes set pack_version = 3 where key = 'eng_frame_lite' and status = 'live' and pack_version is null;
 update public.intent_processes set pack_version = 4 where key = 'study_set' and status = 'live' and pack_version is null;
+
+-- The check: a process that is live and still has no pack version stops this migration with an error.
+do $$
+declare
+  missing text;
+begin
+  select string_agg(key, ', ' order by sort)
+    into missing
+    from public.intent_processes
+    where status = 'live' and pack_version is null;
+
+  if missing is not null then
+    raise exception 'process pack version (20261215054500): live processes without a pack version after this migration: %', missing;
+  end if;
+end $$;

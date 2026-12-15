@@ -271,11 +271,12 @@ test('room lock: the same for an unlock, and the engine was asked once', () =>
     eq([body.error, (globalThis.__codieEngineCalls || []).length], ['The engine unlocked room B3, but the board could not record it: connection lost. Press it again; reload the canvas if the room looks unchanged.', 1])
   }, TWO_PROJECTS))
 
-test('room lock: when the board has no row for the room, the route answers with an error, not 200', () =>
+// (Second correction, 15 December 2026: the engine holds rooms that are not board rooms, such as A400. A lock of
+// such a room is not an error: the route answers 200 with the engine's answer, and the board is left alone.)
+test('room lock: a room with no board row is locked as before, 200 with the engine\'s answer', () =>
   withApp(async (db) => {
-    const res = await lock('B9', { status: 'approved', by: 'design-intent-ui', projectId: 'p1' })
-    const body = await jsonOf(res)
-    eq([res.status, body.ok, body.error, db.rows('intent_rooms').map((r) => r.review_state)], [500, false, 'The engine locked room B9, but the board could not record it: the board has no row for room B9 in this project. Press it again; reload the canvas if the room looks unchanged.', ['confirmed', 'confirmed']])
+    const res = await lock('A400', { status: 'approved', by: 'design-intent-ui', projectId: 'p1' })
+    eq([res.status, await jsonOf(res), db.rows('intent_rooms').map((r) => r.review_state), (globalThis.__codieEngineCalls || []).length], [200, { id: 'A400', status: 'approved', locked: false }, ['confirmed', 'confirmed'], 1])
   }, TWO_PROJECTS))
 
 test('room lock: a lock the board records is answered as before', () =>

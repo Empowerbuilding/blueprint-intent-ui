@@ -15,10 +15,15 @@ export type ProcessRow = {
   // (Mitch 2026-11-20 07:33Z: "for engineerering it shoudlnt have to scan the rooms though why is it in ui")
   board: 'rooms' | 'frame'
   has_2d: boolean
-  // The version of the stage pack a work order of this process is compiled from (stages/<key>/pack.json in
-  // this repository; migration 20261215054500). Empty until it is recorded. Lock & Emit refuses a contract
-  // from a live process while it is empty (src/lib/emit-refusals.ts).
+  // The version of the stage pack a work order of this process is compiled from (migration 20261215054500).
+  // Blueprint compiles from its own working copy of the pack; this repository holds a copy of it under
+  // stages/<key>/pack.json. Empty until it is recorded. Lock & Emit refuses a contract from a live process
+  // while it is empty (src/lib/emit-refusals.ts).
   pack_version: number | null
+  // false when the pack version could not be read (a lost connection, or an app answering before the migration
+  // has run). pack_version is then null as well, but that says nothing was read, not that nothing is recorded:
+  // an emit then says that the pack version could not be read (work order of 14 December 2026, second correction).
+  packVersionRead: boolean
 }
 
 export type ProcessShape = { board: 'rooms' | 'frame'; has2d: boolean }
@@ -59,7 +64,8 @@ export const DEFAULT_PROCESS = 'd1_to_d2'
 // What the pages fall back to when the table cannot be read (before the migration has run, or a read error):
 // the one process that has always existed, so no page breaks and no project loses its label.
 export const FALLBACK_PROCESSES: ProcessRow[] = [
-  { key: 'd1_to_d2', title: 'Draft 1 to Draft 2', description: '', status: 'live', sort: 10, board: 'rooms', has_2d: true, pack_version: null },
+  // the table could not be read, so neither could the pack version
+  { key: 'd1_to_d2', title: 'Draft 1 to Draft 2', description: '', status: 'live', sort: 10, board: 'rooms', has_2d: true, pack_version: null, packVersionRead: false },
 ]
 
 // The shape a process has when the table does not say (a database read before migration 20261120073600 has run):
@@ -68,15 +74,17 @@ const SHAPE_WHEN_NOT_SAID: Record<string, { board: 'rooms' | 'frame'; has_2d: bo
   eng_frame: { board: 'frame', has_2d: false },
 }
 
-type RawProcess = Omit<ProcessRow, 'board' | 'has_2d' | 'pack_version'> & { board?: unknown; has_2d?: unknown; pack_version?: unknown }
+type RawProcess = Omit<ProcessRow, 'board' | 'has_2d' | 'pack_version' | 'packVersionRead'> & { board?: unknown; has_2d?: unknown; pack_version?: unknown }
 
-function withShape(r: RawProcess): ProcessRow {
+/** `packVersionRead` false = the row was read without the pack version (loadProcesses says when) */
+function withShape(r: RawProcess, packVersionRead = false): ProcessRow {
   const fb = SHAPE_WHEN_NOT_SAID[r.key] || { board: 'rooms' as const, has_2d: true }
   return {
     ...r,
     board: r.board === 'frame' || r.board === 'rooms' ? r.board : fb.board,
     has_2d: typeof r.has_2d === 'boolean' ? r.has_2d : fb.has_2d,
     pack_version: typeof r.pack_version === 'number' ? r.pack_version : null,
+    packVersionRead,
   }
 }
 
@@ -97,14 +105,16 @@ export async function loadProcesses(supabase: unknown): Promise<ProcessRow[]> {
       return null
     }
   }
-  // the shape columns first, then the pack version; a database that does not have a column yet is read without it,
-  // so no page breaks
-  const rows =
-    (await read('key, title, description, status, sort, board, has_2d, pack_version')) ??
-    (await read('key, title, description, status, sort, board, has_2d')) ??
-    (await read('key, title, description, status, sort'))
+  // One read with every column, the pack version included.
+  const whole = await read('key, title, description, status, sort, board, has_2d, pack_version')
+  if (whole && whole.length > 0) return whole.map((r) => withShape(r, true))
+  // The pack version could not be read: a lost connection, or an app answering before migration 20261215054500
+  // has run. The processes are then read without it, so no page breaks. Every row says that the pack version
+  // was not read (packVersionRead), so an emit says "the pack version could not be read; try again" and not
+  // that none is recorded.
+  const rows = (await read('key, title, description, status, sort, board, has_2d')) ?? (await read('key, title, description, status, sort'))
   if (!rows || rows.length === 0) return FALLBACK_PROCESSES
-  return rows.map(withShape)
+  return rows.map((r) => withShape(r, false))
 }
 
 export function processOf(processes: ProcessRow[], key: string | null | undefined): ProcessRow {

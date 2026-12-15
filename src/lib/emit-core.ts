@@ -124,7 +124,7 @@ export async function buildAndEmit(
   if (processNotLive) return { ok: false, errors: [processNotLive] }
   // A live process with no pack version recorded gets no work order compiled either: the compiler stops on
   // the missing pack (work order of 14 December 2026, third part, change 9).
-  const noPack = processWithoutPackReason(proc.pack_version, proc.key, proc.title)
+  const noPack = processWithoutPackReason(proc)
   if (noPack) return { ok: false, errors: [noPack] }
 
   const { data: rooms } = await supabase
