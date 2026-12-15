@@ -37,4 +37,14 @@ test('test support: the stand-in file is removed when the test process ends', as
   eq([child.status, pid.length > 0, existsSync(path.join(tmpdir(), 'codie-own-stubs-' + pid + '.json'))], [0, true, false])
 })
 
+// Third part of the work order of 14 December 2026, change 7: a test reads what the repository says, not
+// what is inside a dependency's own folder, so an upgrade cannot fail `npm test` and stop a deploy.
+test("tests: no test reads inside a dependency's own folder", async () => {
+  const { readdirSync, readFileSync } = await import('node:fs')
+  const here = new URL('../', import.meta.url)
+  const inside = ['node' + '_modules', 'next/' + 'dist/']
+  const files = ['tests', 'test-support'].flatMap((dir) => readdirSync(new URL(dir + '/', here)).filter((f) => f.endsWith('.mjs')).map((f) => dir + '/' + f))
+  eq(files.filter((f) => inside.some((needle) => readFileSync(new URL(f, here), 'utf8').includes(needle))), [])
+})
+
 await run()

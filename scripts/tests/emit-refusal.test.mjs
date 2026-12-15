@@ -4,7 +4,7 @@
 import { test, eq, ok, run } from '../test-support/runner.mjs'
 import { createFakeDb } from '../test-support/fake-db.mjs'
 import { emitSeed, ticked, setEnv } from '../test-support/seeds.mjs'
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 
 const { buildAndEmit } = await import('@/lib/emit-core')
 const { emitRefusals, cardWithoutPageStandardReasons, hasPageStandard } = await import('@/lib/emit-refusals')
@@ -234,7 +234,6 @@ test('pack version: the Lock & Emit page names the pack refusal next to the not-
 test('pack version: the migration adds the column and records, for each process it names, the version of the pack in this repository', () => {
   const sql = readFileSync(new URL('../../supabase/migrations/20261215054500_process_pack_version.sql', import.meta.url), 'utf8')
   const recorded = Object.fromEntries([...sql.matchAll(/set pack_version = (\d+) where key = '([a-z_0-9]+)'/g)].map((m) => [m[2], Number(m[1])]))
-  const packs = readdirSync(new URL('../../stages/', import.meta.url), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)
   const versionOf = (key) => JSON.parse(readFileSync(new URL('../../stages/' + key + '/pack.json', import.meta.url), 'utf8')).pack_version
   eq([/add column if not exists pack_version integer/.test(sql), Object.entries(recorded).map(([key, version]) => [key, version, versionOf(key)])], [true, [['d1_to_d2', 1, 1], ['d2_to_d3', 1, 1], ['eng_frame', 2, 2], ['eng_frame_lite', 1, 1], ['study_set', 4, 4]]])
 })
