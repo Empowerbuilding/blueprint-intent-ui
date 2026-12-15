@@ -9,5 +9,8 @@ const file = () => path.join(os.tmpdir(), 'codie-own-stubs-' + process.pid + '.j
 
 export function standInFor(modules) {
   fs.writeFileSync(file(), JSON.stringify(modules))
-  return () => fs.rmSync(file(), { force: true })
+  // the file goes when the test ends, however it ends; the returned function ends it sooner
+  const end = () => fs.rmSync(file(), { force: true })
+  process.on('exit', end)
+  return end
 }
