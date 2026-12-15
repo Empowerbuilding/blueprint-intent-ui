@@ -4,4 +4,3 @@ export const NextResponse = {
     return new Response(JSON.stringify(body), { status: (init && init.status) || 200, headers: { 'content-type': 'application/json' } })
   },
 }
-export { Response as NextResponseOriginal }

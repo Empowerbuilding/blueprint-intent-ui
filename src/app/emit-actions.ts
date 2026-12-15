@@ -6,21 +6,25 @@ import { redirect } from 'next/navigation'
 import { buildAndEmit } from '@/lib/emit-core'
 import { formSelection } from '@/lib/contract-selection'
 import { analyseStoredImage } from '@/lib/inspo-analyse-run'
+import { reportIfFailed } from '@/app/action-failure'
 
 export async function assignImage(imageId: string, roomId: string | null, projectId: string) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  await supabase
-    .from('intent_inspo_images')
-    .update({ room_id: roomId, parked: roomId === null ? true : false, assigned_by: user?.id ?? null, assigned_at: new Date().toISOString() })
-    .eq('id', imageId)
+  if (
+    await reportIfFailed(
+      'The picture assignment',
+      await supabase.from('intent_inspo_images').update({ room_id: roomId, parked: roomId === null ? true : false, assigned_by: user?.id ?? null, assigned_at: new Date().toISOString() }).eq('id', imageId),
+    )
+  )
+    return
   revalidatePath(`/projects/${projectId}/images`)
   revalidatePath(`/projects/${projectId}`)
 }
 
 export async function unassignImage(imageId: string, projectId: string) {
   const supabase = await createClient()
-  await supabase.from('intent_inspo_images').update({ room_id: null, parked: false }).eq('id', imageId)
+  if (await reportIfFailed('Unassigning the picture', await supabase.from('intent_inspo_images').update({ room_id: null, parked: false }).eq('id', imageId))) return
   revalidatePath(`/projects/${projectId}/images`)
 }
 
@@ -33,10 +37,13 @@ export async function assignImageForm(formData: FormData) {
   // '' = unassigned, 'PARK' = explicitly parked, otherwise a room uuid
   const roomId = sel === '' || sel === 'PARK' ? null : sel
   const parked = sel === 'PARK'
-  await supabase
-    .from('intent_inspo_images')
-    .update({ room_id: roomId, parked, assigned_by: user?.id ?? null, assigned_at: new Date().toISOString() })
-    .eq('id', imageId)
+  if (
+    await reportIfFailed(
+      'The picture assignment',
+      await supabase.from('intent_inspo_images').update({ room_id: roomId, parked, assigned_by: user?.id ?? null, assigned_at: new Date().toISOString() }).eq('id', imageId),
+    )
+  )
+    return
   revalidatePath(`/projects/${projectId}/images`)
   revalidatePath(`/projects/${projectId}`)
 }

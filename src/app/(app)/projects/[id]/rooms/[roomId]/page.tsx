@@ -29,6 +29,7 @@ import { Pill } from '@/components/pill'
 import { PageHeader } from '@/components/page-header'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { ActionNotice } from '@/components/action-notice'
 
 // ROOM — two views instead of one long scroll:
 //   Decide     what gets built: decisions and defaults in ONE list, questions,
@@ -418,6 +419,7 @@ export default async function RoomPage({
     <div>
       <UnsavedGuard />
       <main>
+        <ActionNotice />
         <PageHeader
           back={'/projects/' + id}
           backLabel={project?.name}

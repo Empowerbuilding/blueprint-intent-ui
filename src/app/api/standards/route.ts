@@ -1,5 +1,6 @@
 import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { NextResponse, type NextRequest } from 'next/server'
+import { saveStandardVersion } from '@/lib/standards-history'
 
 // /api/standards — machine access to the modeling + construction-docs standards.
 // Auth: x-prefill-secret header (PREFILL_SECRET env) — same as the other machine routes.
@@ -12,7 +13,10 @@ import { NextResponse, type NextRequest } from 'next/server'
 //                                             (never falls back to latest, never summarizes — 2026-12-02).
 // POST /api/standards                      → upsert by slug (Blueprint pushes its own doc
 //                                             updates back so the UI stays current as it learns)
-//   body: { slug, content, title?, description?, category?, note?, source_path?, stage? }
+//   body: { slug, content, expected_version, title?, description?, category?, note?, source_path?, stage? }
+//   expected_version: the version this push was made from — the live version, or 0 for a document that
+//   does not exist yet. Required (work order 14 December 2026): without it a push could overwrite
+//   whatever was live, including an edit made in the app since.
 //   stage: the stage pack the document is a part of (d1_to_d2); a push that does not name one keeps what the document has
 //   categories: modeling | construction_docs | process | components
 
@@ -99,50 +103,41 @@ export async function POST(request: NextRequest) {
   const pushedBy = typeof body.pushed_by === 'string' ? body.pushed_by : 'blueprint'
   // undefined = not sent (an update keeps the document's stage); null or '' = no stage
   const stage = typeof body.stage === 'string' ? body.stage.trim() || null : body.stage === null ? null : undefined
-  const expectedVersion = typeof body.expected_version === 'number' ? body.expected_version : null
-
-  const { data: existing } = await supabase
-    .from('intent_standards')
-    .select('id, version')
-    .eq('slug', slug)
-    .maybeSingle()
-
-  // optimistic concurrency: a push that expects an older version than what's
-  // live means someone edited in the UI in between — refuse instead of clobbering
-  if (existing && expectedVersion != null && expectedVersion !== existing.version) {
+  // every push says which version it was made from: 0 for a document that does not exist yet
+  const expectedVersion = typeof body.expected_version === 'number' && Number.isInteger(body.expected_version) && body.expected_version >= 0 ? body.expected_version : null
+  if (expectedVersion == null) {
     return NextResponse.json(
-      { error: `version conflict: expected v${expectedVersion} but v${existing.version} is live — pull, merge, re-push` },
-      { status: 409 }
+      { error: 'expected_version is required: the version this push was made from (the live version, or 0 for a new document)' },
+      { status: 400 },
     )
   }
 
-  if (existing) {
-    const nextVersion = (existing.version || 1) + 1
-    const { error: updErr } = await supabase
-      .from('intent_standards')
-      .update({ content, category, title, description, source_path: sourcePath, version: nextVersion, updated_at: new Date().toISOString(), ...(stage !== undefined ? { stage } : {}) })
-      .eq('id', existing.id)
-    if (updErr) return NextResponse.json({ error: updErr.message }, { status: 500 })
-    await supabase.from('intent_standards_versions').insert({
-      standard_id: existing.id,
-      version: nextVersion,
-      content,
-      note: note || `pushed by ${pushedBy}`,
-    })
-    return NextResponse.json({ ok: true, slug, version: nextVersion, updated: true })
+  const { data: existing, error: readErr } = await supabase
+    .from('intent_standards')
+    .select('*')
+    .eq('slug', slug)
+    .maybeSingle()
+  if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 })
+  const live = (existing as Record<string, unknown> | null) ?? null
+
+  // optimistic concurrency: a push that was made from another version than what is live means someone
+  // changed the document in between — refuse instead of clobbering
+  const liveVersion = live ? Number(live.version) || 1 : 0
+  if (expectedVersion !== liveVersion) {
+    return NextResponse.json(
+      { error: `version conflict: expected v${expectedVersion} but v${liveVersion} is live — pull, merge, re-push` },
+      { status: 409 },
+    )
   }
 
-  const { data: inserted, error: insErr } = await supabase
-    .from('intent_standards')
-    .insert({ slug, category, title, description, content, source_path: sourcePath, stage: stage ?? null, version: 1, active: true })
-    .select('id')
-    .single()
-  if (insErr) return NextResponse.json({ error: insErr.message }, { status: 500 })
-  await supabase.from('intent_standards_versions').insert({
-    standard_id: inserted.id,
-    version: 1,
-    content,
-    note: note || `created by ${pushedBy}`,
+  // the document and its history row are written together (src/lib/standards-history.ts): a standard at
+  // version N always has its history row
+  const fields = { slug, content, category, title, description, source_path: sourcePath, ...(stage !== undefined ? { stage } : {}) }
+  const saved = await saveStandardVersion(supabase, {
+    existing: live,
+    fields: live ? { ...fields, updated_at: new Date().toISOString() } : { ...fields, stage: stage ?? null },
+    note: note || (live ? `pushed by ${pushedBy}` : `created by ${pushedBy}`),
   })
-  return NextResponse.json({ ok: true, slug, version: 1, created: true })
+  if (!saved.ok) return NextResponse.json({ error: saved.error }, { status: 500 })
+  return NextResponse.json(live ? { ok: true, slug, version: saved.version, updated: true } : { ok: true, slug, version: saved.version, created: true })
 }

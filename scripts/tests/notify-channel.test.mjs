@@ -1,13 +1,13 @@
 // Change 3 (work order 14 December 2026): one helper decides which portal channel a notice goes to —
 // the project owner's channel, or the channel of the project's last emission. It is used everywhere
 // the app writes to the portal, so a notice about Michael's project never lands in Mitch's channel.
-import { test, eq, ok, run } from '../test-support/runner.mjs'
+import { test, eq, run } from '../test-support/runner.mjs'
 // the picture check is switched on when its module loads, so the setting is made before anything is
 // imported and taken away again after (the vision model itself is a stand-in, see scripts/test-support/stubs)
 process.env.INTENT_VISION_GATE = '1'
 import { createFakeDb } from '../test-support/fake-db.mjs'
-import { useDb } from '../test-support/current.mjs'
-import { emitSeed, ticked, setEnv, portalFor, MICHAEL, MITCH, notices } from '../test-support/seeds.mjs'
+import { selectDb } from '../test-support/current.mjs'
+import { emitSeed, setEnv, portalFor, MICHAEL, MITCH, notices } from '../test-support/seeds.mjs'
 
 const { notifyChannelFor, blueprintChannelNamed } = await import('@/lib/notify-channel')
 const { notifyBlueprint } = await import('@/lib/notify')
@@ -31,7 +31,7 @@ const michaelsProject = (extra = {}) => {
   const db = createFakeDb(emitSeed(extra))
   db.rows('intent_projects')[0].created_by = 'u-michael'
   db.state.users['u-michael'] = { id: 'u-michael', email: MICHAEL.email }
-  useDb(db)
+  selectDb(db)
   return db
 }
 const clean = (fn) => async () => {
@@ -49,7 +49,7 @@ const clean = (fn) => async () => {
     restore()
     delete globalThis.fetch
     delete globalThis.__codieVisionCheck
-    useDb(null)
+    selectDb(null)
   }
 }
 
@@ -88,7 +88,7 @@ test('notice: a notice about Michael\'s project goes to Michael\'s channel, not 
 test('notice: a project nobody in the portal owns, already emitted, goes to where its emission is announced', clean(async () => {
   const db = createFakeDb(emitSeed())
   db.rows('intent_projects')[0].emitted_version = 2
-  useDb(db)
+  selectDb(db)
   const calls = portalFor({})
   await notifyBlueprint('outline rejected', { projectId: 'p1', client: db.client, adminClient: db.client })
   eq(notices(calls).map((n) => n.channel), [MICHAELS_CHANNEL])
@@ -96,7 +96,7 @@ test('notice: a project nobody in the portal owns, already emitted, goes to wher
 
 test('notice: a project with no owner and no emission goes to the fallback channel', clean(async () => {
   const db = createFakeDb(emitSeed())
-  useDb(db)
+  selectDb(db)
   const calls = portalFor({})
   await notifyBlueprint('outline rejected', { projectId: 'p1', client: db.client, adminClient: db.client })
   eq(notices(calls).map((n) => n.channel), [MICHAELS_CHANNEL])
@@ -105,7 +105,7 @@ test('notice: a project with no owner and no emission goes to the fallback chann
 test('notice: the channel the server is set to is used for emissions and as the fallback', clean(async () => {
   const db = createFakeDb(emitSeed())
   db.rows('intent_projects')[0].emitted_version = 1
-  useDb(db)
+  selectDb(db)
   const restore = setEnv({ INTENT_NOTIFY_CHANNEL: 'blueprint-juanito' })
   try {
     const calls = portalFor({})
@@ -144,7 +144,7 @@ test('emit handoff: the contract notice for Michael\'s project goes to his chann
 
 test('emit handoff: with the owner unknown it goes to the channel the server is set to', clean(async () => {
   const db = createFakeDb(emitSeed())
-  useDb(db)
+  selectDb(db)
   const restore = setEnv({ INTENT_NOTIFY_CHANNEL: 'blueprint-juanito' })
   try {
     const calls = portalFor({})
@@ -170,7 +170,7 @@ test('standard saved: the notice follows the person who saved it', clean(async (
     intent_standards: [{ id: 'std1', slug: 'page-a100', title: 'A100 Cover Sheet', content: 'old', version: 3, active: true }],
     intent_standards_versions: [],
   })
-  useDb(db)
+  selectDb(db)
   db.state.user = { id: 'u-michael', email: MICHAEL.email }
   await saveStandard(form({ id: 'std1', content: 'second draft', note: '' })).catch((e) => e)
   const calls = portalFor({ MICHAEL, MITCH })

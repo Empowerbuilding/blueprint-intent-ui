@@ -133,3 +133,16 @@ export const MITCH = { id: 'portal-mitch', email: 'mitch@example.test', name: 'M
 
 /** the notices written to the portal: { channel, content } */
 export const notices = (calls) => calls.filter((c) => c.method === 'POST' && c.url.includes('portal_messages')).map((c) => ({ channel: c.body.channel_id, content: c.body.content }))
+
+/** a request to a machine route: the shared secret header, a JSON body */
+export const postJson = (path, body, headers = {}) =>
+  new Request('http://test.local' + path, { method: 'POST', headers: { 'x-prefill-secret': 'prefill-secret', 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
+
+/** the body of a route's JSON answer */
+export const jsonOf = async (res) => JSON.parse(await res.text())
+
+/** the app's own cookie jar for a test: resets it and returns what the app wrote */
+export function cookieJar() {
+  globalThis.__codieCookies = new Map()
+  return globalThis.__codieCookies
+}

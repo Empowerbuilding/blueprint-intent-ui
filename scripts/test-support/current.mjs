@@ -1,8 +1,8 @@
 // The database and fetch stand-ins a test has switched on. The Next / supabase stand-ins read from here,
-// so one `useDb(db)` swaps the database for every module a test imports.
+// so one `selectDb(db)` swaps the database for every module a test imports.
 let current = { db: null, fetch: null }
 
-export function useDb(db) {
+export function selectDb(db) {
   current = { ...current, db }
 }
 
