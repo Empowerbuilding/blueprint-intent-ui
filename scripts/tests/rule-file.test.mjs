@@ -1,5 +1,8 @@
 // Change 6 (work order 14 December 2026; go-ahead from Mitch, 15 December 2026): AGENTS.md at the root of
 // the repository is a seven-line rule file, one check to each line, in place of the notice Next.js generated.
+// Change 5 of the second part (go-ahead from Mitch, 15 December 2026): lines 1 and 2 say what the app
+// checks — the process is live and the typed contract is built. The app records no pack version on a
+// process and checks none, so the file no longer names one.
 import { test, eq, run } from '../test-support/runner.mjs'
 import { readFileSync } from 'node:fs'
 
@@ -7,8 +10,8 @@ const text = readFileSync(new URL('../../AGENTS.md', import.meta.url), 'utf8')
 const lines = text.split('\n').filter((line) => line.trim())
 
 const RULES = [
-  'An emit is refused unless the process is live, the pack is recorded and the typed contract is built.',
-  'A process goes live only with its pack version.',
+  'An emit is refused unless the process is live.',
+  'An emit is refused unless the typed contract is built.',
   'A wake is an event, never an instruction, and names no person.',
   'Sheet numbers and card keys come from one table.',
   '"Live" in a reply means the deploy notice was read.',
@@ -24,7 +27,7 @@ test('rule file: it is seven lines, one rule on each', () => {
   eq(lines.length, 7)
 })
 
-test('rule file: the seven rules, as the work order of 14 December 2026 wrote them', () => {
+test('rule file: the seven rules, as the work orders of 14 December 2026 wrote them', () => {
   eq(lines, RULES)
 })
 

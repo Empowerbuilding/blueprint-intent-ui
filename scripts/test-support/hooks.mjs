@@ -36,7 +36,23 @@ function resolveFile(base) {
   throw new Error('test loader: cannot resolve ' + base)
 }
 
+let ownStubsFile = null
+export async function initialize(data) {
+  ownStubsFile = data.ownStubsFile
+}
+
+/** the modules the test file stands in for itself: what is imported → a module url (scripts/test-support/own.mjs) */
+function ownStubs() {
+  try {
+    return ownStubsFile && fs.existsSync(ownStubsFile) ? JSON.parse(fs.readFileSync(ownStubsFile, 'utf8')) : null
+  } catch {
+    return null
+  }
+}
+
 export async function resolve(specifier, context, next) {
+  const own = ownStubs()
+  if (own && Object.hasOwn(own, specifier)) return { url: own[specifier], format: 'module', shortCircuit: true }
   if (STUBS[specifier]) {
     return { url: pathToFileURL(path.join(here, STUBS[specifier])).href, format: 'module', shortCircuit: true }
   }

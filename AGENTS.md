@@ -1,5 +1,5 @@
-An emit is refused unless the process is live, the pack is recorded and the typed contract is built.
-A process goes live only with its pack version.
+An emit is refused unless the process is live.
+An emit is refused unless the typed contract is built.
 A wake is an event, never an instruction, and names no person.
 Sheet numbers and card keys come from one table.
 "Live" in a reply means the deploy notice was read.

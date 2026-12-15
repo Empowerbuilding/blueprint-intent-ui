@@ -14,6 +14,7 @@ const { POST: standardsPost } = await import('@/app/api/standards/route')
 const { POST: pushOutline } = await import('@/app/api/push-outline/route')
 const { POST: lockRoom } = await import('@/app/api/canvas/rooms/[id]/lock/route')
 const { saveStandard, restoreVersion } = await import('@/app/standards-actions')
+const { saveStandardVersion } = await import('@/lib/standards-history')
 const { addDecision, addOpenQuestion, resolveOpen, addRedlineNote } = await import('@/app/actions')
 const actions = await import('@/app/actions')
 const { assignImageForm } = await import('@/app/emit-actions')
@@ -252,7 +253,26 @@ test('room lock: unlocking a room changes that room in its own project only', ()
   }, TWO_PROJECTS))
 
 // =====================================================================================
-// d. Failed actions: the person is told where they are
+// d. Room lock, second part (work order of 14 December 2026): the board's error is answered
+// =====================================================================================
+
+test('room lock: when the board cannot record the lock, the route answers with that error, not 200', () =>
+  withApp(async (db) => {
+    db.state.fail['intent_rooms:update'] = 'connection lost'
+    const res = await lock('B3', { status: 'approved', by: 'design-intent-ui', projectId: 'p1' })
+    const body = await jsonOf(res)
+    eq([res.status, body.ok, body.error, db.rows('intent_rooms')[0].review_state], [500, false, 'The engine locked room B3, but the board could not record it: connection lost', 'confirmed'])
+  }, TWO_PROJECTS))
+
+test('room lock: the same for an unlock, and the engine was asked once', () =>
+  withApp(async (db) => {
+    db.state.fail['intent_rooms:update'] = 'connection lost'
+    const body = await jsonOf(await lock('B3', { status: 'draft', by: 'design-intent-ui', projectId: 'p1' }))
+    eq([body.error, (globalThis.__codieEngineCalls || []).length], ['The engine unlocked room B3, but the board could not record it: connection lost', 1])
+  }, TWO_PROJECTS))
+
+// =====================================================================================
+// e. Failed actions: the person is told where they are
 // =====================================================================================
 
 const failureShown = () => {
@@ -385,5 +405,92 @@ test('outline push: when neither picture can be read the approval is not carried
     const body = await jsonOf(await push(PICTURE_A))
     eq([body.carried_over, db.rows('intent_outlines').find((o) => o.id === body.outline_id).status], [false, 'pushed'])
   }, outlineSeed()))
+
+// =====================================================================================
+// a, second part (work order of 14 December 2026): two pushes of one standard at the same moment
+// =====================================================================================
+
+/** one push of a standard, made from the document as that push read it */
+const pushFrom = (db, read, content) => saveStandardVersion(db.client, { existing: read, fields: { content }, note: null })
+/** the database between two pushes: right after the document is first read, another save replaces it */
+function anotherSaveAfterTheRead(db) {
+  const from = db.client.from
+  let reads = 0
+  db.client.from = (table) => {
+    const query = from(table)
+    if (table !== 'intent_standards') return query
+    // (an awaited object has its `then` called with the two callbacks: it settles by calling one of them)
+    query.then = (settled, failed) =>
+      query._run().then((answer) => {
+        if (query._op === 'select' && reads++ === 0) Object.assign(db.rows('intent_standards')[0], { version: 4, content: 'the other save' })
+        return answer
+      }).then(settled, failed)
+    return query
+  }
+}
+const CONFLICT = 'version conflict: the document is at v4 now, not v3 — it was saved by someone else while this change was being made, so nothing was saved. Read it again and make the change from there.'
+
+test('standards save: a second push made from the same version is a conflict and changes nothing', () =>
+  withApp(async (db) => {
+    const read = { ...STANDARD }
+    const first = await pushFrom(db, read, 'the first push')
+    const second = await pushFrom(db, read, 'the second push')
+    eq([first.ok, second, db.rows('intent_standards')[0].version, db.rows('intent_standards')[0].content, db.rows('intent_standards_versions').map((h) => [h.version, h.content])],
+      [true, { ok: false, conflict: true, error: CONFLICT }, 4, 'the first push', [[3, 'the old text'], [4, 'the first push']]])
+  }, standardsSeed()))
+
+test('standards save: the first push stays saved when the second arrives and the history table refuses its row', () =>
+  withApp(async (db) => {
+    const read = { ...STANDARD }
+    await pushFrom(db, read, 'the first push')
+    db.state.fail['intent_standards_versions:insert'] = 'duplicate key value violates unique constraint "intent_standards_versions_standard_id_version_key"'
+    const second = await pushFrom(db, read, 'the second push')
+    eq([second.ok, second.conflict, db.rows('intent_standards')[0].version, db.rows('intent_standards')[0].content, db.rows('intent_standards_versions').length], [false, true, 4, 'the first push', 2])
+  }, standardsSeed()))
+
+test('standards save: the conflict is still told when the version that is live now cannot be read', () =>
+  withApp(async (db) => {
+    const read = { ...STANDARD }
+    await pushFrom(db, read, 'the first push')
+    db.state.fail['intent_standards:select'] = 'connection lost'
+    const second = await pushFrom(db, read, 'the second push')
+    eq([second.ok, second.error], [false, 'version conflict: the document is no longer at v3 — it was saved by someone else while this change was being made, so nothing was saved. Read it again and make the change from there.'])
+  }, standardsSeed()))
+
+test('standards save: a document that another save replaced is not put back over it', () =>
+  withApp(async (db) => {
+    db.state.fail['intent_standards_versions:insert'] = 'history table is full'
+    const from = db.client.from
+    db.client.from = (table) => {
+      const query = from(table)
+      if (table === 'intent_standards_versions') {
+        const insert = query.insert.bind(query)
+        query.insert = (payload) => {
+          // while this history row is refused, a later save (made from v4) replaces the document
+          Object.assign(db.rows('intent_standards')[0], { version: 5, content: 'the later save' })
+          return insert(payload)
+        }
+      }
+      return query
+    }
+    const saved = await pushFrom(db, { ...STANDARD }, 'this push')
+    eq([saved.ok, saved.error, db.rows('intent_standards')[0].version, db.rows('intent_standards')[0].content],
+      [false, 'the history row for v4 could not be written (history table is full), and the document was not put back to v3, because another save replaced it meanwhile', 5, 'the later save'])
+  }, standardsSeed()))
+
+test('standards route: a push that lost the race with another save is answered as a conflict and changes nothing', () =>
+  withApp(async (db) => {
+    anotherSaveAfterTheRead(db)
+    const res = await standardsPost(postJson('/api/standards', { slug: 'page-a100', content: 'the new text', expected_version: 3 }))
+    const body = await jsonOf(res)
+    eq([res.status, body.error, db.rows('intent_standards')[0].content], [409, CONFLICT, 'the other save'])
+  }, standardsSeed()))
+
+test('standards action: a save that lost the race with another save is reported and changes nothing', () =>
+  withApp(async (db) => {
+    anotherSaveAfterTheRead(db)
+    const error = await catchRedirect(saveStandard(form({ id: 'std1', content: 'the new text', note: '' })))
+    eq([decodeURIComponent(redirectOf(error, 'error') || ''), db.rows('intent_standards')[0].content, db.rows('intent_standards_versions').length], [CONFLICT, 'the other save', 1])
+  }, standardsSeed()))
 
 await run()

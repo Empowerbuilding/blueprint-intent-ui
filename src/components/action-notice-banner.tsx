@@ -1,8 +1,15 @@
 'use client'
 
-// The red notice for a server action that could not save. Dismissing it (or showing it at all) clears
-// the cookie it came from, so it is not shown again on a refresh.
+import { useEffect } from 'react'
+
+// The red notice for a server action that could not save. The cookie it came from is cleared as soon as
+// the notice is shown, so it is not shown again on a refresh, and not after a later save that worked.
+// "Dismiss" only takes the box down.
 export function ActionNoticeBanner({ cookie, what, reason }: { cookie: string; what: string; reason: string }) {
+  useEffect(() => {
+    document.cookie = cookie + '=; max-age=0; path=/'
+  }, [cookie])
+
   return (
     <div role="alert" data-action-error className="bg-red-950/50 border border-red-900 rounded-xl p-4 text-sm text-red-300">
       <div className="font-semibold">{what} was not saved.</div>
@@ -10,7 +17,6 @@ export function ActionNoticeBanner({ cookie, what, reason }: { cookie: string; w
       <button
         type="button"
         onClick={() => {
-          document.cookie = cookie + '=; max-age=0; path=/'
           const box = document.querySelector('[data-action-error]')
           if (box) box.remove()
         }}

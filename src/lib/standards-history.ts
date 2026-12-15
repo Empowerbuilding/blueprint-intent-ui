@@ -2,7 +2,8 @@
 // written to its history. The two cannot be one transaction through the database API, so this does them
 // in an order that keeps the rule of the work order of 14 December 2026: a standard at version N always
 // has its history row.
-//   - an existing standard: the document is updated, then the history row is written; if the history row
+//   - an existing standard: the document is updated — only from the version this save read, so two saves
+//     made from the same version cannot both write — then the history row is written; if the history row
 //     fails, the document is put back to what it was and the caller is told;
 //   - a new standard: the document is inserted, then its version 1 history row; if that fails, the
 //     document is removed again and the caller is told.
@@ -23,7 +24,7 @@ const said = (e: DbError) => (e && e.message ? e.message : 'the database gave no
 
 export type StandardSave =
   | { ok: true; version: number; created: boolean }
-  | { ok: false; error: string }
+  | { ok: false; error: string; /** true when another save reached the document first: nothing was written */ conflict?: boolean }
 
 /**
  * Writes `fields` as the next version of a standard (or as a new standard when `existing` is null),
@@ -40,20 +41,22 @@ export async function saveStandardVersion(
     editedBy?: string | null
   },
 ): Promise<StandardSave> {
-  const standards = client.from('intent_standards')
-  const history = client.from('intent_standards_versions')
+  // Every query starts a new builder: a builder keeps what it is given (a filter, a select), so two queries
+  // made through one builder would carry each other's filters.
+  const standards = () => client.from('intent_standards')
+  const history = () => client.from('intent_standards_versions')
 
   if (!args.existing) {
-    const { data: inserted, error: insErr } = (await standards
+    const { data: inserted, error: insErr } = (await standards()
       .insert({ ...args.fields, version: 1, active: true })
       .select('id')
       .single()) as { data: Row | null; error: DbError }
     if (insErr || !inserted) return { ok: false, error: insErr ? said(insErr) : 'the document was not written' }
     const id = inserted.id
-    const { error: histErr } = (await history.insert({ standard_id: id, version: 1, content: args.fields.content, note: args.note || null, edited_by: args.editedBy ?? null })) as { error: DbError }
+    const { error: histErr } = (await history().insert({ standard_id: id, version: 1, content: args.fields.content, note: args.note || null, edited_by: args.editedBy ?? null })) as { error: DbError }
     if (histErr) {
       // the document must not exist without its version 1 history row
-      const { error: backErr } = (await standards.delete().eq('id', id)) as { error: DbError }
+      const { error: backErr } = (await standards().delete().eq('id', id)) as { error: DbError }
       return {
         ok: false,
         error:
@@ -65,23 +68,47 @@ export async function saveStandardVersion(
   }
 
   const id = args.existing.id
-  const nextVersion = (Number(args.existing.version) || 1) + 1
+  const currentVersion = Number(args.existing.version) || 1
+  const nextVersion = currentVersion + 1
   // what the document is now, for the put-back
   const before: Row = {}
   for (const col of DOCUMENT_COLUMNS) if (args.existing[col] !== undefined) before[col] = args.existing[col]
 
-  const { error: updErr } = (await standards.update({ ...args.fields, version: nextVersion, ...(args.editedBy !== undefined ? { updated_by: args.editedBy } : {}) }).eq('id', id)) as { error: DbError }
+  // The document is moved only from the version this save read (work order of 14 December 2026, second
+  // part): two saves made from the same version cannot both write. When another save got there first, no row
+  // is at that version any more, so nothing is written, nothing is put back, and the person is told.
+  const { data: moved, error: updErr } = (await standards()
+    .update({ ...args.fields, version: nextVersion, ...(args.editedBy !== undefined ? { updated_by: args.editedBy } : {}) })
+    .eq('id', id)
+    .eq('version', currentVersion)
+    .select('id')
+    .maybeSingle()) as { data: Row | null; error: DbError }
   if (updErr) return { ok: false, error: said(updErr) }
+  if (!moved) {
+    // which version is live now, for the message; the conflict is told even when that cannot be read
+    const { data: live } = (await standards().select('version').eq('id', id).maybeSingle()) as { data: Row | null }
+    return {
+      ok: false,
+      conflict: true,
+      error:
+        'version conflict: ' +
+        (live ? 'the document is at v' + (Number(live.version) || 1) + ' now, not v' + currentVersion : 'the document is no longer at v' + currentVersion) +
+        ' — it was saved by someone else while this change was being made, so nothing was saved. Read it again and make the change from there.',
+    }
+  }
 
-  const { error: histErr } = (await history.insert({ standard_id: id, version: nextVersion, content: args.fields.content, note: args.note || null, edited_by: args.editedBy ?? null })) as { error: DbError }
+  const { error: histErr } = (await history().insert({ standard_id: id, version: nextVersion, content: args.fields.content, note: args.note || null, edited_by: args.editedBy ?? null })) as { error: DbError }
   if (!histErr) return { ok: true, version: nextVersion, created: false }
 
-  // no history row for the new version: the document goes back to the version that has one
-  const { error: backErr } = Object.keys(before).length ? ((await standards.update(before).eq('id', id)) as { error: DbError }) : { error: null }
-  return {
-    ok: false,
-    error:
-      'the history row for v' + nextVersion + ' could not be written (' + said(histErr) + '), so the document was left at v' + (Number(args.existing.version) || 1) +
-      (backErr ? ' — but could not be put back (' + said(backErr) + ')' : ''),
-  }
+  // no history row for the new version: the document goes back to the version that has one — unless
+  // another save has replaced it meanwhile, in which case it is left to that save
+  const { data: back, error: backErr } = (Object.keys(before).length
+    ? await standards().update(before).eq('id', id).eq('version', nextVersion).select('id').maybeSingle()
+    : { data: {}, error: null }) as { data: Row | null; error: DbError }
+  const left = backErr
+    ? 'so the document was left at v' + currentVersion + ' — but could not be put back (' + said(backErr) + ')'
+    : back
+      ? 'so the document was left at v' + currentVersion
+      : 'and the document was not put back to v' + currentVersion + ', because another save replaced it meanwhile'
+  return { ok: false, error: 'the history row for v' + nextVersion + ' could not be written (' + said(histErr) + '), ' + left }
 }
