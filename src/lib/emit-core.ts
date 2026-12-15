@@ -4,12 +4,12 @@ import { buildBriefMd, type Contract, type ContractDecision, type ContractRoom }
 import { buildContractV2, type ContractV2, type KindRow, type ModelRuleRow } from '@/lib/emit-v2'
 import { loadDefaults } from '@/lib/defaults'
 import { sameAsBeingWritten, sameAsEmitted, type EmittedRow } from '@/lib/emit-same'
+import { emitNotice } from '@/lib/emit-notice'
 import {
   offersCards,
   pinnedSlugs,
   resolveSelection,
   selectionFromContract,
-  describeSelection,
   type PinnedStandard,
   type SelectionInput,
 } from '@/lib/contract-selection'
@@ -358,11 +358,6 @@ export async function buildAndEmit(
     v2.stored = false
     if (v2.ok) v2.errors = ['Contract v2 was built but could not be stored: ' + (e instanceof Error ? e.message : String(e))]
   }
-  const v2Line =
-    v2.ok && v2.stored
-      ? ` Contract v2 (typed work items) is on the same emission: ${v2.work_items} work item${v2.work_items === 1 ? '' : 's'} — GET /api/contract/${projectId}?version=${version}&schema=2.`
-      : ` Contract v2 (typed work items) was NOT emitted: ${v2.errors.length} thing${v2.errors.length === 1 ? '' : 's'} missing (rooms without a role or a 2D yes/no, lines without a kind). v1 is complete.`
-
   // ---- PORTAL HANDOFF ----
   let handoffNote = '(portal handoff skipped — not configured)'
   // Dynamically route handoff: if INTENT_NOTIFY_CHANNEL is set, use it; otherwise route to blueprint-michael where Blueprint lives.
@@ -371,16 +366,15 @@ export async function buildAndEmit(
   const portalKey = process.env.PORTAL_SUPABASE_SERVICE_KEY
   if (portalUrl && portalKey) {
     try {
-      const v2InlineJson = v2.ok && v2.contract ? `\n\n\`\`\`json\n${JSON.stringify(v2.contract)}\n\`\`\`` : ''
-      // the handoff says what the contract compiles: the compiler reads the lists on the contract itself
-      const packageLine = selectionDriven && selection
-        ? ` Package: ${contract.process} — ${describeSelection(selection)}. Compile ONLY the phases picked for it: the contract's selected_sheet_cards, selected_builders and selected_rooms say which, and pinned_standards holds the version of every standard it pins.`
-        : contract.selected_builders?.length
-          ? ` Builders added to this contract (selected_builders): ${contract.selected_builders.join(', ')} — their standards are pinned in pinned_standards.`
-          : ''
-      const reviewedLine = selectionDriven
-        ? 'Rooms in this package reviewed, blocking questions in this package resolved, images assigned.'
-        : 'Every room reviewed, blocking questions resolved, images assigned.'
+      // A short event, not a copy of the contract (src/lib/emit-notice.ts): the compiler reads the lists on
+      // the contract itself, so nothing it needs is dropped by leaving them out of the message.
+      const content = emitNotice({
+        projectId,
+        project: project.name,
+        version,
+        process: selectionDriven && selection ? selection.process : (project.process as string | null),
+        typedWorkItems: v2.ok && v2.stored ? v2.work_items : null,
+      })
       const res = await fetch(`${portalUrl}/rest/v1/portal_messages`, {
         method: 'POST',
         headers: {
@@ -394,7 +388,7 @@ export async function buildAndEmit(
           org_id: '1c466ccb-ef35-4ba4-bf00-5fcabf20edec',
           sender_type: 'user',
           sender_name: 'WorkOrderUI',
-          content: `📋 **Intent contract v${version} for ${project.name} locked & emitted.** ${reviewedLine} Fetch the contract: GET /api/contract/${projectId}?version=${version} (header x-prefill-secret) — intent.json + BRIEF.md inside. Compile the work order from it per the runbook.${packageLine} Do NOT set approved:true until Mitch says go in-thread.${v2Line}${v2InlineJson}`,
+          content,
           attachments: [],
           metadata: {},
           processed: false,
