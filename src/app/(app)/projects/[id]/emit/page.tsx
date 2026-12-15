@@ -14,7 +14,7 @@ import { ContractPackage, type PackageBuilder, type PackageCard, type PackageRoo
 import { ContractInspector, type PinnedStandardDetail } from '@/components/contract-inspector'
 import { setProjectProcess } from '@/app/actions'
 import { loadProcesses, processOf } from '@/lib/processes'
-import { processNotLiveReason, typedContractReasons } from '@/lib/emit-refusals'
+import { processNotLiveReason, processWithoutPackReason, typedContractReasons } from '@/lib/emit-refusals'
 import { BUILDERS, D1_BUILD, cardsAllowed, defaultSelection, offersBuilders, offersCards, selectionFromContract } from '@/lib/contract-selection'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -337,7 +337,8 @@ export default async function EmitPage({
   // picked sheet cards are checked in the picker as they are ticked. A refused contract is never emitted,
   // so it is no longer possible to lock one that nothing will run from (Conway D1 v1, 2026-12-13).
   const notLive = processNotLiveReason(proc.status, proc.title)
-  const serverRefusals = [...(notLive ? [notLive] : []), ...typedContractReasons(v2.errors)]
+  const noPack = notLive ? null : processWithoutPackReason(proc.pack_version, proc.key, proc.title)
+  const serverRefusals = [...(notLive ? [notLive] : []), ...(noPack ? [noPack] : []), ...typedContractReasons(v2.errors)]
 
   return (
     <main>

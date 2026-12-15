@@ -5,7 +5,7 @@ import { buildContractV2, type ContractV2, type KindRow, type ModelRuleRow } fro
 import { loadDefaults } from '@/lib/defaults'
 import { sameAsBeingWritten, sameAsEmitted, type EmittedRow } from '@/lib/emit-same'
 import { emitNotice } from '@/lib/emit-notice'
-import { cardWithoutPageStandardReasons, processNotLiveReason, typedContractReasons } from '@/lib/emit-refusals'
+import { cardWithoutPageStandardReasons, processNotLiveReason, processWithoutPackReason, typedContractReasons } from '@/lib/emit-refusals'
 import { loadProcesses, processOf } from '@/lib/processes'
 import { notifyChannelForProject, postNotice } from '@/lib/notify'
 import {
@@ -122,6 +122,10 @@ export async function buildAndEmit(
   const proc = processOf(await loadProcesses(supabase), project.process as string | null)
   const processNotLive = processNotLiveReason(proc.status, proc.title)
   if (processNotLive) return { ok: false, errors: [processNotLive] }
+  // A live process with no pack version recorded gets no work order compiled either: the compiler stops on
+  // the missing pack (work order of 14 December 2026, third part, change 9).
+  const noPack = processWithoutPackReason(proc.pack_version, proc.key, proc.title)
+  if (noPack) return { ok: false, errors: [noPack] }
 
   const { data: rooms } = await supabase
     .from('intent_rooms')

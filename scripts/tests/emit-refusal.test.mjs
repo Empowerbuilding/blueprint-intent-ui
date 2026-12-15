@@ -4,6 +4,7 @@
 import { test, eq, ok, run } from '../test-support/runner.mjs'
 import { createFakeDb } from '../test-support/fake-db.mjs'
 import { emitSeed, ticked, setEnv } from '../test-support/seeds.mjs'
+import { readFileSync, readdirSync } from 'node:fs'
 
 const { buildAndEmit } = await import('@/lib/emit-core')
 const { emitRefusals, cardWithoutPageStandardReasons, hasPageStandard } = await import('@/lib/emit-refusals')
@@ -94,7 +95,7 @@ test('refusals: the rule lists a not-live process first, then the typed contract
 })
 
 test('refusals: a live process, a complete typed contract and cards with page standards give no reason', () => {
-  eq(emitRefusals({ processStatus: 'live', processTitle: 'Custom Contract', v2Errors: [], selectedCards: ['a100', 'a105-a106'] }), [])
+  eq(emitRefusals({ processStatus: 'live', processTitle: 'Custom Contract', processKey: 'custom', processPackVersion: 1, v2Errors: [], selectedCards: ['a100', 'a105-a106'] }), [])
 })
 
 // ---- the page: the button says the same before anything is sent ----
@@ -186,6 +187,56 @@ test('badge: it names the two things it checks', () => {
 
 test('badge: it no longer claims the compiler injects the standards into every phase', () => {
   eq(renderInspector('live', [{ slug: 'page-a100', version: 5 }]).includes('injects these verbatim'), false)
+})
+
+// ---- the pack version (work order of 14 December 2026, third part, change 9; yes from Mitch, 15 December) ----
+
+const NO_PACK =
+  'The process "Draft 1 core set" has no pack version recorded, so nothing was emitted. Have the version of its stage pack (stages/d1_build/pack.json) recorded on the process first: no work order is compiled from a contract whose process has no pack.'
+/** the usual project, on a live process whose pack version is not recorded */
+const withoutPack = () => {
+  const seed = emitSeed()
+  seed.intent_processes.find((p) => p.key === 'd1_build').pack_version = null
+  return seed
+}
+
+test('pack version: a live process with no pack version recorded is refused, and the reason says what to do', async () => {
+  const result = await tryEmit(withoutPack())
+  eq([result.ok, result.errors], [false, [NO_PACK]])
+})
+
+test('pack version: that refusal writes no emission and leaves the project unlocked', async () => {
+  const db = createFakeDb(withoutPack())
+  const restore = setEnv({ PORTAL_URL: null, PORTAL_SUPABASE_SERVICE_KEY: null })
+  try {
+    await buildAndEmit('p1', 'u1', { client: db.client })
+  } finally {
+    restore()
+  }
+  eq([db.rows('intent_projects')[0].emitted_version, db.rows('intent_projects')[0].status, db.rows('intent_emissions').length], [0, 'draft', 0])
+})
+
+test('pack version: a process that is not live is refused for that alone', async () => {
+  const result = await tryEmit(emitSeed({ process: 'new_process' }))
+  eq(result.errors.length, 1)
+})
+
+test('pack version: the rule lists the pack after the live check and before the typed contract', () => {
+  const input = { processStatus: 'live', processTitle: 'Draft 1 core set', processKey: 'd1_build', v2Errors: ['the house has no name'], selectedCards: [] }
+  eq([emitRefusals({ ...input, processPackVersion: null }), emitRefusals({ ...input, processPackVersion: 3 })], [[NO_PACK, 'The typed contract (v2) is not complete, so nothing was emitted. Fix these, then lock again:', 'the house has no name'], ['The typed contract (v2) is not complete, so nothing was emitted. Fix these, then lock again:', 'the house has no name']])
+})
+
+test('pack version: the Lock & Emit page names the pack refusal next to the not-live one', () => {
+  const page = readFileSync(new URL('../../src/app/(app)/projects/[id]/emit/page.tsx', import.meta.url), 'utf8')
+  eq((page.match(/processWithoutPackReason\(/g) || []).length, 1)
+})
+
+test('pack version: the migration adds the column and records, for each process it names, the version of the pack in this repository', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/20261215054500_process_pack_version.sql', import.meta.url), 'utf8')
+  const recorded = Object.fromEntries([...sql.matchAll(/set pack_version = (\d+) where key = '([a-z_0-9]+)'/g)].map((m) => [m[2], Number(m[1])]))
+  const packs = readdirSync(new URL('../../stages/', import.meta.url), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)
+  const versionOf = (key) => JSON.parse(readFileSync(new URL('../../stages/' + key + '/pack.json', import.meta.url), 'utf8')).pack_version
+  eq([/add column if not exists pack_version integer/.test(sql), Object.entries(recorded).map(([key, version]) => [key, version, versionOf(key)])], [true, [['d1_to_d2', 1, 1], ['d2_to_d3', 1, 1], ['eng_frame', 2, 2], ['eng_frame_lite', 1, 1], ['study_set', 4, 4]]])
 })
 
 await run()

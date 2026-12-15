@@ -15,6 +15,10 @@ export type ProcessRow = {
   // (Mitch 2026-11-20 07:33Z: "for engineerering it shoudlnt have to scan the rooms though why is it in ui")
   board: 'rooms' | 'frame'
   has_2d: boolean
+  // The version of the stage pack a work order of this process is compiled from (stages/<key>/pack.json in
+  // this repository; migration 20261215054500). Empty until it is recorded. Lock & Emit refuses a contract
+  // from a live process while it is empty (src/lib/emit-refusals.ts).
+  pack_version: number | null
 }
 
 export type ProcessShape = { board: 'rooms' | 'frame'; has2d: boolean }
@@ -55,7 +59,7 @@ export const DEFAULT_PROCESS = 'd1_to_d2'
 // What the pages fall back to when the table cannot be read (before the migration has run, or a read error):
 // the one process that has always existed, so no page breaks and no project loses its label.
 export const FALLBACK_PROCESSES: ProcessRow[] = [
-  { key: 'd1_to_d2', title: 'Draft 1 to Draft 2', description: '', status: 'live', sort: 10, board: 'rooms', has_2d: true },
+  { key: 'd1_to_d2', title: 'Draft 1 to Draft 2', description: '', status: 'live', sort: 10, board: 'rooms', has_2d: true, pack_version: null },
 ]
 
 // The shape a process has when the table does not say (a database read before migration 20261120073600 has run):
@@ -64,7 +68,7 @@ const SHAPE_WHEN_NOT_SAID: Record<string, { board: 'rooms' | 'frame'; has_2d: bo
   eng_frame: { board: 'frame', has_2d: false },
 }
 
-type RawProcess = Omit<ProcessRow, 'board' | 'has_2d'> & { board?: unknown; has_2d?: unknown }
+type RawProcess = Omit<ProcessRow, 'board' | 'has_2d' | 'pack_version'> & { board?: unknown; has_2d?: unknown; pack_version?: unknown }
 
 function withShape(r: RawProcess): ProcessRow {
   const fb = SHAPE_WHEN_NOT_SAID[r.key] || { board: 'rooms' as const, has_2d: true }
@@ -72,6 +76,7 @@ function withShape(r: RawProcess): ProcessRow {
     ...r,
     board: r.board === 'frame' || r.board === 'rooms' ? r.board : fb.board,
     has_2d: typeof r.has_2d === 'boolean' ? r.has_2d : fb.has_2d,
+    pack_version: typeof r.pack_version === 'number' ? r.pack_version : null,
   }
 }
 
@@ -92,8 +97,12 @@ export async function loadProcesses(supabase: unknown): Promise<ProcessRow[]> {
       return null
     }
   }
-  // the shape columns first; a database that does not have them yet is read without them, so no page breaks
-  const rows = (await read('key, title, description, status, sort, board, has_2d')) ?? (await read('key, title, description, status, sort'))
+  // the shape columns first, then the pack version; a database that does not have a column yet is read without it,
+  // so no page breaks
+  const rows =
+    (await read('key, title, description, status, sort, board, has_2d, pack_version')) ??
+    (await read('key, title, description, status, sort, board, has_2d')) ??
+    (await read('key, title, description, status, sort'))
   if (!rows || rows.length === 0) return FALLBACK_PROCESSES
   return rows.map(withShape)
 }

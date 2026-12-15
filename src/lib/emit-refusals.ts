@@ -1,6 +1,8 @@
 // What stops a contract from being locked and emitted, besides the lock gates (work order of 14
-// December 2026). Three things, each refused with a reason the person can act on:
+// December 2026). Four things, each refused with a reason the person can act on:
 //   - the project's process is not live: no work order is compiled from it (Conway D1 v1, 2026-12-13);
+//   - the process is live but has no pack version recorded: the compiler stops on the missing pack
+//     (third part of the work order, change 9; yes from Mitch, 15 December 2026);
 //   - the typed contract (v2) cannot be built from the project as it stands;
 //   - a picked sheet card pins no page standard, the document that says how its sheet is laid out.
 // The server refuses on these (lib/emit-core.ts buildAndEmit) and the Lock & Emit page disables its
@@ -14,6 +16,10 @@ export type EmitRefusalInput = {
   /** live | draft, as the process table has it */
   processStatus: string | null | undefined
   processTitle: string
+  /** the process's key, which names its stage pack: stages/<key>/pack.json */
+  processKey: string
+  /** the pack version recorded on the process; empty = none is recorded */
+  processPackVersion: number | null | undefined
   /** what the typed contract is missing; empty = it can be built */
   v2Errors: string[]
   /** the sheet cards picked for this contract */
@@ -36,6 +42,12 @@ export function processNotLiveReason(status: string | null | undefined, title: s
   return `The process "${title}" is not live yet, so nothing was emitted. Have it marked live first: no work order is compiled from the contract of a process that is not live.`
 }
 
+/** null when the process has a pack version recorded (or is not live: that is refused on its own) */
+export function processWithoutPackReason(packVersion: number | null | undefined, key: string, title: string): string | null {
+  if (packVersion != null) return null
+  return `The process "${title}" has no pack version recorded, so nothing was emitted. Have the version of its stage pack (stages/${key}/pack.json) recorded on the process first: no work order is compiled from a contract whose process has no pack.`
+}
+
 export function typedContractReasons(v2Errors: string[]): string[] {
   if (!v2Errors.length) return []
   return ['The typed contract (v2) is not complete, so nothing was emitted. Fix these, then lock again:', ...v2Errors]
@@ -51,8 +63,10 @@ export function cardWithoutPageStandardReasons(cardKeys: string[]): string[] {
 /** every reason a contract is refused, in the order they are checked */
 export function emitRefusals(input: EmitRefusalInput): string[] {
   const process = processNotLiveReason(input.processStatus, input.processTitle)
+  const pack = process ? null : processWithoutPackReason(input.processPackVersion, input.processKey, input.processTitle)
   return [
     ...(process ? [process] : []),
+    ...(pack ? [pack] : []),
     ...typedContractReasons(input.v2Errors || []),
     ...cardWithoutPageStandardReasons(input.selectedCards || []),
   ]

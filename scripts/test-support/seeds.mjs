@@ -9,14 +9,18 @@ export const STANDARDS = [
   standard('views-first-interior-pipeline', 1),
 ]
 
+// pack_version: the version of the stage pack recorded on the process (stages/<key>/pack.json). The five that
+// have a pack in the repository carry its version. The fixture also gives one to d1_build and custom, so a test
+// starts from a project that can lock; in the live table they had none when this was written (migration
+// 20261215054500). A test of the refusal takes it away.
 export const PROCESSES = [
-  { key: 'd1_to_d2', title: 'Draft 1 to Draft 2', description: '', status: 'live', sort: 10, board: 'rooms', has_2d: true },
-  { key: 'd2_to_d3', title: 'Draft 2 to Draft 3', description: '', status: 'live', sort: 20, board: 'rooms', has_2d: true },
-  { key: 'eng_frame', title: 'Engineer set to 3D frame', description: '', status: 'live', sort: 30, board: 'frame', has_2d: false },
-  { key: 'eng_frame_lite', title: 'Framing package', description: '', status: 'live', sort: 40, board: 'rooms', has_2d: false },
-  { key: 'study_set', title: 'Study set', description: '', status: 'live', sort: 50, board: 'rooms', has_2d: false },
-  { key: 'd1_build', title: 'Draft 1 core set', description: '', status: 'live', sort: 60, board: 'rooms', has_2d: true },
-  { key: 'custom', title: 'Custom Contract', description: '', status: 'live', sort: 70, board: 'rooms', has_2d: true },
+  { key: 'd1_to_d2', title: 'Draft 1 to Draft 2', description: '', status: 'live', sort: 10, board: 'rooms', has_2d: true, pack_version: 1 },
+  { key: 'd2_to_d3', title: 'Draft 2 to Draft 3', description: '', status: 'live', sort: 20, board: 'rooms', has_2d: true, pack_version: 1 },
+  { key: 'eng_frame', title: 'Engineer set to 3D frame', description: '', status: 'live', sort: 30, board: 'frame', has_2d: false, pack_version: 2 },
+  { key: 'eng_frame_lite', title: 'Framing package', description: '', status: 'live', sort: 40, board: 'rooms', has_2d: false, pack_version: 1 },
+  { key: 'study_set', title: 'Study set', description: '', status: 'live', sort: 50, board: 'rooms', has_2d: false, pack_version: 4 },
+  { key: 'd1_build', title: 'Draft 1 core set', description: '', status: 'live', sort: 60, board: 'rooms', has_2d: true, pack_version: 1 },
+  { key: 'custom', title: 'Custom Contract', description: '', status: 'live', sort: 70, board: 'rooms', has_2d: true, pack_version: 1 },
   { key: 'new_process', title: 'A process not yet live', description: '', status: 'draft', sort: 80, board: 'rooms', has_2d: true },
 ]
 
