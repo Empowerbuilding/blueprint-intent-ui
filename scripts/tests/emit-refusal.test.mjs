@@ -1,0 +1,189 @@
+// Change 2 (work order 14 December 2026): Lock & Emit refuses — with a reason — a process that is not
+// live, a contract whose typed contract (v2) cannot be built, and a picked sheet card with no page
+// standard. The button is disabled with the same reasons, and the inspector's badge says what it checks.
+import { test, eq, ok } from '../test-support/runner.mjs'
+import { createFakeDb } from '../test-support/fake-db.mjs'
+import { emitSeed, ticked, captureFetch, setEnv } from '../test-support/seeds.mjs'
+
+const { buildAndEmit } = await import('@/lib/emit-core')
+const { emitRefusals, cardWithoutPageStandardReasons, hasPageStandard } = await import('@/lib/emit-refusals')
+const { createElement } = await import('react')
+const { renderToStaticMarkup } = await import('react-dom/server')
+const { ContractPackage } = await import('@/components/contract-package')
+const { ContractInspector } = await import('@/components/contract-inspector')
+
+/** buildAndEmit with nothing sent to the portal; returns only the result */
+async function tryEmit(seed, selection) {
+  const db = createFakeDb(seed)
+  const restore = setEnv({ PORTAL_URL: null, PORTAL_SUPABASE_SERVICE_KEY: null })
+  try {
+    return await buildAndEmit('p1', 'u1', { client: db.client, selection })
+  } finally {
+    restore()
+  }
+}
+
+// ---- the server refuses ----
+
+test('refusal: a process that is not live is refused, and the reason names it', async () => {
+  const result = await tryEmit(emitSeed({ process: 'new_process' }))
+  eq([result.ok, result.written === true], [false, false])
+  ok(Array.isArray(result.errors) && result.errors.some((e) => /not live/.test(e) && e.includes('A process not yet live')), JSON.stringify(result.errors))
+})
+
+test('refusal: a refused contract writes no emission and leaves the project unlocked', async () => {
+  const seed = emitSeed({ process: 'new_process' })
+  const db = createFakeDb(seed)
+  await buildAndEmit('p1', 'u1', { client: db.client })
+  eq([db.rows('intent_emissions').length, db.rows('intent_projects')[0].emitted_version], [0, 0])
+})
+
+test('refusal: a typed contract that cannot be built is refused, with what is missing', async () => {
+  const result = await tryEmit(emitSeed({ typed: false }))
+  eq(result.ok, false)
+  ok(result.errors.some((e) => /typed contract/i.test(e)), JSON.stringify(result.errors))
+  ok(result.errors.some((e) => e.includes('no role chosen')), 'the room\'s own problem is among the reasons: ' + JSON.stringify(result.errors))
+})
+
+test('refusal: a dry run reports the same refusals, so the page can show them before a press', async () => {
+  const db = createFakeDb(emitSeed({ typed: false }))
+  const dry = await buildAndEmit('p1', null, { dryRun: true, client: db.client })
+  const pressed = await buildAndEmit('p1', 'u1', { client: db.client })
+  eq([dry.ok, pressed.ok, dry.errors], [false, false, pressed.errors])
+})
+
+test('refusal: a picked sheet card with no page standard is refused, and the reason names the card', async () => {
+  const result = await tryEmit(emitSeed({ process: 'custom' }), ticked(['a106-4']))
+  eq(result.ok, false)
+  ok(result.errors.some((e) => e.includes('Building Sections') && /page standard/.test(e)), JSON.stringify(result.errors))
+})
+
+test('refusal: a trade card that pins its own page-a108-1 page standard passes that ground', async () => {
+  // its trade documents are in the library too, so nothing else refuses it
+  const standards = [...(await import('../test-support/seeds.mjs')).STANDARDS,
+    { slug: 'electrical-plan-standard', version: 6, active: true }, { slug: 'lighting-standard', version: 7, active: true },
+    { slug: 'page-a108-1', version: 8, active: true }, { slug: 'architectural-mep-coordination', version: 2, active: true }]
+  const result = await tryEmit(emitSeed({ process: 'custom', standards }), ticked(['a108-1']))
+  eq([result.ok, (result.errors || []).some((e) => /page standard/.test(e))], [true, false])
+})
+
+test('refusal: a card with a page standard is not refused on that ground', async () => {
+  const result = await tryEmit(emitSeed({ process: 'custom' }), ticked(['a105-a106']))
+  eq([result.ok, result.written], [true, true])
+})
+
+test('refusal: one card without a page standard in a package is enough to refuse the whole contract', async () => {
+  const result = await tryEmit(emitSeed({ process: 'custom' }), ticked(['a100', 'a106-6-8']))
+  eq([result.ok, result.errors.length], [false, 1])
+})
+
+// ---- the rule on its own (src/lib/emit-refusals.ts) ----
+
+test('page standard: a card has one when it pins a page-… document', () => {
+  eq(['a100', 'a100-1', 'a105-a106', 'a106-4', 'a107', 'a108-1', 'no-such-card'].map(hasPageStandard), [true, false, true, false, false, true, false])
+})
+
+test('page standard: each card without one gets its own reason', () => {
+  eq(cardWithoutPageStandardReasons(['a100', 'a106-4', 'a106-6-8']).length, 2)
+  ok(cardWithoutPageStandardReasons(['a106-4'])[0].includes('a106-4'), 'the reason carries the card key')
+})
+
+test('refusals: the rule lists a not-live process first, then the typed contract, then the cards', () => {
+  const all = emitRefusals({ processStatus: 'draft', processTitle: 'A process not yet live', v2Errors: ['Room 101: no role chosen'], selectedCards: ['a106-4'] })
+  eq([all.length, /not live/.test(all[0]), /typed contract/i.test(all[1]), all[2].includes('no role chosen'), /page standard/.test(all[3])], [4, true, true, true, true])
+})
+
+test('refusals: a live process, a complete typed contract and cards with page standards give no reason', () => {
+  eq(emitRefusals({ processStatus: 'live', processTitle: 'Custom Contract', v2Errors: [], selectedCards: ['a100', 'a105-a106'] }), [])
+})
+
+// ---- the page: the button says the same before anything is sent ----
+
+const card = (key, title, standards) => ({ key, title, sheets: [], note: '', standards: standards.map((slug) => ({ slug, version: 1 })) })
+const HOUSE = { section_code: 'HOUSE', name: 'House', review_state: 'confirmed', blocking: 0 }
+
+function renderPackage({ refusals = [], cards = [card('a100', 'Cover Sheet', ['page-a100'])], picked = ['a100'], processKey = 'custom' } = {}) {
+  return renderToStaticMarkup(
+    createElement(ContractPackage, {
+      projectId: 'p1',
+      processKey,
+      emit: () => {},
+      switchProcess: () => {},
+      cards,
+      builders: [],
+      defaults: { process: processKey, selected_sheet_cards: picked, selected_builders: [], selected_rooms: [] },
+      rooms: [HOUSE],
+      gatesPass: true,
+      gateCounts: { houseBlocking: 0, totalBlocking: 0, unassignedImages: 0 },
+      current: null,
+      nextVersion: 1,
+      gates: null,
+      quickApprove: null,
+      warnings: null,
+      footer: null,
+      refusals,
+    }),
+  )
+}
+
+/** the Lock & Emit button of the rendered page: its opening tag and its text */
+function emitButton(html) {
+  const tags = [...html.matchAll(/<button[^>]*type="submit"[^>]*>[\s\S]*?<\/button>/g)].map((m) => m[0])
+  const found = tags.find((t) => /Lock &amp; Emit|Cannot lock/.test(t))
+  ok(found, 'no Lock & Emit button in the page:\n' + tags.join('\n'))
+  return { disabled: /\sdisabled(=| |>)/.test(found), text: found.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() }
+}
+
+test('button: with a refusal the button is disabled and the reason is written out', () => {
+  const html = renderPackage({ refusals: ['The process "Custom Contract" is not live yet, so nothing was emitted.'] })
+  eq([emitButton(html).disabled, html.includes('is not live yet, so nothing was emitted')], [true, true])
+})
+
+test('button: with nothing to refuse the button can be pressed', () => {
+  eq(emitButton(renderPackage()).disabled, false)
+})
+
+test('button: ticking a card with no page standard disables the button without a round trip', () => {
+  const html = renderPackage({ cards: [card('a100', 'Cover Sheet', ['page-a100']), card('a106-4', 'Building Sections', [])], picked: ['a100', 'a106-4'] })
+  eq([emitButton(html).disabled, html.includes('Building Sections') && html.includes('page standard')], [true, true])
+})
+
+test('button: unticking that card lets the button be pressed again (the reason follows the ticks)', () => {
+  const html = renderPackage({ cards: [card('a100', 'Cover Sheet', ['page-a100']), card('a106-4', 'Building Sections', [])], picked: ['a100'] })
+  eq([emitButton(html).disabled, html.includes('has no page standard')], [false, false])
+})
+
+// ---- the inspector's badge ----
+
+function renderInspector(processStatus, pinned) {
+  return renderToStaticMarkup(
+    createElement(ContractInspector, {
+      processKey: 'custom',
+      processTitle: 'Custom Contract',
+      processStatus,
+      pinnedStandards: pinned,
+      workItemsCount: 3,
+      v2Errors: [],
+      v2Contract: null,
+      intentJson: null,
+      briefMd: null,
+      version: 1,
+    }),
+  )
+}
+
+test('badge: it no longer says the compiler is ready', () => {
+  const html = renderInspector('live', [{ slug: 'page-a100', version: 5 }])
+  eq([html.includes('Compiler Ready'), html.includes('Pre-Flight Verified')], [false, false])
+})
+
+test('badge: it names the two things it checks', () => {
+  eq(
+    [renderInspector('live', [{ slug: 'page-a100', version: 5 }]).includes('Process live · pinned standards in the library'), renderInspector('draft', [{ slug: 'page-a100', version: 0 }]).includes('Process not live, or a pinned standard is missing')],
+    [true, true],
+  )
+})
+
+test('badge: it no longer claims the compiler injects the standards into every phase', () => {
+  eq(renderInspector('live', [{ slug: 'page-a100', version: 5 }]).includes('injects these verbatim'), false)
+})

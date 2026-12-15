@@ -33,7 +33,7 @@ export const roomRow = (n, extra = {}) => ({
   project_id: 'p1',
   section_code: String(n),
   name: extra.name || 'Kitchen ' + n,
-  role: extra.role || 'kitchen',
+  role: extra.role === undefined ? 'kitchen' : extra.role,
   needs_2d: extra.needs_2d === undefined ? false : extra.needs_2d,
   review_state: extra.review_state || 'confirmed',
   sort_order: n - 100,

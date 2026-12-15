@@ -5,6 +5,8 @@ import { buildContractV2, type ContractV2, type KindRow, type ModelRuleRow } fro
 import { loadDefaults } from '@/lib/defaults'
 import { sameAsBeingWritten, sameAsEmitted, type EmittedRow } from '@/lib/emit-same'
 import { emitNotice } from '@/lib/emit-notice'
+import { cardWithoutPageStandardReasons, processNotLiveReason, typedContractReasons } from '@/lib/emit-refusals'
+import { loadProcesses, processOf } from '@/lib/processes'
 import {
   offersCards,
   pinnedSlugs,
@@ -114,6 +116,12 @@ export async function buildAndEmit(
     .single()
   if (!project) return { ok: false, errors: ['project not found'] }
 
+  // ---- REFUSALS (work order 14 December 2026, src/lib/emit-refusals.ts) ----
+  // A process that is not live gets no work order compiled, so its contract is not emitted at all.
+  const proc = processOf(await loadProcesses(supabase), project.process as string | null)
+  const processNotLive = processNotLiveReason(proc.status, proc.title)
+  if (processNotLive) return { ok: false, errors: [processNotLive] }
+
   const { data: rooms } = await supabase
     .from('intent_rooms')
     .select('*')
@@ -138,6 +146,9 @@ export async function buildAndEmit(
   })
   if (!resolved.ok) return { ok: false, errors: resolved.errors }
   const selection = resolved.selection
+  // a picked sheet card must pin the document that says how its sheet is laid out
+  const withoutPage = selection ? cardWithoutPageStandardReasons(selection.selected_sheet_cards) : []
+  if (withoutPage.length) return { ok: false, errors: withoutPage }
   const selectionDriven = !!selection && offersCards(selection.process)
   // every standard the package pins, at the version live now. A pin that cannot be resolved is refused
   // here: the runner hard-stops on a missing pin, so a contract never leaves with one.
@@ -291,6 +302,11 @@ export async function buildAndEmit(
     redlines: redlines || [],
     images: images || [],
   })
+
+  // ---- REFUSALS: the typed contract ----
+  // The typed contract is no longer written beside whatever is emitted: a project it cannot be built
+  // from is not emitted. The same reasons reach the page through a dry run.
+  if (!v2.ok) return { ok: false, errors: typedContractReasons(v2.errors) }
 
   // ---- REPEAT GUARD (flag 52) ----
   // A press that would write exactly what the last emission holds writes nothing: no new version, no second message.

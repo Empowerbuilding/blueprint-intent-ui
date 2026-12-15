@@ -14,6 +14,7 @@ import { ContractPackage, type PackageBuilder, type PackageCard, type PackageRoo
 import { ContractInspector, type PinnedStandardDetail } from '@/components/contract-inspector'
 import { setProjectProcess } from '@/app/actions'
 import { loadProcesses, processOf } from '@/lib/processes'
+import { processNotLiveReason, typedContractReasons } from '@/lib/emit-refusals'
 import { BUILDERS, D1_BUILD, cardsAllowed, defaultSelection, offersBuilders, offersCards, selectionFromContract } from '@/lib/contract-selection'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -331,18 +332,12 @@ export default async function EmitPage({
     </>
   )
 
-  // A contract can be locked under a process that is not live yet, but nothing runs from it: Blueprint
-  // compiles no work order for a draft process (2026-12-13, Conway D1 v1). Said here, at the button.
-  const draftNotice =
-    proc.status === 'draft' ? (
-      <div className="bg-red-950/40 border border-red-900/70 rounded-lg px-4 py-3 text-sm text-red-200 space-y-1">
-        <div className="font-semibold">This process is not live yet, so nothing will run from this contract.</div>
-        <div>
-          You can still lock and emit it, but no work order is compiled for a process until it is marked live. Have it marked
-          live first{(project.emitted_version || 0) === 0 ? ' — or pick a live process for this project on its page before the first lock' : ''}.
-        </div>
-      </div>
-    ) : null
+  // Why the server would refuse this contract as the page stands (src/lib/emit-refusals.ts): a process
+  // that is not live, or a typed contract that cannot be built. The same words disable the button; the
+  // picked sheet cards are checked in the picker as they are ticked. A refused contract is never emitted,
+  // so it is no longer possible to lock one that nothing will run from (Conway D1 v1, 2026-12-13).
+  const notLive = processNotLiveReason(proc.status, proc.title)
+  const serverRefusals = [...(notLive ? [notLive] : []), ...typedContractReasons(v2.errors)]
 
   return (
     <main>
@@ -352,7 +347,7 @@ export default async function EmitPage({
       <div className="app-container py-8 max-w-3xl space-y-8">
         {error && (
           <div className="bg-red-950/50 border border-red-900 rounded-xl p-4 text-sm text-red-300">
-            <div className="font-semibold mb-1">Emit blocked — gates failed:</div>
+            <div className="font-semibold mb-1">Emit blocked:</div>
             {error.split(' · ').map((e, i) => (
               <div key={i}>• {e}</div>
             ))}
@@ -419,7 +414,7 @@ export default async function EmitPage({
           quickApprove={quickApprove}
           warnings={warnings}
           footer={footer}
-          draftNotice={draftNotice}
+          refusals={serverRefusals}
         />
 
         <ContractInspector
@@ -446,7 +441,7 @@ export default async function EmitPage({
             ) : (
               <>
                 <div className="text-amber-300 font-medium">
-                  {v2.errors.length} thing{v2.errors.length === 1 ? '' : 's'} missing — the typed contract will not be written yet.
+                  {v2.errors.length} thing{v2.errors.length === 1 ? '' : 's'} missing — nothing can be locked until they are fixed.
                 </div>
                 <ul className="mt-2 space-y-1 text-xs text-slate-400">
                   {v2.errors.slice(0, 12).map((e, i) => {
@@ -534,8 +529,8 @@ export default async function EmitPage({
             </div>
           )}
           <p className="text-xs text-slate-600 leading-relaxed">
-            This does not block Lock &amp; Emit. The contract is emitted as it always was; the typed contract is written beside it only
-            when every room has a role and a 2D yes/no, and every decision and redline note has a kind of work. Nothing is guessed.
+            A contract is emitted only when the typed contract can be built: every room has a role and a 2D yes/no, and every decision
+            and redline note has a kind of work. Nothing is guessed, so a project that is missing one of these is not locked.
           </p>
         </section>
 
