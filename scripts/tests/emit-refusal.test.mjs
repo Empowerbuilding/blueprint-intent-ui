@@ -3,7 +3,8 @@
 // standard. The button is disabled with the same reasons, and the inspector's badge says what it checks.
 import { test, eq, ok, run } from '../test-support/runner.mjs'
 import { createFakeDb } from '../test-support/fake-db.mjs'
-import { emitSeed, ticked, setEnv } from '../test-support/seeds.mjs'
+import { emitSeed, ticked, setEnv, PROCESSES } from '../test-support/seeds.mjs'
+import { readFileSync } from 'node:fs'
 
 const { buildAndEmit } = await import('@/lib/emit-core')
 const { emitRefusals, cardWithoutPageStandardReasons, hasPageStandard } = await import('@/lib/emit-refusals')
@@ -94,7 +95,7 @@ test('refusals: the rule lists a not-live process first, then the typed contract
 })
 
 test('refusals: a live process, a complete typed contract and cards with page standards give no reason', () => {
-  eq(emitRefusals({ processStatus: 'live', processTitle: 'Custom Contract', v2Errors: [], selectedCards: ['a100', 'a105-a106'] }), [])
+  eq(emitRefusals({ processStatus: 'live', processTitle: 'Custom Contract', processPackVersion: 1, processPackVersionRead: true, v2Errors: [], selectedCards: ['a100', 'a105-a106'] }), [])
 })
 
 // ---- the page: the button says the same before anything is sent ----
@@ -186,6 +187,116 @@ test('badge: it names the two things it checks', () => {
 
 test('badge: it no longer claims the compiler injects the standards into every phase', () => {
   eq(renderInspector('live', [{ slug: 'page-a100', version: 5 }]).includes('injects these verbatim'), false)
+})
+
+// ---- the pack version (work order of 14 December 2026, third part, change 9; yes from Mitch, 15 December) ----
+
+// (Second correction, 15 December 2026: the refusal says who can act, and does not send anyone to the repository's
+// copy of the pack. When the pack version could not be read, it says that, and only that.)
+const NO_PACK = 'The process "Draft 1 core set" has no pack version recorded, so nothing was emitted. Ask Tony or Codie to record the version of its stage pack on the process, then try again.'
+const NOT_READ = 'Nothing was emitted: the pack version could not be read; try again. The process "Draft 1 core set" was being checked, and the app could not read just now whether a pack version is recorded on it.'
+/** the usual project, on a live process whose pack version is not recorded */
+const withoutPack = () => {
+  const seed = emitSeed()
+  // a copy of the row: the fixture itself (PROCESSES) stays as it is
+  seed.intent_processes = seed.intent_processes.map((p) => (p.key === 'd1_build' ? { ...p, pack_version: null } : p))
+  return seed
+}
+
+test('pack version: a live process with no pack version recorded is refused, and the reason says what to do', async () => {
+  const result = await tryEmit(withoutPack())
+  eq([result.ok, result.errors], [false, [NO_PACK]])
+})
+
+test('pack version: when the pack version could not be read, the refusal says that and only that', async () => {
+  const db = createFakeDb(emitSeed())
+  // the first read of the processes fails, as after a lost connection or before the migration has run; the next
+  // one, without the column, succeeds
+  db.state.fail['intent_processes:select'] = 'connection lost'
+  const restore = setEnv({ PORTAL_URL: null, PORTAL_SUPABASE_SERVICE_KEY: 'test' })
+  let result
+  try {
+    result = await buildAndEmit('p1', 'u1', { client: db.client })
+  } finally {
+    restore()
+  }
+  eq([result.ok, result.errors, /no pack version recorded/.test(result.errors.join(' ')), db.rows('intent_emissions').length], [false, [NOT_READ], false, 0])
+})
+
+test('pack version: a dry run is refused the same way when the pack version could not be read', async () => {
+  const db = createFakeDb(emitSeed())
+  db.state.fail['intent_processes:select'] = 'connection lost'
+  const restore = setEnv({ PORTAL_URL: null, PORTAL_SUPABASE_SERVICE_KEY: 'test' })
+  let result
+  try {
+    result = await buildAndEmit('p1', 'u1', { client: db.client, dryRun: true })
+  } finally {
+    restore()
+  }
+  eq([result.ok, result.errors], [false, [NOT_READ]])
+})
+
+test('pack version: that refusal writes no emission and leaves the project unlocked', async () => {
+  const db = createFakeDb(withoutPack())
+  const restore = setEnv({ PORTAL_URL: null, PORTAL_SUPABASE_SERVICE_KEY: null })
+  try {
+    await buildAndEmit('p1', 'u1', { client: db.client })
+  } finally {
+    restore()
+  }
+  eq([db.rows('intent_projects')[0].emitted_version, db.rows('intent_projects')[0].status, db.rows('intent_emissions').length], [0, 'draft', 0])
+})
+
+test('pack version: a process that is not live is refused for that alone', async () => {
+  const result = await tryEmit(emitSeed({ process: 'new_process' }))
+  eq(result.errors.length, 1)
+})
+
+test('pack version: the rule lists the pack after the live check and before the typed contract', () => {
+  const input = { processStatus: 'live', processTitle: 'Draft 1 core set', v2Errors: ['the house has no name'], selectedCards: [] }
+  const typed = ['The typed contract (v2) is not complete, so nothing was emitted. Fix these, then lock again:', 'the house has no name']
+  eq([
+    emitRefusals({ ...input, processPackVersion: null, processPackVersionRead: true }),
+    emitRefusals({ ...input, processPackVersion: null, processPackVersionRead: false }),
+    emitRefusals({ ...input, processPackVersion: 3, processPackVersionRead: false }),
+    emitRefusals({ ...input, processPackVersion: 3, processPackVersionRead: true }),
+  ], [[NO_PACK, ...typed], [NOT_READ, ...typed], [NOT_READ, ...typed], typed])
+})
+
+test('pack version: each refusal says only its own case', () => {
+  const input = { processStatus: 'live', processTitle: 'Draft 1 core set', v2Errors: [], selectedCards: [] }
+  const noneRecorded = emitRefusals({ ...input, processPackVersion: null, processPackVersionRead: true }).join(' ')
+  const notRead = emitRefusals({ ...input, processPackVersion: null, processPackVersionRead: false }).join(' ')
+  eq([/could not be read/.test(noneRecorded), /no pack version recorded/.test(notRead), /Tony or Codie/.test(notRead), /stages\//.test(noneRecorded)], [false, false, false, false])
+})
+
+test('pack version: the Lock & Emit page names the pack refusal next to the not-live one', () => {
+  const page = readFileSync(new URL('../../src/app/(app)/projects/[id]/emit/page.tsx', import.meta.url), 'utf8')
+  eq((page.match(/processWithoutPackReason\(/g) || []).length, 1)
+})
+
+// (Correction of 15 December 2026, ref exec-step1c-fix1: every process that is live records a pack version, with
+// the versions of the packs Blueprint compiles from, and the repository holds a copy of each.)
+test('pack version: the migration adds the column and records, for every live process, the version of the pack in this repository', () => {
+  const root = new URL('../../', import.meta.url)
+  const sql = readFileSync(new URL('supabase/migrations/20261215054500_process_pack_version.sql', root), 'utf8')
+  const recorded = Object.fromEntries([...sql.matchAll(/set pack_version = (\d+) where key = '([a-z_0-9]+)'/g)].map((m) => [m[2], Number(m[1])]))
+  const versionOf = (key) => JSON.parse(readFileSync(new URL('stages/' + key + '/pack.json', root), 'utf8')).pack_version
+  const live = PROCESSES.filter((p) => p.status === 'live')
+  eq([/add column if not exists pack_version integer/.test(sql), Object.keys(recorded).sort(), (sql.match(/and status = 'live' and pack_version is null/g) || []).length], [true, live.map((p) => p.key).sort(), live.length])
+  // (Second correction: the migration ends with a check, so a live process that still has no pack version stops
+  // the deploy there.)
+  const afterTheUpdates = sql.slice(sql.lastIndexOf('update public.intent_processes'))
+  eq([/raise exception/.test(afterTheUpdates), /status = 'live' and pack_version is null/.test(afterTheUpdates), /LEAVES OPEN/.test(sql)], [true, true, false])
+  eq(live.map((p) => [p.key, recorded[p.key], versionOf(p.key), p.pack_version]), [
+    ['d1_to_d2', 1, 1, 1],
+    ['d2_to_d3', 1, 1, 1],
+    ['eng_frame', 3, 3, 3],
+    ['eng_frame_lite', 3, 3, 3],
+    ['study_set', 4, 4, 4],
+    ['d1_build', 2, 2, 2],
+    ['custom', 2, 2, 2],
+  ])
 })
 
 await run()

@@ -62,12 +62,22 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const reviewState = status === 'approved' ? '2d_approved' : 'confirmed'
     // The client answers with an error instead of throwing, so the error is read (work order of 14 December
     // 2026, second part): before, a lock the engine took but the board did not record was answered 200.
-    const { error: boardErr } = await supabase.from('intent_rooms').update({ review_state: reviewState }).eq('project_id', project).eq('section_code', id)
+    // An update that matches no board row is not an error: the engine holds rooms that are not board rooms
+    // (A400, the four-bath composite sheet), and their locks are answered 200 as before (second correction).
+    const { error: boardErr } = await supabase
+      .from('intent_rooms')
+      .update({ review_state: reviewState })
+      .eq('project_id', project)
+      .eq('section_code', id)
     if (boardErr) {
       // The engine has taken the lock, so the canvas state is kept as after every lock.
       void snapshotMatrix(project)
       const did = status === 'draft' ? 'unlocked' : 'locked'
-      return Response.json({ ok: false, error: `The engine ${did} room ${id}, but the board could not record it: ${boardErr.message}`, code: 'board_not_updated' }, { status: 500 })
+      const why = boardErr.message
+      return Response.json(
+        { ok: false, error: `The engine ${did} room ${id}, but the board could not record it: ${why}. Press it again; reload the canvas if the room looks unchanged.`, code: 'board_not_updated' },
+        { status: 500 },
+      )
     }
   }
 

@@ -1,8 +1,8 @@
 {
- "_history": "VERSION 1. Live 2026-11-22: Mitch, blueprint-mitch 2026-11-21 23:49:46Z (\"Accept study set and lite\"; read from the portal 00:02Z). Moved from stages/_draft/eng_frame_lite by Blueprint 2026-11-22; the row goes live by a migration (Tony, blueprint-mitch 2026-11-21 22:25Z). Blueprint's working text, cut from eng_frame pack version 2: NOT reviewed line by line. The three Lite steps passed a smoke test on a scratch copy (SMOKE_RESULT.md). NOT proven: a frame laid out with no engineer's set (E1), and a whole Lite run. NOT built at go-live: a tool that writes the Lite frame board (automation/eng_intake_push.py asks for an engineer's set revision), so a Lite project stops at the board step until it is. Built by automation/build_pack_eng_frame_lite.py.",
+ "_history": "VERSION 3, applied 2026-11-22T20:10Z (Mitch, blueprint-mitch 2026-11-22 16:01Z, approved in advance: one combined version bump for the vault backing and the note-slim sheet pages; his rulings of 15:27Z, 15:36Z, 15:40Z, 16:18Z, 16:26Z and 17:28Z; first built on Pure Pastures, FIX-2 to FIX-6). (1) E7 step 6: under a vaulted ceiling seen from a room inside the house, flat 2x4 backing rows across the purlins at 24 in., each row on a purlin at both ends, one piece a row by the stock pick; gate line and a wanted check for it. (2) SH2: one note for what repeats (steps 5 and 7), a LEGEND on every framing plan and the plan notes check before the save (step 11, gate). (3) SH7: the vault backing row and ALLOWANCE rows for parts counted without being modelled (the vault edge blocking). (4) Lite: E1 intake step 6, the vault backing call on the ceiling joist line of the board with the stock pick; one row of HOUSE_SIZES. VERSION 2, applied 2026-11-22T19:57Z (Tony, blueprint-mitch 2026-11-22 10:44Z: the three proposals of the E7-2 card of the first Lite run, Pure Pastures, approved). (1) E7: the ceiling end audit is the post-build check of the last ceiling framing part, not a phase of its own (si-ceiling-ends order with_last_item); it keeps its FRESH read of the model and the card of the part reports it in full. (2) E7: Revit's clash answer is asked with automation/clash_batch.py (one call on a bridge build proven equal by its --compare, one call per piece on any other; the card says which). (3) E1 intake pass: wall top against ceiling height is read per house and put on the ceiling joist line of the board by automation/lite_board.py (ledgers by default, or walls at the ceiling height), and E7 builds what that line says. (4) E1 intake pass: the layers of the designer's roof type are read and the roof build-up is put on the roof sheathing line of the board by automation/lite_board.py (Tony 2026-11-22 11:07Z, ruling 2). (5) E7R: builds what that board line says, and asks automation/roof_sheathing.py plan which path the step takes: the sheathing command where the house is eligible AND the command is proven on a model, else the judgment step of the page (Tony 2026-11-22 11:07Z, ruling 1; at this version the command is not proven, so the step is the judgment step and no phase class changes). (6) E4 and E6: the whole-frame steel audit and the whole-frame wall audit fold the same way as the ceiling end audit, ONLY WHERE THE BRIEF HAS ROOM (Tony, blueprint-mitch 2026-11-22 11:24Z and 11:34Z): each of the three audits carries its condition text in the pack (fold_note: the fresh model read, the full audit report on the card); the compiler folds it into the last build step only when that brief stays inside the brief limit with the text in it, else the audit keeps its own step, and the plan says per house which way each audit went. Also in the intake pass: the sentence that no tool writes the Lite record is replaced (lite_board.py does, since 2026-11-22 03:08Z). Nothing else differs from version 1. Not reviewed line by line. || VERSION 1. Live 2026-11-22: Mitch, blueprint-mitch 2026-11-21 23:49:46Z (\"Accept study set and lite\"; read from the portal 00:02Z). Moved from stages/_draft/eng_frame_lite by Blueprint 2026-11-22; the row goes live by a migration (Tony, blueprint-mitch 2026-11-21 22:25Z). Blueprint's working text, cut from eng_frame pack version 2: NOT reviewed line by line. The three Lite steps passed a smoke test on a scratch copy (SMOKE_RESULT.md). NOT proven: a frame laid out with no engineer's set (E1), and a whole Lite run. NOT built at go-live: a tool that writes the Lite frame board (automation/eng_intake_push.py asks for an engineer's set revision), so a Lite project stops at the board step until it is. Built by automation/build_pack_eng_frame_lite.py.",
  "stage": "eng_frame_lite",
  "title": "Framing Package — Lite (catalog)",
- "pack_version": 1,
+ "pack_version": 3,
  "provenance": [
   "banks",
   "whaley"
@@ -220,7 +220,9 @@
      "summary": "Whole-frame steel audit: beam tops on the roof top, every bearing on a column, porch tie-ins level, no steel above a roof, cap purlins web out, roof steel clash-tested against the top floor",
      "params": {},
      "acceptance": [],
-     "evidence": "M 11-17 04:01Z, 05:50Z, 05:57Z, 07:20Z; HG 8, HG 10, HG 18"
+     "evidence": "M 11-17 04:01Z, 05:50Z, 05:57Z, 07:20Z; HG 8, HG 10, HG 18",
+     "order": "with_last_item",
+     "fold_note": "POST-BUILD CHECK of this step: on a FRESH read of the model taken after the save, never on the numbers of the write; the full audit report rides this step's card (counts, clash answer, picture, new review lines)."
     }
    ],
    "acceptance": [
@@ -316,7 +318,9 @@
      "summary": "Whole-frame wall audit: corners closed, 0 members inside any opening, a trimmer under each header end, a stud at every steel post face, wall top to steel gap 0, no doubled or stray wall; openings fully framed n of n, the rest listed by id",
      "params": {},
      "acceptance": [],
-     "evidence": "M 11-17 05:15Z, 05:55Z, 06:37Z; MI 11-18 08:31Z; HG 1 to HG 5, HG 12"
+     "evidence": "M 11-17 05:15Z, 05:55Z, 06:37Z; MI 11-18 08:31Z; HG 1 to HG 5, HG 12",
+     "order": "with_last_item",
+     "fold_note": "POST-BUILD CHECK of this step: on a FRESH read of the model taken after the save, never on the numbers of the write; the full audit report rides this step's card (counts, clash answer, picture, new review lines)."
     }
    ],
    "acceptance": [
@@ -363,7 +367,9 @@
      "summary": "Ceiling end audit: every ceiling-level member end on a plate or beam, into a beam, on a hanger, a ledger, or a 12 in. lap; none on nothing; nothing runs into another member",
      "params": {},
      "acceptance": [],
-     "evidence": "M 11-17 06:31Z, 06:46Z; HG 6, HG 7"
+     "evidence": "M 11-17 06:31Z, 06:46Z; HG 6, HG 7",
+     "order": "with_last_item",
+     "fold_note": "POST-BUILD CHECK of this step: on a FRESH read of the model taken after the save, never on the numbers of the write; the full audit report rides this step's card (counts, clash answer, picture, new review lines)."
     }
    ],
    "acceptance": [
@@ -385,6 +391,7 @@
    "evidence": [
     "Rests on: Banks 1 of 1.",
     "M 11-17 04:32Z, 04:55Z, 06:31Z, 06:42Z, 06:46Z, 06:49Z.",
+    "M 2026-11-22 15:27Z \"there needs to be 2x4s laid flat against the steel frmaign so sheetrick can attach\"; 15:36Z inside the house only; 16:18Z \"perpendicular to the purlins\"; 16:26Z 24 in.; 17:28Z no hanging ends, 20 ft stock. PURE PASTURES as built 11-22: 25 rows, 25 pieces of 20 ft.",
     "BANKS S1.03 as it stands: 2x10 joists at 24 in., flat at 9 ft, sloped to about 7 ft 4 in. at the walls, 33 hanger boards, 2-2x10 beams and a 3-2x10 beam at the stair opening, a 2x10 ledger."
    ],
    "open": [
@@ -657,6 +664,7 @@
    "evidence": [
     "Rests on: Banks 1 of 1 (S1.01 to S1.09 as they stand; Mitch's corrections of 11-18; Michael's review of 11-18).",
     "M 11-18 02:35Z, 02:51Z, 03:13Z, 03:30Z, 04:16Z, 16:49Z, 16:55Z, 16:56Z, 17:15Z; MI 11-18 08:51Z.",
+    "M 2026-11-22 15:40Z, 17:28Z; Tony 2026-11-22 15:50Z (the notes check before the save). PURE PASTURES S1.03 to S1.07 as they stand: 19 notes on the ceiling plan (it had 57), a legend on five sheets.",
     "BANKS as it stands: S1.01 FOUNDATION PLAN; S1.02 SECOND FLOOR FRAMING PLAN; S1.03 SECOND FLOOR CEILING FRAMING; S1.04 ROOF FRAMING PLAN; S1.05 and S1.06 WALL FRAMING AND BRACING; S1.07 ROOF SLEEPER AND SHEATHING PLAN; S1.08 and S1.09 HEADER PLANS. All scale 48."
    ],
    "open": [
@@ -727,6 +735,7 @@
    "evidence": [
     "Rests on: Banks 1 of 1 (S6.01 as it stands).",
     "M 11-18 05:53Z, 17:39Z.",
+    "M 2026-11-22 17:28Z \"add it as a takeoff allowance, rafters included\". PURE PASTURES S6.01 as it stands: vault backing 25 at 20 ft, edge blocking allowance 240 LF.",
     "BANKS S6.01 as it stands: CONCRETE AND REINFORCING / STEEL (22.3 tons, one group) / WOOD FRAMING AND SHEATHING, a column cut list, four takeoff notes."
    ],
    "open": [

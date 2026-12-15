@@ -1,0 +1,493 @@
+{
+  "_history": "VERSION 1 (2026-12-13): Accepted stage pack for 0 to Draft 1 (Core D1 Set) (d1_build). Maps all 43 system vocabulary kinds across 14 item-split phases (zero duplicate claims, 2D gate disabled via 2d.enabled: false, pinned_standards @vN wired into phase.context_pack). Built on Michael go (blueprint-michael 2026-12-13); process marked live in blueprint-intent-ui migration 20261213173000.",
+  "stage": "d1_build",
+  "title": "0 to Draft 1 (Core D1 Set)",
+  "pack_version": 2,
+  "format_version": 1,
+  "provenance": [
+    "michael_20261213"
+  ],
+  "_provenance_note": "Selection-driven Draft 1 Core Set pipeline (5 pre-loaded core D1 sheet cards A100, A101, A102, A103, A105+A106, optional A100.2 site toggle, and optional builders, with @vN pinned_standards).",
+  "entry": {
+    "requires": [
+      "contract.locked"
+    ],
+    "_note": "Compiles directly from the locked contract selection (selected_sheet_cards, selected_builders, selected_rooms, pinned_standards)."
+  },
+  "phase_order": [
+    "B1",
+    "B2",
+    "B3",
+    "B4",
+    "B5",
+    "B6",
+    "B7",
+    "B8",
+    "B9",
+    "B10",
+    "B11",
+    "B12",
+    "B13",
+    "B14"
+  ],
+  "deferred_kinds": [],
+  "phases": [
+    {
+      "id": "B1",
+      "title": "Shell & Core Adjustments",
+      "kinds": [
+        "structure.resize",
+        "structure.modify",
+        "structure.stairs",
+        "surface.wall"
+      ],
+      "procedure_md": "stages/d1_build/b1.md",
+      "standard_items": [],
+      "acceptance": [
+        "model.warnings_not_up"
+      ],
+      "qa_scripts": [
+        "qa-model"
+      ],
+      "library_refs": [],
+      "defaults_scope": [
+        "house"
+      ],
+      "split": {
+        "by": "item"
+      },
+      "mandatory": false,
+      "judgment_slots": [
+        "unusual_geometry"
+      ],
+      "runtime_calls": []
+    },
+    {
+      "id": "B2",
+      "title": "Exterior & Interior Openings",
+      "kinds": [
+        "opening.place",
+        "opening.replace",
+        "opening.modify"
+      ],
+      "procedure_md": "stages/d1_build/b2.md",
+      "standard_items": [],
+      "acceptance": [],
+      "qa_scripts": [
+        "qa-model"
+      ],
+      "library_refs": [],
+      "defaults_scope": [
+        "house"
+      ],
+      "split": {
+        "by": "item"
+      },
+      "mandatory": false,
+      "judgment_slots": [],
+      "runtime_calls": []
+    },
+    {
+      "id": "B3",
+      "title": "Room Configuration & Department Palette",
+      "kinds": [
+        "room.config",
+        "room.palette"
+      ],
+      "procedure_md": "stages/d1_build/b3.md",
+      "standard_items": [],
+      "acceptance": [],
+      "qa_scripts": [
+        "qa-model"
+      ],
+      "library_refs": [],
+      "defaults_scope": [
+        "house"
+      ],
+      "split": {
+        "by": "item"
+      },
+      "mandatory": false,
+      "judgment_slots": [],
+      "runtime_calls": []
+    },
+    {
+      "id": "B4",
+      "title": "Casework, Millwork & Appliances",
+      "kinds": [
+        "casework.place",
+        "casework.modify",
+        "casework.rehost",
+        "appliance.place"
+      ],
+      "procedure_md": "stages/d1_build/b4.md",
+      "standard_items": [],
+      "acceptance": [
+        "casework.faces_have_material",
+        "casework.no_opening_intersection",
+        "casework.no_overlap",
+        "casework.no_stacked_boxes",
+        "casework.position_within_1in_of_2d"
+      ],
+      "qa_scripts": [
+        "qa-model"
+      ],
+      "library_refs": [
+        "01_Casework\\Kitchen",
+        "01_Casework\\Mud-Pantry-Laundry",
+        "01_Casework\\Bar-Media-Fireplace",
+        "01_Casework\\Closets",
+        "01_Casework\\Garage",
+        "05_Specialty Equipment"
+      ],
+      "defaults_scope": [
+        "house"
+      ],
+      "split": {
+        "by": "item"
+      },
+      "mandatory": false,
+      "judgment_slots": [],
+      "runtime_calls": []
+    },
+    {
+      "id": "B5",
+      "title": "Countertops & Sinks",
+      "kinds": [
+        "casework.counter",
+        "plumbing.sink"
+      ],
+      "procedure_md": "stages/d1_build/b5.md",
+      "standard_items": [],
+      "acceptance": [
+        "casework.faces_have_material",
+        "counter.no_builtin_splash",
+        "counter.sits_on_boxes",
+        "sink.cutout_matches_bowl"
+      ],
+      "qa_scripts": [
+        "qa-model"
+      ],
+      "library_refs": [
+        "02_Countertops",
+        "03_Plumbing Fixtures"
+      ],
+      "defaults_scope": [
+        "house"
+      ],
+      "split": {
+        "by": "item"
+      },
+      "mandatory": false,
+      "judgment_slots": [],
+      "runtime_calls": []
+    },
+    {
+      "id": "B6",
+      "title": "Bath Fixtures & Wall Niches",
+      "kinds": [
+        "plumbing.place",
+        "plumbing.niche"
+      ],
+      "procedure_md": "stages/d1_build/b6.md",
+      "standard_items": [],
+      "acceptance": [
+        "bath.niche_void_cut",
+        "bath.one_room_per_bath",
+        "bath.tile_cut_at_openings",
+        "plumbing.toilet_clearance_15_21"
+      ],
+      "qa_scripts": [
+        "qa-model"
+      ],
+      "library_refs": [
+        "01_Casework\\Baths",
+        "03_Plumbing Fixtures",
+        "06_Generic Models\\Shower Niches",
+        "06_Generic Models\\Steam Room"
+      ],
+      "defaults_scope": [
+        "house"
+      ],
+      "split": {
+        "by": "item"
+      },
+      "mandatory": false,
+      "judgment_slots": [],
+      "runtime_calls": []
+    },
+    {
+      "id": "B7",
+      "title": "Floors, Ceilings, Soffits & Exposed Beams",
+      "kinds": [
+        "surface.floor",
+        "surface.ceiling",
+        "surface.beam",
+        "surface.soffit"
+      ],
+      "procedure_md": "stages/d1_build/b7.md",
+      "standard_items": [],
+      "acceptance": [
+        "ceiling.edge_z_measured",
+        "floor.no_uncovered_slab",
+        "floor.threshold_both_sides",
+        "model.warnings_not_up",
+        "soffit.outdoor_roofs_covered",
+        "wall.no_exterior_finish_inside"
+      ],
+      "qa_scripts": [
+        "qa-model"
+      ],
+      "library_refs": [],
+      "defaults_scope": [
+        "house"
+      ],
+      "split": {
+        "by": "item"
+      },
+      "mandatory": false,
+      "judgment_slots": [],
+      "runtime_calls": []
+    },
+    {
+      "id": "B8",
+      "title": "Exterior & Interior Material Finishes",
+      "kinds": [
+        "finish.material"
+      ],
+      "procedure_md": "stages/d1_build/b8.md",
+      "standard_items": [],
+      "acceptance": [
+        "casework.faces_have_material",
+        "material.appearance_paths_resolve",
+        "material.no_project_named",
+        "material.one_per_role"
+      ],
+      "qa_scripts": [
+        "qa-model"
+      ],
+      "library_refs": [
+        "09_Patterns & Images"
+      ],
+      "defaults_scope": [
+        "house"
+      ],
+      "split": {
+        "by": "item"
+      },
+      "mandatory": false,
+      "judgment_slots": [],
+      "runtime_calls": []
+    },
+    {
+      "id": "B9",
+      "title": "Roof Layout, Slopes & Drainage Overhangs",
+      "kinds": [
+        "roof.modify"
+      ],
+      "procedure_md": "stages/d1_build/b9.md",
+      "standard_items": [],
+      "acceptance": [
+        "roof.overhang_dims_clear_of_grids",
+        "roof.z_vs_walls"
+      ],
+      "qa_scripts": [
+        "qa-model"
+      ],
+      "library_refs": [],
+      "defaults_scope": [
+        "house"
+      ],
+      "split": {
+        "by": "item"
+      },
+      "mandatory": false,
+      "judgment_slots": [],
+      "runtime_calls": []
+    },
+    {
+      "id": "B10",
+      "title": "Site Plan, Toposolid Grading, Fences & Pool",
+      "kinds": [
+        "site.modify",
+        "site.fence",
+        "site.pool"
+      ],
+      "procedure_md": "stages/d1_build/b10.md",
+      "standard_items": [],
+      "acceptance": [
+        "site.conceptual_note_present",
+        "site.driveway_is_toposolid_split"
+      ],
+      "qa_scripts": [
+        "qa-model"
+      ],
+      "library_refs": [
+        "08_Site-Exterior"
+      ],
+      "defaults_scope": [
+        "house"
+      ],
+      "split": {
+        "by": "item"
+      },
+      "mandatory": false,
+      "judgment_slots": [
+        "fence_recipe"
+      ],
+      "runtime_calls": []
+    },
+    {
+      "id": "B11",
+      "title": "MEP Systems (Electrical, Plumbing, HVAC)",
+      "kinds": [
+        "mep.electrical",
+        "mep.plumbing",
+        "mep.hvac"
+      ],
+      "procedure_md": "stages/d1_build/b11.md",
+      "standard_items": [],
+      "acceptance": [],
+      "qa_scripts": [
+        "qa-model"
+      ],
+      "library_refs": [],
+      "defaults_scope": [
+        "house"
+      ],
+      "split": {
+        "by": "item"
+      },
+      "mandatory": false,
+      "judgment_slots": [],
+      "runtime_calls": []
+    },
+    {
+      "id": "B12",
+      "title": "Structural Framing & Engineering Alignment",
+      "kinds": [
+        "structure.column",
+        "structure.beam",
+        "structure.floor_framing",
+        "structure.wall_framing",
+        "structure.ceiling_framing",
+        "structure.roof_buildup",
+        "structure.foundation",
+        "structure.engineer_set"
+      ],
+      "procedure_md": "stages/d1_build/b12.md",
+      "standard_items": [],
+      "acceptance": [],
+      "qa_scripts": [
+        "qa-model"
+      ],
+      "library_refs": [],
+      "defaults_scope": [
+        "house"
+      ],
+      "split": {
+        "by": "item"
+      },
+      "mandatory": false,
+      "judgment_slots": [],
+      "runtime_calls": []
+    },
+    {
+      "id": "B13",
+      "title": "Sheets, Views, Dimensions, Annotations & Visualizations",
+      "kinds": [
+        "sheet.create",
+        "sheet.view",
+        "sheet.annotate",
+        "export.render"
+      ],
+      "procedure_md": "stages/d1_build/b13.md",
+      "standard_items": [],
+      "acceptance": [
+        "opening.marks_clean",
+        "sheet.bounds_edge_clean",
+        "sheet.elevation_heights_shown",
+        "sheet.no_later_stage_sheets",
+        "sheet.schedules_on_dimension_plan",
+        "sheet.scope_boxes_hidden",
+        "sheet.set_matches_stage",
+        "sheet.stair_treads_annotated",
+        "sheet.tags_text_only"
+      ],
+      "qa_scripts": [
+        "qa-model"
+      ],
+      "library_refs": [],
+      "defaults_scope": [
+        "house"
+      ],
+      "split": {
+        "by": "item"
+      },
+      "mandatory": false,
+      "judgment_slots": [],
+      "runtime_calls": []
+    },
+    {
+      "id": "B14",
+      "title": "QA Verification, Checklists & Document Export",
+      "kinds": [
+        "qa.run",
+        "export.pdf"
+      ],
+      "procedure_md": "stages/d1_build/b14.md",
+      "standard_items": [],
+      "acceptance": [
+        "final.pdf_exists",
+        "final.qa_clean",
+        "material.appearance_paths_resolve"
+      ],
+      "qa_scripts": [],
+      "library_refs": [],
+      "defaults_scope": [
+        "house"
+      ],
+      "split": {
+        "by": "item"
+      },
+      "mandatory": false,
+      "judgment_slots": [],
+      "runtime_calls": []
+    }
+  ],
+  "2d": {
+    "_status": "0 to Draft 1 (Core D1 Set) has no 2D outline gate; compiles straight to 3D/sheet phases from locked contract selection.",
+    "enabled": false,
+    "subject": "d1_build"
+  },
+  "exit": {
+    "acceptance": [
+      "final.qa_clean"
+    ],
+    "artifacts": [
+      "pdf",
+      "backup"
+    ]
+  },
+  "library": {
+    "kind": "folder",
+    "root": "the shared library Blueprint Families on H:",
+    "map": "standards/BLUEPRINT_LIBRARY.md",
+    "note": "Standard Blueprint Families library."
+  },
+  "defaults": {
+    "kind": "app default group",
+    "groups": [
+      "house",
+      "public",
+      "secondary",
+      "garage",
+      "adu",
+      "bath",
+      "master",
+      "outdoor"
+    ],
+    "source": "blueprint-intent-ui src/lib/defaults.ts",
+    "note": "Default groups of the Design Intent app."
+  }
+}

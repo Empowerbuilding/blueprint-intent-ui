@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { notifyBlueprint } from '@/lib/notify'
-import { saveStandardVersion } from '@/lib/standards-history'
+import { editorVersionConflictReason, saveStandardVersion } from '@/lib/standards-history'
 
 // Standards actions — humans edit the rules + context Blueprint models and
 // builds construction docs by. Every save bumps the version, snapshots the
@@ -29,6 +29,17 @@ export async function saveStandard(formData: FormData) {
     .eq('id', id)
     .single()
   if (!std) redirect('/rulebook/standards?error=' + encodeURIComponent('That document no longer exists.'))
+
+  // The editor says which version it opened on (work order of 14 December 2026, third part). A document saved
+  // by someone else since then is not overwritten: the person is told, and nothing is saved.
+  const openedAt = Number(formData.get('expected_version'))
+  if (!Number.isInteger(openedAt) || openedAt < 1) {
+    // an editor opened before this field existed
+    redirect(`/rulebook/standards?doc=${std.slug}&error=${encodeURIComponent('The editor does not say which version of the document it opened on, so nothing was saved. Copy your change, reload the page, and save it again.')}`)
+  }
+  if (openedAt !== std.version) {
+    redirect(`/rulebook/standards?doc=${std.slug}&error=${encodeURIComponent(editorVersionConflictReason(openedAt, std.version))}`)
+  }
 
   // No-op guard: identical content = nothing saved, no version bump, no Blueprint wake.
   if (content === std.content) redirect(`/rulebook/standards?doc=${std.slug}&saved=1&nochange=1`)

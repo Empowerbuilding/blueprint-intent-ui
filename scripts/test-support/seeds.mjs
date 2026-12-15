@@ -9,14 +9,16 @@ export const STANDARDS = [
   standard('views-first-interior-pipeline', 1),
 ]
 
+// pack_version: the version of the stage pack recorded on the process (stages/<key>/pack.json), as the migration
+// 20261215054500 records it for every process that is live. The repository holds a copy of each pack.
 export const PROCESSES = [
-  { key: 'd1_to_d2', title: 'Draft 1 to Draft 2', description: '', status: 'live', sort: 10, board: 'rooms', has_2d: true },
-  { key: 'd2_to_d3', title: 'Draft 2 to Draft 3', description: '', status: 'live', sort: 20, board: 'rooms', has_2d: true },
-  { key: 'eng_frame', title: 'Engineer set to 3D frame', description: '', status: 'live', sort: 30, board: 'frame', has_2d: false },
-  { key: 'eng_frame_lite', title: 'Framing package', description: '', status: 'live', sort: 40, board: 'rooms', has_2d: false },
-  { key: 'study_set', title: 'Study set', description: '', status: 'live', sort: 50, board: 'rooms', has_2d: false },
-  { key: 'd1_build', title: 'Draft 1 core set', description: '', status: 'live', sort: 60, board: 'rooms', has_2d: true },
-  { key: 'custom', title: 'Custom Contract', description: '', status: 'live', sort: 70, board: 'rooms', has_2d: true },
+  { key: 'd1_to_d2', title: 'Draft 1 to Draft 2', description: '', status: 'live', sort: 10, board: 'rooms', has_2d: true, pack_version: 1 },
+  { key: 'd2_to_d3', title: 'Draft 2 to Draft 3', description: '', status: 'live', sort: 20, board: 'rooms', has_2d: true, pack_version: 1 },
+  { key: 'eng_frame', title: 'Engineer set to 3D frame', description: '', status: 'live', sort: 30, board: 'frame', has_2d: false, pack_version: 3 },
+  { key: 'eng_frame_lite', title: 'Framing package', description: '', status: 'live', sort: 40, board: 'rooms', has_2d: false, pack_version: 3 },
+  { key: 'study_set', title: 'Study set', description: '', status: 'live', sort: 50, board: 'rooms', has_2d: false, pack_version: 4 },
+  { key: 'd1_build', title: 'Draft 1 core set', description: '', status: 'live', sort: 60, board: 'rooms', has_2d: true, pack_version: 2 },
+  { key: 'custom', title: 'Custom Contract', description: '', status: 'live', sort: 70, board: 'rooms', has_2d: true, pack_version: 2 },
   { key: 'new_process', title: 'A process not yet live', description: '', status: 'draft', sort: 80, board: 'rooms', has_2d: true },
 ]
 

@@ -42,6 +42,15 @@ sh scripts/smoke/run.sh     # builds, serves every page against a mock backend +
 ```
 The smoke test needs no network and no credentials. It proves pages render and actions send the right changes; it does not prove behaviour against the real database (permissions, cascades, storage policies).
 
+## Guarded files (2026-12-15)
+A change to one of these ships with a test and a note to Blueprint (AGENTS.md, line 6). Blueprint's compiler and runner read what they produce, so a change here can stop a work order on Blueprint's side while every test here passes. The list is kept in one place, `src/lib/guarded-files.ts`.
+
+- `src/lib/emit-core.ts` — what a contract holds when it is emitted, and when an emit is refused
+- `src/lib/processes.ts` — the processes a project can follow, with the stage pack of each
+- `src/lib/progress.ts` — where a project is in its run, read from the data
+- `src/app/api/emit/route.ts` — the machine route that emits a contract
+- `src/app/api/run-status/route.ts` — where Blueprint's runner posts the status of a run
+
 ## Layout (2026-11-11 reorganisation)
 - **Inbox** `/` — everything waiting on a person, grouped by project
 - **Projects** `/projects` — progress is derived from data (`src/lib/progress.ts`), never set by hand; delete lives on the project page

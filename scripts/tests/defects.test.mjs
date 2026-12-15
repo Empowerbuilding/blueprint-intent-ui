@@ -105,13 +105,13 @@ test('standards route: a new standard is saved with its version 1 history row', 
 test('standards action: a save whose history row cannot be written is reported and changes nothing', () =>
   withApp(async (db) => {
     db.state.fail['intent_standards_versions:insert'] = 'history table is full'
-    const error = await catchRedirect(saveStandard(form({ id: 'std1', content: 'the new text', note: '' })))
+    const error = await catchRedirect(saveStandard(form({ id: 'std1', content: 'the new text', note: '', expected_version: 3 })))
     eq([db.rows('intent_standards')[0].version, db.rows('intent_standards')[0].content, /history/.test(redirectOf(error, 'error') || '')], [3, 'the old text', true])
   }, standardsSeed()))
 
 test('standards action: a save writes the history row', () =>
   withApp(async (db) => {
-    const error = await catchRedirect(saveStandard(form({ id: 'std1', content: 'the new text', note: 'why' })))
+    const error = await catchRedirect(saveStandard(form({ id: 'std1', content: 'the new text', note: 'why', expected_version: 3 })))
     eq([redirectOf(error, 'saved'), db.rows('intent_standards_versions').map((h) => [h.version, h.content, h.note])], ['1', [[3, 'the old text', undefined], [4, 'the new text', 'why']]])
   }, standardsSeed()))
 
@@ -261,14 +261,28 @@ test('room lock: when the board cannot record the lock, the route answers with t
     db.state.fail['intent_rooms:update'] = 'connection lost'
     const res = await lock('B3', { status: 'approved', by: 'design-intent-ui', projectId: 'p1' })
     const body = await jsonOf(res)
-    eq([res.status, body.ok, body.error, db.rows('intent_rooms')[0].review_state], [500, false, 'The engine locked room B3, but the board could not record it: connection lost', 'confirmed'])
+    eq([res.status, body.ok, body.error, db.rows('intent_rooms')[0].review_state], [500, false, 'The engine locked room B3, but the board could not record it: connection lost. Press it again; reload the canvas if the room looks unchanged.', 'confirmed'])
   }, TWO_PROJECTS))
 
 test('room lock: the same for an unlock, and the engine was asked once', () =>
   withApp(async (db) => {
     db.state.fail['intent_rooms:update'] = 'connection lost'
     const body = await jsonOf(await lock('B3', { status: 'draft', by: 'design-intent-ui', projectId: 'p1' }))
-    eq([body.error, (globalThis.__codieEngineCalls || []).length], ['The engine unlocked room B3, but the board could not record it: connection lost', 1])
+    eq([body.error, (globalThis.__codieEngineCalls || []).length], ['The engine unlocked room B3, but the board could not record it: connection lost. Press it again; reload the canvas if the room looks unchanged.', 1])
+  }, TWO_PROJECTS))
+
+// (Second correction, 15 December 2026: the engine holds rooms that are not board rooms, such as A400. A lock of
+// such a room is not an error: the route answers 200 with the engine's answer, and the board is left alone.)
+test('room lock: a room with no board row is locked as before, 200 with the engine\'s answer', () =>
+  withApp(async (db) => {
+    const res = await lock('A400', { status: 'approved', by: 'design-intent-ui', projectId: 'p1' })
+    eq([res.status, await jsonOf(res), db.rows('intent_rooms').map((r) => r.review_state), (globalThis.__codieEngineCalls || []).length], [200, { id: 'A400', status: 'approved', locked: false }, ['confirmed', 'confirmed'], 1])
+  }, TWO_PROJECTS))
+
+test('room lock: a lock the board records is answered as before', () =>
+  withApp(async () => {
+    const res = await lock('B3', { status: 'approved', by: 'design-intent-ui', projectId: 'p1' })
+    eq(res.status, 200)
   }, TWO_PROJECTS))
 
 // =====================================================================================
@@ -489,8 +503,69 @@ test('standards route: a push that lost the race with another save is answered a
 test('standards action: a save that lost the race with another save is reported and changes nothing', () =>
   withApp(async (db) => {
     anotherSaveAfterTheRead(db)
-    const error = await catchRedirect(saveStandard(form({ id: 'std1', content: 'the new text', note: '' })))
+    const error = await catchRedirect(saveStandard(form({ id: 'std1', content: 'the new text', note: '', expected_version: 3 })))
     eq([decodeURIComponent(redirectOf(error, 'error') || ''), db.rows('intent_standards')[0].content, db.rows('intent_standards_versions').length], [CONFLICT, 'the other save', 1])
+  }, standardsSeed()))
+
+// =====================================================================================
+// f. Rulebook: the version the editor opened on (work order of 14 December 2026, third part, change 4)
+// =====================================================================================
+
+const EDITOR_CONFLICT =
+  'version conflict: the document was saved by someone else since your editor opened it (it is at v4 now; your editor opened it at v3), so nothing was saved. Copy your change, reload the page, and save it again from the newer version.'
+
+test('standards action: a save from an editor opened on an older version is a conflict and changes nothing', () =>
+  withApp(async (db) => {
+    const error = await catchRedirect(saveStandard(form({ id: 'std1', content: 'the new text', note: '', expected_version: 3 })))
+    eq([decodeURIComponent(redirectOf(error, 'error') || ''), db.rows('intent_standards')[0].version, db.rows('intent_standards')[0].content, db.rows('intent_standards_versions').length],
+      [EDITOR_CONFLICT, 4, 'a later text', 1])
+  }, standardsSeed({ intent_standards: [{ ...STANDARD, content: 'a later text', version: 4 }] })))
+
+test('standards action: a save from an editor opened on the live version is saved', () =>
+  withApp(async (db) => {
+    const error = await catchRedirect(saveStandard(form({ id: 'std1', content: 'the new text', note: '', expected_version: 4 })))
+    eq([redirectOf(error, 'saved'), db.rows('intent_standards')[0].version], ['1', 5])
+  }, standardsSeed({ intent_standards: [{ ...STANDARD, content: 'a later text', version: 4 }] })))
+
+test('standards action: a save from an editor that does not say its version is refused, and the person is told to reload', () =>
+  withApp(async (db) => {
+    const error = await catchRedirect(saveStandard(form({ id: 'std1', content: 'the new text', note: '' })))
+    eq([/reload the page/.test(decodeURIComponent(redirectOf(error, 'error') || '')), db.rows('intent_standards')[0].version], [true, 3])
+  }, standardsSeed()))
+
+test('rulebook page: the editor sends the version it opened on with the save', async () => {
+  const { readFileSync } = await import('node:fs')
+  const page = readFileSync(new URL('../../src/app/(app)/rulebook/standards/page.tsx', import.meta.url), 'utf8')
+  eq(/<input type="hidden" name="expected_version" value=\{current\.version\} \/>/.test(page), true)
+})
+
+// =====================================================================================
+// g. Two pushes that create the same document at the same moment (work order of 14 December 2026, third part, change 5)
+// =====================================================================================
+
+const CREATED_TWICE =
+  'version conflict: another push created the document "page-a999" while this one was being made, so nothing was saved. Read the document again, and make your change from its current version.'
+const DUPLICATE = { message: 'duplicate key value violates unique constraint "intent_standards_slug_key"', code: '23505' }
+
+test('standards save: a second push that creates a document that now exists is a conflict and writes nothing', () =>
+  withApp(async (db) => {
+    db.state.fail['intent_standards:insert'] = { ...DUPLICATE }
+    const saved = await saveStandardVersion(db.client, { existing: null, fields: { slug: 'page-a999', content: 'a new document' }, note: null })
+    eq([saved, db.rows('intent_standards').map((s) => s.slug), db.rows('intent_standards_versions').length], [{ ok: false, conflict: true, error: CREATED_TWICE }, ['page-a100'], 1])
+  }, standardsSeed()))
+
+test('standards route: the second of two pushes that create the same document is answered as a conflict', () =>
+  withApp(async (db) => {
+    db.state.fail['intent_standards:insert'] = { ...DUPLICATE }
+    const res = await standardsPost(postJson('/api/standards', { slug: 'page-a999', content: 'a new document', expected_version: 0 }))
+    eq([res.status, (await jsonOf(res)).error, db.rows('intent_standards').map((s) => s.slug)], [409, CREATED_TWICE, ['page-a100']])
+  }, standardsSeed()))
+
+test('standards save: another database error on a create is not read as a conflict', () =>
+  withApp(async (db) => {
+    db.state.fail['intent_standards:insert'] = { message: 'connection lost', code: '08006' }
+    const saved = await saveStandardVersion(db.client, { existing: null, fields: { slug: 'page-a999', content: 'a new document' }, note: null })
+    eq([saved.ok, saved.conflict, saved.error], [false, undefined, 'connection lost'])
   }, standardsSeed()))
 
 await run()
