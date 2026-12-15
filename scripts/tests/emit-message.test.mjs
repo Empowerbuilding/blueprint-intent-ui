@@ -63,6 +63,14 @@ test('emit message: a long project name still keeps it under 500 characters', as
   ok(posted[0].body.content.length < LIMIT, 'the message is ' + posted[0].body.content.length + ' characters')
 })
 
+// Change 1, second part (Mitch, 15 December 2026): the notice is an event, never an instruction, and
+// names no person. It no longer tells Blueprint to wait for anyone's go.
+test('emit message: it is an event, not an instruction — nothing to do and nobody named', async () => {
+  const { posted } = await emitWithMessage(emitSeed())
+  const content = posted[0].body.content
+  eq([/approved\s*:\s*true/i.test(content), /Mitch/.test(content), /\bFetch\b/.test(content), /\bDo NOT\b/.test(content)], [false, false, false, false])
+})
+
 // ---- the message builder on its own (src/lib/emit-notice.ts) ----
 const { emitNotice, EMIT_NOTICE_LIMIT } = await import('@/lib/emit-notice')
 const base = { projectId: 'p1', project: 'Example', version: 1, process: 'd1_build', typedWorkItems: 7 }
