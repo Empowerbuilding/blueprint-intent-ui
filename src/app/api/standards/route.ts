@@ -138,6 +138,7 @@ export async function POST(request: NextRequest) {
     fields: live ? { ...fields, updated_at: new Date().toISOString() } : { ...fields, stage: stage ?? null },
     note: note || (live ? `pushed by ${pushedBy}` : `created by ${pushedBy}`),
   })
-  if (!saved.ok) return NextResponse.json({ error: saved.error }, { status: 500 })
+  // a push that lost the race with another save is the same conflict as above, one moment later
+  if (!saved.ok) return NextResponse.json({ error: saved.error }, { status: saved.conflict ? 409 : 500 })
   return NextResponse.json(live ? { ok: true, slug, version: saved.version, updated: true } : { ok: true, slug, version: saved.version, created: true })
 }
