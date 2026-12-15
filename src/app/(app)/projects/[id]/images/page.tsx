@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/page-header'
 import { INSPO_BUCKET, signedUrls } from '@/lib/storage'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { ActionNotice } from '@/components/action-notice'
 
 export default async function ImagesPage({
   params,
@@ -94,6 +95,7 @@ export default async function ImagesPage({
 
   return (
     <main>
+      <ActionNotice />
       <PageHeader back={`/projects/${id}`} backLabel={project.name} title="Inspo Images">
         <UploadInspo projectId={id} />
       </PageHeader>

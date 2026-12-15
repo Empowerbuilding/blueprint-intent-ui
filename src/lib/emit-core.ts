@@ -4,12 +4,15 @@ import { buildBriefMd, type Contract, type ContractDecision, type ContractRoom }
 import { buildContractV2, type ContractV2, type KindRow, type ModelRuleRow } from '@/lib/emit-v2'
 import { loadDefaults } from '@/lib/defaults'
 import { sameAsBeingWritten, sameAsEmitted, type EmittedRow } from '@/lib/emit-same'
+import { emitNotice } from '@/lib/emit-notice'
+import { cardWithoutPageStandardReasons, processNotLiveReason, typedContractReasons } from '@/lib/emit-refusals'
+import { loadProcesses, processOf } from '@/lib/processes'
+import { notifyChannelForProject, postNotice } from '@/lib/notify'
 import {
   offersCards,
   pinnedSlugs,
   resolveSelection,
   selectionFromContract,
-  describeSelection,
   type PinnedStandard,
   type SelectionInput,
 } from '@/lib/contract-selection'
@@ -114,6 +117,12 @@ export async function buildAndEmit(
     .single()
   if (!project) return { ok: false, errors: ['project not found'] }
 
+  // ---- REFUSALS (work order 14 December 2026, src/lib/emit-refusals.ts) ----
+  // A process that is not live gets no work order compiled, so its contract is not emitted at all.
+  const proc = processOf(await loadProcesses(supabase), project.process as string | null)
+  const processNotLive = processNotLiveReason(proc.status, proc.title)
+  if (processNotLive) return { ok: false, errors: [processNotLive] }
+
   const { data: rooms } = await supabase
     .from('intent_rooms')
     .select('*')
@@ -138,6 +147,9 @@ export async function buildAndEmit(
   })
   if (!resolved.ok) return { ok: false, errors: resolved.errors }
   const selection = resolved.selection
+  // a picked sheet card must pin the document that says how its sheet is laid out
+  const withoutPage = selection ? cardWithoutPageStandardReasons(selection.selected_sheet_cards) : []
+  if (withoutPage.length) return { ok: false, errors: withoutPage }
   const selectionDriven = !!selection && offersCards(selection.process)
   // every standard the package pins, at the version live now. A pin that cannot be resolved is refused
   // here: the runner hard-stops on a missing pin, so a contract never leaves with one.
@@ -292,6 +304,11 @@ export async function buildAndEmit(
     images: images || [],
   })
 
+  // ---- REFUSALS: the typed contract ----
+  // The typed contract is no longer written beside whatever is emitted: a project it cannot be built
+  // from is not emitted. The same reasons reach the page through a dry run.
+  if (!v2.ok) return { ok: false, errors: typedContractReasons(v2.errors) }
+
   // ---- REPEAT GUARD (flag 52) ----
   // A press that would write exactly what the last emission holds writes nothing: no new version, no second message.
   const v2Missing = v2.ok ? null : v2.errors
@@ -358,52 +375,23 @@ export async function buildAndEmit(
     v2.stored = false
     if (v2.ok) v2.errors = ['Contract v2 was built but could not be stored: ' + (e instanceof Error ? e.message : String(e))]
   }
-  const v2Line =
-    v2.ok && v2.stored
-      ? ` Contract v2 (typed work items) is on the same emission: ${v2.work_items} work item${v2.work_items === 1 ? '' : 's'} — GET /api/contract/${projectId}?version=${version}&schema=2.`
-      : ` Contract v2 (typed work items) was NOT emitted: ${v2.errors.length} thing${v2.errors.length === 1 ? '' : 's'} missing (rooms without a role or a 2D yes/no, lines without a kind). v1 is complete.`
-
   // ---- PORTAL HANDOFF ----
+  // Where the notice goes is decided by src/lib/notify-channel.ts: the project owner's channel, else the
+  // channel of the last emission, else the channel the server is set to.
   let handoffNote = '(portal handoff skipped — not configured)'
-  // Dynamically route handoff: if INTENT_NOTIFY_CHANNEL is set, use it; otherwise route to blueprint-michael where Blueprint lives.
-  const targetChannel = process.env.INTENT_NOTIFY_CHANNEL || 'blueprint-michael'
-  const portalUrl = process.env.PORTAL_URL
-  const portalKey = process.env.PORTAL_SUPABASE_SERVICE_KEY
-  if (portalUrl && portalKey) {
-    try {
-      const v2InlineJson = v2.ok && v2.contract ? `\n\n\`\`\`json\n${JSON.stringify(v2.contract)}\n\`\`\`` : ''
-      // the handoff says what the contract compiles: the compiler reads the lists on the contract itself
-      const packageLine = selectionDriven && selection
-        ? ` Package: ${contract.process} — ${describeSelection(selection)}. Compile ONLY the phases picked for it: the contract's selected_sheet_cards, selected_builders and selected_rooms say which, and pinned_standards holds the version of every standard it pins.`
-        : contract.selected_builders?.length
-          ? ` Builders added to this contract (selected_builders): ${contract.selected_builders.join(', ')} — their standards are pinned in pinned_standards.`
-          : ''
-      const reviewedLine = selectionDriven
-        ? 'Rooms in this package reviewed, blocking questions in this package resolved, images assigned.'
-        : 'Every room reviewed, blocking questions resolved, images assigned.'
-      const res = await fetch(`${portalUrl}/rest/v1/portal_messages`, {
-        method: 'POST',
-        headers: {
-          apikey: portalKey,
-          Authorization: 'Bear' + 'er ' + portalKey,
-          'Content-Type': 'application/json',
-          Prefer: 'return=minimal',
-        },
-        body: JSON.stringify({
-          channel_id: targetChannel,
-          org_id: '1c466ccb-ef35-4ba4-bf00-5fcabf20edec',
-          sender_type: 'user',
-          sender_name: 'WorkOrderUI',
-          content: `📋 **Intent contract v${version} for ${project.name} locked & emitted.** ${reviewedLine} Fetch the contract: GET /api/contract/${projectId}?version=${version} (header x-prefill-secret) — intent.json + BRIEF.md inside. Compile the work order from it per the runbook.${packageLine} Do NOT set approved:true until Mitch says go in-thread.${v2Line}${v2InlineJson}`,
-          attachments: [],
-          metadata: {},
-          processed: false,
-        }),
-      })
-      handoffNote = res.ok ? `portal notified (${targetChannel})` : `portal HTTP ${res.status}`
-    } catch (e) {
-      handoffNote = `portal fetch failed: ${e}`
-    }
+  try {
+    const channel = await notifyChannelForProject(projectId, supabase, await serviceClient())
+    const content = emitNotice({
+      projectId,
+      project: project.name,
+      version,
+      process: selectionDriven && selection ? selection.process : (project.process as string | null),
+      typedWorkItems: v2.ok && v2.stored ? v2.work_items : null,
+    })
+    const sent = await postNotice(channel, content)
+    handoffNote = sent ? `portal notified (${channel})` : 'portal post failed — the contract is saved; tell Blueprint, or emit it again'
+  } catch (e) {
+    handoffNote = `portal fetch failed: ${e}`
   }
 
   return { ok: true, written: true, unchanged: null, version, handoff: handoffNote, briefMd, contract, v2 }

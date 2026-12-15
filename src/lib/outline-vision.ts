@@ -7,6 +7,7 @@
 import { runVisionGate, type VisionCheck, type ViewField } from '@/lib/vision-gate'
 import { FETCH_URL_TTL, OUTLINES_BUCKET, signedUrl, type StorageClient } from '@/lib/storage'
 import { fetchSlotExceptions, annotateVision } from '@/lib/check-exceptions'
+import { notifyBlueprint } from '@/lib/notify'
 
 // minimal structural type for what we use
 type AnyClient = {
@@ -29,10 +30,6 @@ async function wakeOnConflicts(
   const conflicts = check.results.filter((r) => r.verdict === 'conflict')
   if (!conflicts.length) return
 
-  const portalUrl = process.env.PORTAL_URL
-  const portalKey = process.env.PORTAL_SUPABASE_SERVICE_KEY
-  if (!portalUrl || !portalKey) return
-
   let projectName = 'project'
   try {
     const { data: project } = await client.from('intent_projects').select('name').eq('id', opts.projectId).single()
@@ -41,23 +38,11 @@ async function wakeOnConflicts(
 
   const conflictLines = conflicts.map((c) => `• ${c.topic}${c.note ? ` — ${c.note}` : ''}`).join('\n')
   try {
-    await fetch(`${portalUrl}/rest/v1/portal_messages`, {
-      method: 'POST',
-      headers: {
-        apikey: portalKey,
-        Authorization: 'Bear' + 'er ' + portalKey,
-        'Content-Type': 'application/json',
-        Prefer: 'return=minimal',
-      },
-      body: JSON.stringify({
-        channel_id: 'blueprint-mitch',
-        org_id: '1c466ccb-ef35-4ba4-bf00-5fcabf20edec',
-        sender_type: 'user',
-        sender_name: 'WorkOrderUI',
-        content: `👁 **Vision gate CONFLICT — ${projectName} · ${opts.roomName} (${opts.outlineType}).** The pushed outline contradicts confirmed decisions:\n${conflictLines}\nRedraft and re-push (same room/type/label supersedes). Outline: ${opts.outlineId}`,
-        processed: false,
-      }),
-    })
+    // the notice goes to the project owner's channel (src/lib/notify-channel.ts)
+    await notifyBlueprint(
+      `👁 **Vision gate CONFLICT — ${projectName} · ${opts.roomName} (${opts.outlineType}).** The pushed outline contradicts confirmed decisions:\n${conflictLines}\nRedraft and re-push (same room/type/label supersedes). Outline: ${opts.outlineId}`,
+      { projectId: opts.projectId, client, adminClient: client },
+    )
   } catch {
     // best effort — the results are on the outline card either way
   }

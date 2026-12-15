@@ -12,6 +12,7 @@ import { PageHeader } from '@/components/page-header'
 import type { ContractV2 } from '@/lib/emit-v2'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { ActionNotice } from '@/components/action-notice'
 
 // SHEET CARD — the clickable detail behind every row of the board (Michael 2026-12-02
 // 23:03: "where is the exterior elevation card I can click into and see what all is
@@ -232,6 +233,7 @@ export default async function SheetCardPage({
 
   return (
     <main>
+      <ActionNotice />
       <PageHeader back={`/projects/${id}`} backLabel="Project" eyebrow={project.client || undefined} title={card.title}>
         <span className="text-xs text-slate-500">{PROFILE_LABEL[card.profile]}</span>
       </PageHeader>

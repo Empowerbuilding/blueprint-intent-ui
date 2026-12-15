@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { runMathGate, type Geometry, type RuleRow } from '@/lib/rules'
 import { fetchSlotExceptions, annotateMath, annotateVision, sameElements } from '@/lib/check-exceptions'
 import { visionGateInBackground } from '@/lib/outline-vision'
+import { pictureBytes, samePicture } from '@/lib/outline-carryover'
 
 // POST /api/push-outline — Blueprint pushes a drafted 2D outline (zone map /
 // elevation / section) with its geometry. Runs the math gate (rulebook) and the
@@ -31,6 +32,7 @@ import { visionGateInBackground } from '@/lib/outline-vision'
 // invalidates the approval). Elevations use y-UP from floor; plans y-down.
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!
+const OUTLINES_BUCKET = 'intent-outlines'
 
 export async function POST(request: NextRequest) {
   const secret = request.headers.get('x-prefill-secret')
@@ -107,15 +109,18 @@ export async function POST(request: NextRequest) {
 
   // ---- image: upload b64 to the intent-outlines bucket ----
   let storagePath = body.outline?.storage_path || null
+  // the bytes of this push's picture, for the approval carry-over check below
+  let pushedBytes: Buffer | null = null
   if (body.outline?.image_b64) {
     const label = (body.outline.label || outlineType!).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'outline'
     storagePath = `${projectId}/${room.id}/${Date.now()}-${label}.png`
     const buf = Buffer.from(body.outline.image_b64, 'base64')
+    pushedBytes = buf
     if (buf.length > 12 * 1024 * 1024) {
       return NextResponse.json({ error: 'image too large (12MB max)' }, { status: 413 })
     }
     const { error: upErr } = await supabase.storage
-      .from('intent-outlines')
+      .from(OUTLINES_BUCKET)
       .upload(storagePath, buf, { contentType: body.outline.media_type || 'image/png', upsert: false })
     if (upErr) return NextResponse.json({ error: `storage upload failed: ${upErr.message}` }, { status: 500 })
   }
@@ -128,7 +133,7 @@ export async function POST(request: NextRequest) {
   // stays on the superseded row in the DB)
   const { data: previous } = await supabase
     .from('intent_outlines')
-    .select('id, status, geometry, approved_by, approved_at, checks')
+    .select('id, status, geometry, approved_by, approved_at, checks, storage_path')
     .eq('room_id', room.id)
     .eq('outline_type', outlineType)
     .eq('label', label)
@@ -137,21 +142,21 @@ export async function POST(request: NextRequest) {
   // writes around it, which used to fail without a word (Tony 2026-11-12: same guard as the board push)
   const notStored: { what: string; reason: string }[] = []
   const said = (e: { message?: string } | null | undefined) => (e && e.message ? e.message : 'the database gave no reason')
-  // ---- approval carry-over: an approved drawing re-pushed with IDENTICAL elements keeps its approval ----
-  // (the geometry meta is ignored: version stamp and view metadata change between contract versions by design)
+  // ---- approval carry-over: an approved drawing re-pushed with the SAME PICTURE and IDENTICAL elements keeps its approval ----
+  // (the geometry meta is ignored: version stamp and view metadata change between contract versions by design.)
+  // The picture counts too (work order 14 December 2026): the same boxes over a different drawing is a
+  // different drawing. A picture that cannot be read is never taken to be the same one.
   const prevApproved = (previous || []).find((o: { status?: string }) => o.status === 'approved')
-  const carriedOver = !!(prevApproved && sameElements(prevApproved.geometry, geometry))
+  const pictureOfThis = pushedBytes || (storagePath ? await pictureBytes(supabase.storage, OUTLINES_BUCKET, storagePath) : null)
+  const pictureOfApproved = prevApproved ? await pictureBytes(supabase.storage, OUTLINES_BUCKET, prevApproved.storage_path) : null
+  const carriedOver = !!(prevApproved && sameElements(prevApproved.geometry, geometry) && samePicture(pictureOfThis, pictureOfApproved))
   let replacedId: string | null = null
-  if (previous?.length) {
-    replacedId = previous[0]!.id
-    const { error: supErr } = await supabase
-      .from('intent_outlines')
-      .update({ status: 'superseded' })
-      .in('id', previous.map((o: { id: string }) => o.id))
-    if (supErr) notStored.push({ what: 'earlier outlines not superseded', reason: said(supErr) })
-  }
+  if (previous?.length) replacedId = previous[0]!.id
 
   // ---- insert ----
+  // The new row goes in first. The earlier outlines are marked superseded only once it is in: marking
+  // them first and then failing the insert left an approved drawing superseded — approved, but no longer
+  // shown anywhere (work order 14 December 2026).
   const { data: outline, error: insErr } = await supabase
     .from('intent_outlines')
     .insert({
@@ -169,6 +174,15 @@ export async function POST(request: NextRequest) {
     .select('id')
     .single()
   if (insErr || !outline) return NextResponse.json({ error: insErr?.message || 'insert failed' }, { status: 500 })
+
+  // ---- the earlier outlines of this room, type and label give way to the new one ----
+  if (previous?.length) {
+    const { error: supErr } = await supabase
+      .from('intent_outlines')
+      .update({ status: 'superseded' })
+      .in('id', previous.map((o: { id: string }) => o.id))
+    if (supErr) notStored.push({ what: 'earlier outlines not superseded', reason: said(supErr) })
+  }
 
   // ---- new 2D invalidates a prior 2d_approved room state (unless the approval carried over) ----
   if (room.review_state === '2d_approved' && !carriedOver) {

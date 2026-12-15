@@ -5,6 +5,9 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { runMathGate, type Geometry, type RuleRow } from '@/lib/rules'
 import { visionGateInBackground } from '@/lib/outline-vision'
+import { notifyBlueprint } from '@/lib/notify'
+import { serviceClient } from '@/lib/emit-core'
+import { reportIfFailed } from '@/app/action-failure'
 
 export async function approveOutline(formData: FormData) {
   const supabase = await createClient()
@@ -38,7 +41,7 @@ export async function approveOutline(formData: FormData) {
       override: { reason, by: user?.email ?? null, at: now, failed_rules: failed.map((r) => r.rule_key) },
     }
   }
-  await supabase.from('intent_outlines').update(update).eq('id', outlineId).eq('status', 'pushed')
+  if (await reportIfFailed('Approving the drawing', await supabase.from('intent_outlines').update(update).eq('id', outlineId).eq('status', 'pushed'))) return
   revalidatePath(`/projects/${projectId}/rooms/${roomId}`)
   revalidatePath(`/projects/${projectId}`)
   revalidatePath('/')
@@ -65,33 +68,17 @@ export async function rejectOutline(formData: FormData) {
     supabase.from('intent_projects').select('name').eq('id', projectId).single(),
   ])
 
-  await supabase.from('intent_outlines').update({ status: 'rejected', feedback }).eq('id', outlineId).eq('status', 'pushed')
+  // a rejection that did not save wakes nobody: Blueprint would redraft against a drawing still waiting for review
+  if (await reportIfFailed('Rejecting the drawing', await supabase.from('intent_outlines').update({ status: 'rejected', feedback }).eq('id', outlineId).eq('status', 'pushed'))) return
 
-  // wake Blueprint to redraft (same pattern as the emit handoff)
-  const portalUrl = process.env.PORTAL_URL
-  const portalKey = process.env.PORTAL_SUPABASE_SERVICE_KEY
-  if (portalUrl && portalKey) {
-    try {
-      await fetch(`${portalUrl}/rest/v1/portal_messages`, {
-        method: 'POST',
-        headers: {
-          apikey: portalKey,
-          Authorization: 'Bear' + 'er ' + portalKey,
-          'Content-Type': 'application/json',
-          Prefer: 'return=minimal',
-        },
-        body: JSON.stringify({
-          channel_id: 'blueprint-mitch',
-          org_id: '1c466ccb-ef35-4ba4-bf00-5fcabf20edec',
-          sender_type: 'user',
-          sender_name: 'WorkOrderUI',
-          content: `🔴 **2D outline rejected — ${project?.name || 'project'} ${room ? `${room.section_code} ${room.name}` : ''} (${outline.outline_type}${outline.label ? ` "${outline.label}"` : ''}).** ${user?.email ? user.email.split('@')[0] + 's feedback' : 'Review feedback'}: "${feedback}". Fetch the current state: GET /api/outlines?project_id=${projectId} (header x-prefill-secret). Redraft and re-push via POST /api/push-outline — same room/type/label supersedes the old one.`,
-          processed: false,
-        }),
-      })
-    } catch (e) {
-      console.error('reject portal post failed', e)
-    }
+  // wake Blueprint to redraft. The notice goes to the project owner's channel (src/lib/notify-channel.ts).
+  try {
+    await notifyBlueprint(
+      `🔴 **2D outline rejected — ${project?.name || 'project'} ${room ? `${room.section_code} ${room.name}` : ''} (${outline.outline_type}${outline.label ? ` "${outline.label}"` : ''}).** ${user?.email ? user.email.split('@')[0] + 's feedback' : 'Review feedback'}: "${feedback}". Fetch the current state: GET /api/outlines?project_id=${projectId} (header x-prefill-secret). Redraft and re-push via POST /api/push-outline — same room/type/label supersedes the old one.`,
+      { projectId, client: supabase, adminClient: await serviceClient() },
+    )
+  } catch (e) {
+    console.error('reject portal post failed', e)
   }
 
   revalidatePath(`/projects/${projectId}/rooms/${roomId}`)

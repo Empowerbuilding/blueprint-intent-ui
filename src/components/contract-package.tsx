@@ -10,6 +10,7 @@ import {
   resolveSelection,
   type ContractSelection,
 } from '@/lib/contract-selection'
+import { cardWithoutPageStandardReasons } from '@/lib/emit-refusals'
 
 // The package picker of Lock & Emit (2026-12-13, Michael via Blueprint): which sheet cards, builders
 // and rooms this contract compiles. The ticks are held here and posted with the emit button as hidden
@@ -55,8 +56,8 @@ type Props = {
   warnings: ReactNode
   /** server-rendered: the fixed explanation under it all */
   footer: ReactNode
-  /** server-rendered: the warning for a process that is not live yet (nothing runs from its contract) */
-  draftNotice?: ReactNode
+  /** why the server would refuse this contract as the page stands (a process that is not live, a typed contract that cannot be built) */
+  refusals?: string[]
 }
 
 const isHouse = (code: string) => code.toUpperCase() === 'HOUSE'
@@ -78,7 +79,7 @@ export function ContractPackage({
   quickApprove,
   warnings,
   footer,
-  draftNotice,
+  refusals: serverRefusals = [],
 }: Props) {
   const [pickedCards, setCards] = useState<string[]>(defaults?.selected_sheet_cards || [])
   const [pickedBuilders, setBuilders] = useState<string[]>(defaults?.selected_builders || [])
@@ -148,8 +149,11 @@ export function ContractPackage({
       ))}
     </>
   )
-  const blocked = !gatesMet || errors.length > 0
-  const blockedLabel = !gatesMet ? 'Gates not met — finish the review first' : 'Pick what this package should run'
+  // the same reasons the server refuses on (src/lib/emit-refusals.ts): the ones read on the server, plus
+  // the picked cards checked here as they are ticked. With any of them the button cannot be pressed.
+  const refusals = [...serverRefusals, ...cardWithoutPageStandardReasons(pickedCards)]
+  const blocked = !gatesMet || errors.length > 0 || refusals.length > 0
+  const blockedLabel = refusals.length ? 'Cannot lock yet — see the reasons below' : !gatesMet ? 'Gates not met — finish the review first' : 'Pick what this package should run'
   const gateRow = (g: { label: string; ok: boolean; detail: string }) => (
     <div key={g.label} className={'card flex items-center justify-between gap-3 p-4 ' + (g.ok ? '' : 'border-red-900/60')}>
       <div className="flex items-center gap-3 min-w-0">
@@ -318,7 +322,14 @@ export function ContractPackage({
         </section>
       )}
 
-      {draftNotice}
+      {refusals.length > 0 && (
+        <div className="bg-red-950/40 border border-red-900/70 rounded-lg px-4 py-3 text-sm text-red-200 space-y-1" data-refusals>
+          <div className="font-semibold">This contract cannot be locked yet:</div>
+          {refusals.map((r) => (
+            <div key={r}>• {r}</div>
+          ))}
+        </div>
+      )}
 
       {packageGates ? (
         <section className="space-y-3">

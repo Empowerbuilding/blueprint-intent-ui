@@ -32,13 +32,23 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       { status: 400 },
     )
   }
+  // The project is required (work order 14 December 2026). The room's review state below is kept by room
+  // number, and the same number is on every project's board: without the project, one lock changed that
+  // room in every project.
+  const project = typeof projectId === 'string' ? projectId.trim() : ''
+  if (!project) {
+    return Response.json(
+      { ok: false, error: 'projectId is required: a room can only be locked for the project it belongs to. Open the project\'s canvas first.' },
+      { status: 400 },
+    )
+  }
 
   const result = await engineRoomLock(
     id,
     status as Status,
     typeof by === 'string' ? by : undefined,
     typeof reason === 'string' ? reason : undefined,
-    typeof projectId === 'string' && projectId ? projectId : undefined,
+    project,
   )
   if (!result.ok) {
     return Response.json(
@@ -47,24 +57,18 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     )
   }
 
-  // Synchronize canvas room approval with intent_rooms.review_state
+  // Synchronize canvas room approval with intent_rooms.review_state — this room in this project only
   if (status === 'approved' || status === 'frozen' || status === 'draft') {
     try {
       const reviewState = status === 'approved' ? '2d_approved' : 'confirmed'
-      let query = supabase.from('intent_rooms').update({ review_state: reviewState }).eq('section_code', id)
-      if (typeof projectId === 'string' && projectId) {
-        query = query.eq('project_id', projectId)
-      }
-      await query
+      await supabase.from('intent_rooms').update({ review_state: reviewState }).eq('project_id', project).eq('section_code', id)
     } catch {
       // Non-blocking sync error
     }
   }
 
   // Phase 1b: persist the project's canvas state after every lock/approve.
-  if (typeof projectId === 'string' && projectId) {
-    void snapshotMatrix(projectId)
-  }
+  void snapshotMatrix(project)
 
   return Response.json(result.data)
 }

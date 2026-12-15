@@ -42,6 +42,8 @@ export function ContractInspector({
   const isLive = processStatus === 'live'
   const allStandardsActive = pinnedStandards.every((s) => s.active !== false && s.version > 0)
   const v2Ready = v2Errors.length === 0
+  // what this badge checks: the process is live and every pinned standard is in the library. The
+  // compiler is Blueprint's and runs elsewhere, so nothing here can say it is ready (work order 14 Dec 2026).
   const isPreflightVerified = isLive && allStandardsActive
 
   const copyToClipboard = (text: string, label: string) => {
@@ -85,11 +87,11 @@ export function ContractInspector({
           {isPreflightVerified ? (
             <span className="pill pill-gold flex items-center gap-1.5 font-medium">
               <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              ✓ Pre-Flight Verified: Compiler Ready
+              ✓ Process live · pinned standards in the library
             </span>
           ) : (
             <span className="pill pill-red flex items-center gap-1.5 font-medium">
-              ⚠ Pre-Flight Warning
+              ⚠ Process not live, or a pinned standard is missing
             </span>
           )}
         </div>
@@ -185,7 +187,7 @@ export function ContractInspector({
       {tab === 'standards' && (
         <div className="space-y-2">
           <div className="text-xs text-slate-400">
-            Standards pinned for this package at lock time. Blueprint&apos;s compiler injects these verbatim into every Revit phase:
+            Standards pinned for this package at lock time:
           </div>
           {pinnedStandards.length === 0 ? (
             <div className="text-xs text-slate-500 italic p-3 rounded bg-slate-900/50">No pinned standards for this selection.</div>

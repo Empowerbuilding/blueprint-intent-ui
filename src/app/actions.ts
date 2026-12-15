@@ -6,6 +6,7 @@ import { DEFAULT_PROCESS, loadProcesses } from '@/lib/processes'
 import { SELECTION_PROCESSES } from '@/lib/contract-selection'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { reportIfFailed, sayActionFailed } from '@/app/action-failure'
 
 export async function signIn(formData: FormData) {
   const supabase = await createClient()
@@ -122,7 +123,7 @@ export async function setReviewState(roomId: string, projectId: string, state: '
     patch.typed_by = user ? user.email || user.id : null
     patch.typed_at = new Date().toISOString()
   }
-  await supabase.from('intent_rooms').update(patch).eq('id', roomId)
+  if (await reportIfFailed('The review of ' + room.name, await supabase.from('intent_rooms').update(patch).eq('id', roomId))) return
   revalidatePath('/projects/' + projectId + '/emit')
   revalidatePath(`/projects/${projectId}/rooms/${roomId}`)
   revalidatePath(`/projects/${projectId}`)
@@ -146,6 +147,7 @@ export async function confirmAllRooms(formData: FormData) {
     .select('id, name, section_code, needs_2d, role, sheet_group, model_state')
     .eq('project_id', projectId)
     .eq('review_state', 'unreviewed')
+  let firstFailure: { message?: string } | null = null
   for (const room of (rooms || []) as { id: string; name: string; section_code: string; needs_2d: boolean | null; role: string | null; sheet_group: string | null; model_state?: ScanEvidence }[]) {
     const patch: Record<string, unknown> = {
       review_state: 'confirmed',
@@ -156,8 +158,11 @@ export async function confirmAllRooms(formData: FormData) {
       patch.needs_2d = suggestNeeds2d(String(room.name || ''), String(room.section_code || ''), room.model_state || null)
       if (patch.needs_2d === true && room.sheet_group == null) patch.sheet_group = suggestSheetGroup(room.role)
     }
-    await supabase.from('intent_rooms').update(patch).eq('id', room.id).eq('review_state', 'unreviewed')
+    // the first failure is reported once after the loop; a room that did save keeps its answer
+    const { error } = await supabase.from('intent_rooms').update(patch).eq('id', room.id).eq('review_state', 'unreviewed')
+    if (error && !firstFailure) firstFailure = error
   }
+  if (firstFailure) await sayActionFailed('The approval of every unreviewed room', firstFailure)
   revalidatePath(`/projects/${projectId}/emit`)
   revalidatePath(`/projects/${projectId}`)
   revalidatePath('/')
@@ -166,11 +171,7 @@ export async function confirmAllRooms(formData: FormData) {
 // Explicitly give up a room's 2D approval (back to confirmed) so it can be changed.
 export async function reopenRoom(roomId: string, projectId: string) {
   const supabase = await createClient()
-  await supabase
-    .from('intent_rooms')
-    .update({ review_state: 'confirmed' })
-    .eq('id', roomId)
-    .eq('review_state', '2d_approved')
+  if (await reportIfFailed('Reopening the room', await supabase.from('intent_rooms').update({ review_state: 'confirmed' }).eq('id', roomId).eq('review_state', '2d_approved'))) return
   revalidatePath(`/projects/${projectId}/rooms/${roomId}`)
   revalidatePath(`/projects/${projectId}`)
   revalidatePath('/')
@@ -239,9 +240,7 @@ export async function addDecision(formData: FormData) {
   const sheetCode = /^A\d{2,3}(\.\d\w*)?$/.test(sheetCodeRaw) ? sheetCodeRaw : null
   const cardKey = String(formData.get('card_key') || '') || null
 
-  await supabase
-    .from('intent_decisions')
-    .insert({ project_id: projectId, room_id: roomId, topic, value, source, source_ref: sourceRef, meeting_date: meetingDate, ...(kind ? { kind } : {}), ...(sheetCode ? { sheet_code: sheetCode } : {}) })
+  if (await reportIfFailed('The decision line', await supabase.from('intent_decisions').insert({ project_id: projectId, room_id: roomId, topic, value, source, source_ref: sourceRef, meeting_date: meetingDate, ...(kind ? { kind } : {}), ...(sheetCode ? { sheet_code: sheetCode } : {}) }))) return
 
   revalidateDecisions(projectId, roomId)
   if (cardKey) revalidatePath(`/projects/${projectId}/sheetcard/${cardKey}`)
@@ -331,13 +330,19 @@ export async function addOpenQuestion(formData: FormData) {
   const roomId = String(formData.get('room_id') || '') || null
   const question = String(formData.get('question') || '').trim()
   if (!question) return
-  await supabase.from('intent_open_questions').insert({
-    project_id: projectId,
-    room_id: roomId,
-    question,
-    default_if_unanswered: String(formData.get('default_if_unanswered') || '') || null,
-    blocking: formData.get('blocking') === 'on',
-  })
+  if (
+    await reportIfFailed(
+      'The open question',
+      await supabase.from('intent_open_questions').insert({
+        project_id: projectId,
+        room_id: roomId,
+        question,
+        default_if_unanswered: String(formData.get('default_if_unanswered') || '') || null,
+        blocking: formData.get('blocking') === 'on',
+      }),
+    )
+  )
+    return
   if (roomId) revalidatePath(`/projects/${projectId}/rooms/${roomId}`)
   revalidatePath(`/projects/${projectId}`)
   revalidatePath('/')
@@ -351,10 +356,7 @@ export async function resolveOpen(formData: FormData) {
   const id = String(formData.get('id'))
   const answer = String(formData.get('answer') || '').trim()
   if (!answer) return
-  await supabase
-    .from('intent_open_questions')
-    .update({ answer, answered_by: user?.id ?? null })
-    .eq('id', id)
+  if (await reportIfFailed('The answer', await supabase.from('intent_open_questions').update({ answer, answered_by: user?.id ?? null }).eq('id', id))) return
   if (roomId) revalidatePath(`/projects/${projectId}/rooms/${roomId}`)
   revalidatePath(`/projects/${projectId}`)
   revalidatePath('/')
@@ -367,13 +369,19 @@ export async function addRedlineNote(formData: FormData) {
   const text = String(formData.get('text') || '').trim()
   const noteType = String(formData.get('note_type') || 'note')
   if (!text) return
-  await supabase.from('intent_redline_notes').insert({
-    project_id: projectId,
-    room_id: roomId,
-    note_type: noteType,
-    text,
-    source_ref: String(formData.get('source_ref') || '') || null,
-  })
+  if (
+    await reportIfFailed(
+      'The redline note',
+      await supabase.from('intent_redline_notes').insert({
+        project_id: projectId,
+        room_id: roomId,
+        note_type: noteType,
+        text,
+        source_ref: String(formData.get('source_ref') || '') || null,
+      }),
+    )
+  )
+    return
   if (roomId) revalidatePath(`/projects/${projectId}/rooms/${roomId}`)
   revalidatePath(`/projects/${projectId}`)
   revalidatePath('/')
@@ -385,7 +393,7 @@ export async function addRedlineNote(formData: FormData) {
 export async function setProjectStatus(projectId: string, status: string) {
   if (status !== 'building' && status !== 'done') return
   const supabase = await createClient()
-  await supabase.from('intent_projects').update({ status }).eq('id', projectId)
+  if (await reportIfFailed(status === 'done' ? 'Marking the build complete' : 'Marking the build started', await supabase.from('intent_projects').update({ status }).eq('id', projectId))) return
   revalidatePath(`/projects/${projectId}`)
   revalidatePath('/projects')
   revalidatePath('/')

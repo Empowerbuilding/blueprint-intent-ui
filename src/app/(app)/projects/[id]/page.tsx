@@ -15,6 +15,7 @@ import { VisionPoller } from '@/components/vision-poller'
 import { ProgressTracker, NextStep } from '@/components/progress-tracker'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { ActionNotice } from '@/components/action-notice'
 
 // PROJECT — where it stands (derived, never set by hand), the one next step,
 // then the room board. Delete lives at the bottom behind a typed confirmation.
@@ -248,6 +249,7 @@ export default async function ProjectPage({
 
   return (
     <main>
+      <ActionNotice />
       {/* live board (2026-12-04): server data re-renders every 15 s while the tab is visible —
           run phases, sheet gates and drift stay current without a manual reload. Skips refresh
           while typing; pauses when the tab is hidden. */}

@@ -126,6 +126,7 @@ export async function decideModelRule(formData: FormData) {
   await notifyBlueprint(
     '🧪 **Model check ' + step.verb + ': `' + row.rule_key + '`** — ' + row.description + ' By ' + (user.email || 'someone') + (note ? ' — "' + note + '"' : '') +
       '.\nAccepted checks are attached to work items at the next Lock & Emit: GET /api/model-rules. This is a notice, not a go.',
+    { email: user?.email ?? null },
   )
   revalidatePath(PAGE)
   revalidatePath('/blueprint')
@@ -187,6 +188,7 @@ export async function setModelRuleNumber(formData: FormData) {
           (user.email || 'someone') + '.\nThe check had no value for it and could not pass: GET /api/model-rules. This is a notice, not a go.'
       : '🧪 **Model check number changed: \`' + row.rule_key + '\`** — ' + label.toLowerCase() + ' ' + show(old as number) + ' → ' + show(value) + ' (the check is ' + row.status + '). By ' +
           (user.email || 'someone') + '.\nA work order compiled with the old number is stale: GET /api/model-rules, then --check. This is a notice, not a go.',
+    { email: user?.email ?? null },
   )
   revalidatePath(PAGE)
   revalidatePath('/blueprint')
@@ -246,6 +248,7 @@ export async function setModelRulePalette(formData: FormData) {
   await notifyBlueprint(
     '🧪 **Model check colour changed: `' + row.rule_key + '`** — ' + department + ' ' + old.rgb.join('/') + ' → ' + next3.join('/') + ' (the check is ' + row.status + '). By ' + who +
       '.\nThe room colour check now compares with the new colour: GET /api/model-rules. A work order compiled with the old version is stale. This is a notice, not a go.',
+    { email: user?.email ?? null },
   )
   revalidatePath(PAGE)
   revalidatePath('/blueprint')
@@ -332,6 +335,7 @@ export async function setModelRuleFolder(formData: FormData) {
   await notifyBlueprint(
     '🧪 **Model check folder ' + what + ' (the check is ' + row.status + '; it now lists ' + folders.length + (folders.length === 1 ? ' folder' : ' folders') + '). By ' + who +
       '.\nThe texture check now compares with the new list: GET /api/model-rules. A work order compiled with the old version is stale. This is a notice, not a go.',
+    { email: user?.email ?? null },
   )
   revalidatePath(PAGE)
   revalidatePath('/blueprint')
@@ -415,6 +419,7 @@ export async function setModelRuleListEntry(formData: FormData) {
   await notifyBlueprint(
     '🧪 **Model check ' + spec.one + ' ' + what + ' (the check is ' + row.status + '; its list now has ' + entries.length + (entries.length === 1 ? ' entry' : ' entries') + '). By ' + who +
       '.\nThe check now compares with the new list: GET /api/model-rules. A work order compiled with the old version is stale. This is a notice, not a go.',
+    { email: user?.email ?? null },
   )
   revalidatePath(PAGE)
   revalidatePath('/blueprint')
@@ -464,6 +469,7 @@ export async function setModelRuleText(formData: FormData) {
   await notifyBlueprint(
     '🧪 **Model check words changed: `' + row.rule_key + '`** — ' + old.label.toLowerCase() + ' "' + old.value + '" → "' + value + '" (the check is ' + row.status + '). By ' + who +
       '.\nThe checker now looks for the new words: GET /api/model-rules. A work order compiled with the old version is stale. This is a notice, not a go.',
+    { email: user?.email ?? null },
   )
   revalidatePath(PAGE)
   revalidatePath('/blueprint')
@@ -532,6 +538,7 @@ export async function setModelRuleRole(formData: FormData) {
   await notifyBlueprint(
     '🧪 **Model check role changed: `' + row.rule_key + '`** — ' + role + ': ' + changes.join('; ') + ' (the check is ' + row.status + '). By ' + who +
       '.\nThe material check now compares with the new role: GET /api/model-rules. A work order compiled with the old version is stale. This is a notice, not a go.',
+    { email: user?.email ?? null },
   )
   revalidatePath(PAGE)
   revalidatePath('/blueprint')

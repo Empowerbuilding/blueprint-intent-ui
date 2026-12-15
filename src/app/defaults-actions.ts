@@ -69,6 +69,7 @@ async function record(supabase: Awaited<ReturnType<typeof createClient>>, user: 
   await notifyBlueprint(
     '📋 **Default ' + what + '** By ' + (user.email || 'someone') + (c.note ? ' — "' + c.note + '"' : '') +
       '.\nThe list in the app is what gets built when nobody decides: python3 automation/defaults.py. This is a notice, not a go.',
+    { email: user?.email ?? null },
   )
   revalidatePath(PAGE)
   revalidatePath('/blueprint')
