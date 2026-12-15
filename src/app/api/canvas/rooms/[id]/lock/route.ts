@@ -59,11 +59,15 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
   // Synchronize canvas room approval with intent_rooms.review_state — this room in this project only
   if (status === 'approved' || status === 'frozen' || status === 'draft') {
-    try {
-      const reviewState = status === 'approved' ? '2d_approved' : 'confirmed'
-      await supabase.from('intent_rooms').update({ review_state: reviewState }).eq('project_id', project).eq('section_code', id)
-    } catch {
-      // Non-blocking sync error
+    const reviewState = status === 'approved' ? '2d_approved' : 'confirmed'
+    // The client answers with an error instead of throwing, so the error is read (work order of 14 December
+    // 2026, second part): before, a lock the engine took but the board did not record was answered 200.
+    const { error: boardErr } = await supabase.from('intent_rooms').update({ review_state: reviewState }).eq('project_id', project).eq('section_code', id)
+    if (boardErr) {
+      // The engine has taken the lock, so the canvas state is kept as after every lock.
+      void snapshotMatrix(project)
+      const did = status === 'draft' ? 'unlocked' : 'locked'
+      return Response.json({ ok: false, error: `The engine ${did} room ${id}, but the board could not record it: ${boardErr.message}`, code: 'board_not_updated' }, { status: 500 })
     }
   }
 

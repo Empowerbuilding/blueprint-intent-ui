@@ -252,7 +252,26 @@ test('room lock: unlocking a room changes that room in its own project only', ()
   }, TWO_PROJECTS))
 
 // =====================================================================================
-// d. Failed actions: the person is told where they are
+// d. Room lock, second part (work order of 14 December 2026): the board's error is answered
+// =====================================================================================
+
+test('room lock: when the board cannot record the lock, the route answers with that error, not 200', () =>
+  withApp(async (db) => {
+    db.state.fail['intent_rooms:update'] = 'connection lost'
+    const res = await lock('B3', { status: 'approved', by: 'design-intent-ui', projectId: 'p1' })
+    const body = await jsonOf(res)
+    eq([res.status, body.ok, body.error, db.rows('intent_rooms')[0].review_state], [500, false, 'The engine locked room B3, but the board could not record it: connection lost', 'confirmed'])
+  }, TWO_PROJECTS))
+
+test('room lock: the same for an unlock, and the engine was asked once', () =>
+  withApp(async (db) => {
+    db.state.fail['intent_rooms:update'] = 'connection lost'
+    const body = await jsonOf(await lock('B3', { status: 'draft', by: 'design-intent-ui', projectId: 'p1' }))
+    eq([body.error, (globalThis.__codieEngineCalls || []).length], ['The engine unlocked room B3, but the board could not record it: connection lost', 1])
+  }, TWO_PROJECTS))
+
+// =====================================================================================
+// e. Failed actions: the person is told where they are
 // =====================================================================================
 
 const failureShown = () => {
