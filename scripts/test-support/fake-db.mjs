@@ -8,7 +8,7 @@ export function createFakeDb(seed = {}) {
   const tables = new Map(Object.entries(seed).map(([table, rows]) => [table, rows.map((row) => ({ ...row }))]))
   const state = {
     calls: [],
-    /** `${table}:${op}` or `${table}` → message: the next such call fails and writes nothing */
+    /** `${table}:${op}` or `${table}` → a message, or { message, code } (the database's own code, such as 23505 for a unique constraint): the next such call fails and writes nothing */
     fail: {},
     files: new Map(),
     uploadError: null,
@@ -72,9 +72,9 @@ export function createFakeDb(seed = {}) {
         state.calls.push({ table: name, op: q._op, filters: clone(q._filters), payload: clone(q._payload) })
         const failKey = Object.keys(state.fail).find((k) => k === name + ':' + q._op || k === name)
         if (failKey) {
-          const message = state.fail[failKey]
+          const failure = state.fail[failKey]
           delete state.fail[failKey]
-          return { data: null, error: { message, code: 'XX000' }, count: null }
+          return { data: null, error: { message: typeof failure === 'string' ? failure : failure.message, code: typeof failure === 'string' ? 'XX000' : failure.code }, count: null }
         }
         const rows = rowsOf(name)
         const hit = (row) => q._filters.every((f) => passes(row, f))

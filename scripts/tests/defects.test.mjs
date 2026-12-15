@@ -538,4 +538,33 @@ test('rulebook page: the editor sends the version it opened on with the save', a
   eq(/<input type="hidden" name="expected_version" value=\{current\.version\} \/>/.test(page), true)
 })
 
+// =====================================================================================
+// g. Two pushes that create the same document at the same moment (work order of 14 December 2026, third part, change 5)
+// =====================================================================================
+
+const CREATED_TWICE =
+  'version conflict: another push created the document "page-a999" while this one was being made, so nothing was saved. Read the document again, and make your change from its current version.'
+const DUPLICATE = { message: 'duplicate key value violates unique constraint "intent_standards_slug_key"', code: '23505' }
+
+test('standards save: a second push that creates a document that now exists is a conflict and writes nothing', () =>
+  withApp(async (db) => {
+    db.state.fail['intent_standards:insert'] = { ...DUPLICATE }
+    const saved = await saveStandardVersion(db.client, { existing: null, fields: { slug: 'page-a999', content: 'a new document' }, note: null })
+    eq([saved, db.rows('intent_standards').map((s) => s.slug), db.rows('intent_standards_versions').length], [{ ok: false, conflict: true, error: CREATED_TWICE }, ['page-a100'], 1])
+  }, standardsSeed()))
+
+test('standards route: the second of two pushes that create the same document is answered as a conflict', () =>
+  withApp(async (db) => {
+    db.state.fail['intent_standards:insert'] = { ...DUPLICATE }
+    const res = await standardsPost(postJson('/api/standards', { slug: 'page-a999', content: 'a new document', expected_version: 0 }))
+    eq([res.status, (await jsonOf(res)).error, db.rows('intent_standards').map((s) => s.slug)], [409, CREATED_TWICE, ['page-a100']])
+  }, standardsSeed()))
+
+test('standards save: another database error on a create is not read as a conflict', () =>
+  withApp(async (db) => {
+    db.state.fail['intent_standards:insert'] = { message: 'connection lost', code: '08006' }
+    const saved = await saveStandardVersion(db.client, { existing: null, fields: { slug: 'page-a999', content: 'a new document' }, note: null })
+    eq([saved.ok, saved.conflict, saved.error], [false, undefined, 'connection lost'])
+  }, standardsSeed()))
+
 await run()

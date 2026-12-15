@@ -6,10 +6,12 @@
 //     made from the same version cannot both write — then the history row is written; if the history row
 //     fails, the document is put back to what it was and the caller is told;
 //   - a new standard: the document is inserted, then its version 1 history row; if that fails, the
-//     document is removed again and the caller is told.
+//     document is removed again and the caller is told. Two pushes that create the same document cannot
+//     both write: the slug is unique in the table, so the database refuses the second, and that push is
+//     told it lost the race (work order of 14 December 2026, third part, change 5).
 // Used by the machine route (/api/standards) and by the Rulebook pages' actions.
 
-type DbError = { message?: string } | null
+type DbError = { message?: string; code?: string } | null
 type Row = Record<string, unknown>
 // the two supabase clients (a user's session, the service role) have different generics; only the calls
 // made here matter, so the builder is typed loosely, as lib/outline-vision.ts and lib/processes.ts do
@@ -59,7 +61,13 @@ export async function saveStandardVersion(
       .insert({ ...args.fields, version: 1, active: true })
       .select('id')
       .single()) as { data: Row | null; error: DbError }
-    if (insErr || !inserted) return { ok: false, error: insErr ? said(insErr) : 'the document was not written' }
+    if (insErr || !inserted) {
+      // 23505 is the database's own code for a value that must be unique
+      if (insErr && insErr.code === '23505') {
+        return { ok: false, conflict: true, error: 'version conflict: another push created the document "' + String(args.fields.slug) + '" while this one was being made, so nothing was saved. Read the document again, and make your change from its current version.' }
+      }
+      return { ok: false, error: insErr ? said(insErr) : 'the document was not written' }
+    }
     const id = inserted.id
     const { error: histErr } = (await history().insert({ standard_id: id, version: 1, content: args.fields.content, note: args.note || null, edited_by: args.editedBy ?? null })) as { error: DbError }
     if (histErr) {
