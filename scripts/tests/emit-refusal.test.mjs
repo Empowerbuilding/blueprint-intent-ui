@@ -3,7 +3,7 @@
 // standard. The button is disabled with the same reasons, and the inspector's badge says what it checks.
 import { test, eq, ok, run } from '../test-support/runner.mjs'
 import { createFakeDb } from '../test-support/fake-db.mjs'
-import { emitSeed, ticked, captureFetch, setEnv } from '../test-support/seeds.mjs'
+import { emitSeed, ticked, setEnv } from '../test-support/seeds.mjs'
 
 const { buildAndEmit } = await import('@/lib/emit-core')
 const { emitRefusals, cardWithoutPageStandardReasons, hasPageStandard } = await import('@/lib/emit-refusals')
