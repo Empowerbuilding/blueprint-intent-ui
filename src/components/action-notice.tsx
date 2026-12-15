@@ -19,5 +19,6 @@ export async function ActionNotice() {
   if (!failure || typeof failure !== 'object') return null
   const what = typeof failure.what === 'string' && failure.what ? failure.what : 'That change'
   const reason = typeof failure.reason === 'string' && failure.reason ? failure.reason : 'the database gave no reason'
-  return <ActionNoticeBanner cookie={ACTION_ERROR_COOKIE} what={what} reason={reason} />
+  // Each failure gets a banner of its own (the key): one that was dismissed does not hide the next.
+  return <ActionNoticeBanner key={crypto.randomUUID()} cookie={ACTION_ERROR_COOKIE} what={what} reason={reason} />
 }
