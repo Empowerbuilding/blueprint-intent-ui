@@ -7,6 +7,7 @@ import { sameAsBeingWritten, sameAsEmitted, type EmittedRow } from '@/lib/emit-s
 import { emitNotice } from '@/lib/emit-notice'
 import { cardWithoutPageStandardReasons, processNotLiveReason, typedContractReasons } from '@/lib/emit-refusals'
 import { loadProcesses, processOf } from '@/lib/processes'
+import { notifyChannelForProject, postNotice } from '@/lib/notify'
 import {
   offersCards,
   pinnedSlugs,
@@ -375,45 +376,22 @@ export async function buildAndEmit(
     if (v2.ok) v2.errors = ['Contract v2 was built but could not be stored: ' + (e instanceof Error ? e.message : String(e))]
   }
   // ---- PORTAL HANDOFF ----
+  // Where the notice goes is decided by src/lib/notify-channel.ts: the project owner's channel, else the
+  // channel of the last emission, else the channel the server is set to.
   let handoffNote = '(portal handoff skipped — not configured)'
-  // Dynamically route handoff: if INTENT_NOTIFY_CHANNEL is set, use it; otherwise route to blueprint-michael where Blueprint lives.
-  const targetChannel = process.env.INTENT_NOTIFY_CHANNEL || 'blueprint-michael'
-  const portalUrl = process.env.PORTAL_URL
-  const portalKey = process.env.PORTAL_SUPABASE_SERVICE_KEY
-  if (portalUrl && portalKey) {
-    try {
-      // A short event, not a copy of the contract (src/lib/emit-notice.ts): the compiler reads the lists on
-      // the contract itself, so nothing it needs is dropped by leaving them out of the message.
-      const content = emitNotice({
-        projectId,
-        project: project.name,
-        version,
-        process: selectionDriven && selection ? selection.process : (project.process as string | null),
-        typedWorkItems: v2.ok && v2.stored ? v2.work_items : null,
-      })
-      const res = await fetch(`${portalUrl}/rest/v1/portal_messages`, {
-        method: 'POST',
-        headers: {
-          apikey: portalKey,
-          Authorization: 'Bear' + 'er ' + portalKey,
-          'Content-Type': 'application/json',
-          Prefer: 'return=minimal',
-        },
-        body: JSON.stringify({
-          channel_id: targetChannel,
-          org_id: '1c466ccb-ef35-4ba4-bf00-5fcabf20edec',
-          sender_type: 'user',
-          sender_name: 'WorkOrderUI',
-          content,
-          attachments: [],
-          metadata: {},
-          processed: false,
-        }),
-      })
-      handoffNote = res.ok ? `portal notified (${targetChannel})` : `portal HTTP ${res.status}`
-    } catch (e) {
-      handoffNote = `portal fetch failed: ${e}`
-    }
+  try {
+    const channel = await notifyChannelForProject(projectId, supabase, serviceClient())
+    const content = emitNotice({
+      projectId,
+      project: project.name,
+      version,
+      process: selectionDriven && selection ? selection.process : (project.process as string | null),
+      typedWorkItems: v2.ok && v2.stored ? v2.work_items : null,
+    })
+    const sent = await postNotice(channel, content)
+    handoffNote = sent ? `portal notified (${channel})` : 'portal post failed — the contract is saved; tell Blueprint, or emit it again'
+  } catch (e) {
+    handoffNote = `portal fetch failed: ${e}`
   }
 
   return { ok: true, written: true, unchanged: null, version, handoff: handoffNote, briefMd, contract, v2 }

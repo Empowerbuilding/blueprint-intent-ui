@@ -46,6 +46,7 @@ export async function setKindTargetNeed(formData: FormData) {
     '🧩 **Kind of work changed: `' + kind + '`** — before it is built it must now be pinned to: ' + label + ' (was: ' +
       (row.target_need ? TARGET_NEED_LABEL[row.target_need as keyof typeof TARGET_NEED_LABEL] || row.target_need : 'not set') + '). By ' + (user.email || 'someone') +
       '.\nA work order compiled before this is stale: GET /api/vocabulary, then --check. This is a notice, not a go.',
+    { email: user?.email ?? null },
   )
   revalidatePath(PAGE)
   redirect(back({ saved: row.label + ': ' + label, anchor }))
@@ -96,6 +97,7 @@ export async function setKindNumber(formData: FormData) {
         '.\nUntil now the rule that needs it decided nothing.'
       : '🧩 **Kind of work, number changed: `' + kind + '`** — ' + label.toLowerCase() + ' ' + show(old as number) + ' → ' + show(value) + '. By ' + (user.email || 'someone') + '.') +
       '\nA work order compiled before this is stale: GET /api/vocabulary, then --check. This is a notice, not a go.',
+    { email: user?.email ?? null },
   )
   revalidatePath(PAGE)
   redirect(back({ saved: row.label + ': ' + label.toLowerCase() + ' ' + show(value), anchor }))

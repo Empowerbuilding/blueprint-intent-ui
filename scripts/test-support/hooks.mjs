@@ -21,6 +21,8 @@ const STUBS = {
   '@supabase/supabase-js': 'stubs/supabase-js.mjs',
   '@/lib/canvas/engine': 'stubs/canvas-engine.mjs',
   '@/lib/canvas-matrix': 'stubs/canvas-matrix.mjs',
+  '@/lib/vision-gate': 'stubs/vision-gate.mjs',
+  '@/lib/storage': 'stubs/storage.mjs',
 }
 
 const withExtension = /\/[^/]*\.[a-z]+$/

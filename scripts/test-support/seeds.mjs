@@ -100,3 +100,36 @@ export function setEnv(values) {
     }
   }
 }
+
+/** a fetch reply carrying JSON, as the portal's REST API answers */
+export const jsonResponse = (body, status = 200) => ({ ok: status < 400, status, json: async () => body })
+
+/** Blueprint's channels in the portal, as the real list stands: one per person it works with, named for that person */
+export const BLUEPRINT_CHANNELS = [
+  { id: 'blueprint-mitch', name: 'mitch', channel_type: 'dm', agent_id: 'agent-blueprint' },
+  { id: 'blueprint-juanito', name: 'juanito', channel_type: 'chat', agent_id: 'agent-blueprint' },
+  { id: 'blueprint-scratch', name: 'scratch', channel_type: 'channel', agent_id: 'agent-blueprint' },
+  { id: 'blueprint-michael', name: 'michael', channel_type: 'dm', agent_id: 'agent-blueprint' },
+]
+
+/**
+ * The portal as seen by the app: reads of portal_users and portal_channels are answered from `people`
+ * (by email), every write is recorded. Returns the recorded calls.
+ */
+export function portalFor(people = {}) {
+  return captureFetch((call) => {
+    if (call.method !== 'GET') return { ok: true, status: 201 }
+    if (call.url.includes('/portal_users?')) {
+      const email = decodeURIComponent((call.url.match(/email=eq\.([^&]+)/) || [])[1] || '').toLowerCase()
+      return jsonResponse(Object.values(people).filter((person) => String(person.email).toLowerCase() === email))
+    }
+    if (call.url.includes('/portal_channels?')) return jsonResponse(BLUEPRINT_CHANNELS)
+    return jsonResponse([])
+  })
+}
+
+export const MICHAEL = { id: 'portal-michael', email: 'michael@example.test', name: 'Michael' }
+export const MITCH = { id: 'portal-mitch', email: 'mitch@example.test', name: 'Mitchell' }
+
+/** the notices written to the portal: { channel, content } */
+export const notices = (calls) => calls.filter((c) => c.method === 'POST' && c.url.includes('portal_messages')).map((c) => ({ channel: c.body.channel_id, content: c.body.content }))

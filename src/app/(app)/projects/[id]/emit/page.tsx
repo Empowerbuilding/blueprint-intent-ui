@@ -362,7 +362,7 @@ export default async function EmitPage({
             ) : (
               <div className="text-amber-300 mt-1">
                 The message to Blueprint may not have gone out (see the handoff line). The contract itself is saved. Tell Blueprint
-                in blueprint-mitch, or use &quot;Emit it again anyway&quot; below.
+                in Blueprint's channel, or use &quot;Emit it again anyway&quot; below.
               </div>
             )}
             {v2Param?.startsWith('ok-') && (

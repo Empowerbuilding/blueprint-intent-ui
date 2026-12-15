@@ -1,6 +1,6 @@
 // Change 1 (work order 14 December 2026): the message the app sends when a contract is locked is a
 // short event — project, version, process — and no longer carries the pasted contract JSON.
-import { test, eq, ok } from '../test-support/runner.mjs'
+import { test, eq, ok, run } from '../test-support/runner.mjs'
 import { createFakeDb } from '../test-support/fake-db.mjs'
 import { emitSeed, ticked, captureFetch, setEnv } from '../test-support/seeds.mjs'
 
@@ -83,3 +83,5 @@ test('emit notice: a 10,000-character project name is shortened and the fetch ad
   const text = emitNotice({ ...base, project: 'x'.repeat(10000) })
   eq([text.length < EMIT_NOTICE_LIMIT, text.includes('/api/contract/p1?version=1'), text.includes('… locked & emitted.')], [true, true, true])
 })
+
+await run()

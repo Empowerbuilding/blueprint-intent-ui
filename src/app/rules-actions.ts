@@ -44,7 +44,7 @@ async function afterRuleChange(what: string): Promise<string> {
   let q = ''
   try {
     const s = await recheckAfterRuleChange(supabase)
-    const told = await notifyBlueprint(ruleChangeMessage(what, user?.email ?? null, s))
+    const told = await notifyBlueprint(ruleChangeMessage(what, user?.email ?? null, s), { email: user?.email ?? null })
     q = '&rechecked=' + s.rechecked + '&changed=' + s.changed.length + '&approved=' + s.approvedNowFailing.length + (told ? '&told=1' : '')
   } catch {
     q = '&recheck_failed=1' // the rule itself is saved; the banner says the re-check did not run

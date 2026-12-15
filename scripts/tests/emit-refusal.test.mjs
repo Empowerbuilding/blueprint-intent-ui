@@ -1,7 +1,7 @@
 // Change 2 (work order 14 December 2026): Lock & Emit refuses — with a reason — a process that is not
 // live, a contract whose typed contract (v2) cannot be built, and a picked sheet card with no page
 // standard. The button is disabled with the same reasons, and the inspector's badge says what it checks.
-import { test, eq, ok } from '../test-support/runner.mjs'
+import { test, eq, ok, run } from '../test-support/runner.mjs'
 import { createFakeDb } from '../test-support/fake-db.mjs'
 import { emitSeed, ticked, captureFetch, setEnv } from '../test-support/seeds.mjs'
 
@@ -187,3 +187,5 @@ test('badge: it names the two things it checks', () => {
 test('badge: it no longer claims the compiler injects the standards into every phase', () => {
   eq(renderInspector('live', [{ slug: 'page-a100', version: 5 }]).includes('injects these verbatim'), false)
 })
+
+await run()
