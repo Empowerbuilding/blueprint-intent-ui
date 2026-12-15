@@ -26,6 +26,14 @@ export type StandardSave =
   | { ok: true; version: number; created: boolean }
   | { ok: false; error: string; /** true when another save reached the document first: nothing was written */ conflict?: boolean }
 
+/** what the Rulebook editor says when the document moved on since it was opened (work order of 14 December 2026, third part) */
+export function editorVersionConflictReason(openedAt: number, live: number): string {
+  return (
+    'version conflict: the document was saved by someone else since your editor opened it (it is at v' + live + ' now; your editor opened it at v' + openedAt +
+    '), so nothing was saved. Copy your change, reload the page, and save it again from the newer version.'
+  )
+}
+
 /**
  * Writes `fields` as the next version of a standard (or as a new standard when `existing` is null),
  * with its history row.

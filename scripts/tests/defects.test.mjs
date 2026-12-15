@@ -105,13 +105,13 @@ test('standards route: a new standard is saved with its version 1 history row', 
 test('standards action: a save whose history row cannot be written is reported and changes nothing', () =>
   withApp(async (db) => {
     db.state.fail['intent_standards_versions:insert'] = 'history table is full'
-    const error = await catchRedirect(saveStandard(form({ id: 'std1', content: 'the new text', note: '' })))
+    const error = await catchRedirect(saveStandard(form({ id: 'std1', content: 'the new text', note: '', expected_version: 3 })))
     eq([db.rows('intent_standards')[0].version, db.rows('intent_standards')[0].content, /history/.test(redirectOf(error, 'error') || '')], [3, 'the old text', true])
   }, standardsSeed()))
 
 test('standards action: a save writes the history row', () =>
   withApp(async (db) => {
-    const error = await catchRedirect(saveStandard(form({ id: 'std1', content: 'the new text', note: 'why' })))
+    const error = await catchRedirect(saveStandard(form({ id: 'std1', content: 'the new text', note: 'why', expected_version: 3 })))
     eq([redirectOf(error, 'saved'), db.rows('intent_standards_versions').map((h) => [h.version, h.content, h.note])], ['1', [[3, 'the old text', undefined], [4, 'the new text', 'why']]])
   }, standardsSeed()))
 
@@ -502,8 +502,40 @@ test('standards route: a push that lost the race with another save is answered a
 test('standards action: a save that lost the race with another save is reported and changes nothing', () =>
   withApp(async (db) => {
     anotherSaveAfterTheRead(db)
-    const error = await catchRedirect(saveStandard(form({ id: 'std1', content: 'the new text', note: '' })))
+    const error = await catchRedirect(saveStandard(form({ id: 'std1', content: 'the new text', note: '', expected_version: 3 })))
     eq([decodeURIComponent(redirectOf(error, 'error') || ''), db.rows('intent_standards')[0].content, db.rows('intent_standards_versions').length], [CONFLICT, 'the other save', 1])
   }, standardsSeed()))
+
+// =====================================================================================
+// f. Rulebook: the version the editor opened on (work order of 14 December 2026, third part, change 4)
+// =====================================================================================
+
+const EDITOR_CONFLICT =
+  'version conflict: the document was saved by someone else since your editor opened it (it is at v4 now; your editor opened it at v3), so nothing was saved. Copy your change, reload the page, and save it again from the newer version.'
+
+test('standards action: a save from an editor opened on an older version is a conflict and changes nothing', () =>
+  withApp(async (db) => {
+    const error = await catchRedirect(saveStandard(form({ id: 'std1', content: 'the new text', note: '', expected_version: 3 })))
+    eq([decodeURIComponent(redirectOf(error, 'error') || ''), db.rows('intent_standards')[0].version, db.rows('intent_standards')[0].content, db.rows('intent_standards_versions').length],
+      [EDITOR_CONFLICT, 4, 'a later text', 1])
+  }, standardsSeed({ intent_standards: [{ ...STANDARD, content: 'a later text', version: 4 }] })))
+
+test('standards action: a save from an editor opened on the live version is saved', () =>
+  withApp(async (db) => {
+    const error = await catchRedirect(saveStandard(form({ id: 'std1', content: 'the new text', note: '', expected_version: 4 })))
+    eq([redirectOf(error, 'saved'), db.rows('intent_standards')[0].version], ['1', 5])
+  }, standardsSeed({ intent_standards: [{ ...STANDARD, content: 'a later text', version: 4 }] })))
+
+test('standards action: a save from an editor that does not say its version is refused, and the person is told to reload', () =>
+  withApp(async (db) => {
+    const error = await catchRedirect(saveStandard(form({ id: 'std1', content: 'the new text', note: '' })))
+    eq([/reload the page/.test(decodeURIComponent(redirectOf(error, 'error') || '')), db.rows('intent_standards')[0].version], [true, 3])
+  }, standardsSeed()))
+
+test('rulebook page: the editor sends the version it opened on with the save', async () => {
+  const { readFileSync } = await import('node:fs')
+  const page = readFileSync(new URL('../../src/app/(app)/rulebook/standards/page.tsx', import.meta.url), 'utf8')
+  eq(/<input type="hidden" name="expected_version" value=\{current\.version\} \/>/.test(page), true)
+})
 
 await run()

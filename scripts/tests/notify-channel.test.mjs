@@ -201,10 +201,10 @@ test('standard saved: the notice follows the person who saved it', clean(async (
   })
   selectDb(db)
   db.state.user = { id: 'u-michael', email: MICHAEL.email }
-  await saveStandard(form({ id: 'std1', content: 'second draft', note: '' })).catch((e) => e)
+  await saveStandard(form({ id: 'std1', content: 'second draft', note: '', expected_version: 3 })).catch((e) => e)
   const calls = portalFor({ MICHAEL, MITCH })
   db.state.user = { id: 'u-mitch', email: MITCH.email }
-  await saveStandard(form({ id: 'std1', content: 'third draft', note: '' })).catch((e) => e)
+  await saveStandard(form({ id: 'std1', content: 'third draft', note: '', expected_version: 4 })).catch((e) => e)
   eq(notices(calls).map((n) => n.channel), [MITCHS_CHANNEL])
 }))
 

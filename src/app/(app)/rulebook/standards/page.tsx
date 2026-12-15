@@ -241,6 +241,8 @@ export default async function StandardsPage({
                 </summary>
                 <form action={saveStandard} className="border-t border-bh-border p-4 space-y-3">
                   <input type="hidden" name="id" value={current.id} />
+                  {/* the version this editor opened on: a save from an older version is refused as a conflict */}
+                  <input type="hidden" name="expected_version" value={current.version} />
                   <textarea
                     name="content"
                     defaultValue={current.content}
