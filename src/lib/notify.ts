@@ -1,12 +1,12 @@
 // The one place the app writes a message to the Agent Portal. Which channel a notice goes to is decided
-// by src/lib/notify-channel.ts: the project owner's channel, else the channel of the project's last
-// emission, else the channel the server is set to. Best effort: the app's own records are the source of
+// by src/lib/notify-channel.ts: the project owner's channel, else the channel the server is set to.
+// Best effort: the app's own records are the source of
 // truth, so a portal that cannot be reached never fails the work that led to the notice.
-import { blueprintChannelNamed, emissionChannel, notifyChannelFor, type PortalChannel } from '@/lib/notify-channel'
+import { blueprintChannelNamed, serverChannel, notifyChannelFor, type PortalChannel } from '@/lib/notify-channel'
 
 const ORG_ID = '1c466ccb-ef35-4ba4-bf00-5fcabf20edec'
 
-type ProjectRow = { created_by?: string | null; emitted_version?: number | null } | null
+type ProjectRow = { created_by?: string | null } | null
 type Reader = {
   from: (table: string) => {
     select: (cols: string) => { eq: (col: string, value: unknown) => { maybeSingle: () => PromiseLike<{ data: ProjectRow }> } }
@@ -39,33 +39,33 @@ async function channelOfEmail(email: string): Promise<string | null> {
 
 /**
  * The channel for a notice about one project: who the portal says created the project decides; a project
- * that has an emission and no known owner is announced where its emissions go.
+ * whose owner is not known is announced in the channel the server is set to.
  *  client       any client that can read intent_projects
  *  adminClient  a service-role client, to read the owner's email; without one the owner is not looked up
  */
 export async function notifyChannelForProject(projectId: string, client: unknown, adminClient?: unknown | null): Promise<string> {
-  const facts = { ownerChannel: null as string | null, lastEmissionChannel: null as string | null, fallback: emissionChannel() }
+  const fallback = serverChannel()
+  let ownerChannel: string | null = null
   try {
-    const { data } = await (client as Reader).from('intent_projects').select('created_by, emitted_version').eq('id', projectId).maybeSingle()
-    if (data && Number(data.emitted_version) > 0) facts.lastEmissionChannel = emissionChannel()
+    const { data } = await (client as Reader).from('intent_projects').select('created_by').eq('id', projectId).maybeSingle()
     const ownerId = data?.created_by
     const admin = (adminClient as Admin | null | undefined)?.auth?.admin
     if (ownerId && admin) {
       const { data: found } = await admin.getUserById(String(ownerId))
-      if (found?.user?.email) facts.ownerChannel = await channelOfEmail(found.user.email)
+      if (found?.user?.email) ownerChannel = await channelOfEmail(found.user.email)
     }
   } catch {
-    // the lookup is best effort: a notice still goes out, to the last emission's channel or the fallback
+    // the lookup is best effort: a notice still goes out, to the channel the server is set to
   }
-  return notifyChannelFor(facts)
+  return notifyChannelFor({ ownerChannel, fallback })
 }
 
 /** the channel for a notice that is about no project: the channel of the person it names, else the fallback */
 export async function notifyChannelForPerson(email: string | null | undefined): Promise<string> {
   try {
-    return notifyChannelFor({ ownerChannel: email ? await channelOfEmail(email) : null, lastEmissionChannel: null, fallback: emissionChannel() })
+    return notifyChannelFor({ ownerChannel: email ? await channelOfEmail(email) : null, fallback: serverChannel() })
   } catch {
-    return emissionChannel()
+    return serverChannel()
   }
 }
 
@@ -87,7 +87,7 @@ export async function postNotice(channel: string, content: string): Promise<bool
 }
 
 export type NoticeOptions = {
-  /** the project the notice is about: its owner's channel, or its last emission's, is used */
+  /** the project the notice is about: its owner's channel, else the channel the server is set to, is used */
   projectId?: string | null
   /** a client that can read intent_projects; needed with projectId */
   client?: unknown

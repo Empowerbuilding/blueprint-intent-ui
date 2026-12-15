@@ -1,6 +1,9 @@
 // Change 3 (work order 14 December 2026): one helper decides which portal channel a notice goes to —
-// the project owner's channel, or the channel of the project's last emission. It is used everywhere
+// the project owner's channel, or else the channel the server is set to. It is used everywhere
 // the app writes to the portal, so a notice about Michael's project never lands in Mitch's channel.
+// (Second part of the work order, change 4: the rule first named "the channel of the last emission"
+// between the two. The app never knew such a channel — it was always the server's — so the rule, the
+// code and the comments now say only what the app does. Where a notice goes did not change.)
 import { test, eq, run } from '../test-support/runner.mjs'
 // the picture check is switched on when its module loads, so the setting is made before anything is
 // imported and taken away again after (the vision model itself is a stand-in, see scripts/test-support/stubs)
@@ -56,15 +59,17 @@ const clean = (fn) => async () => {
 // ---- the rule on its own (src/lib/notify-channel.ts) ----
 
 test('channel rule: the project owner\'s channel comes first', () => {
-  eq(notifyChannelFor({ ownerChannel: MICHAELS_CHANNEL, lastEmissionChannel: MITCHS_CHANNEL, fallback: 'fallback' }), MICHAELS_CHANNEL)
+  eq(notifyChannelFor({ ownerChannel: MICHAELS_CHANNEL, fallback: 'fallback' }), MICHAELS_CHANNEL)
 })
 
-test('channel rule: without a known owner it is the channel of the last emission', () => {
-  eq([notifyChannelFor({ ownerChannel: null, lastEmissionChannel: 'blueprint-juanito', fallback: 'fallback' }), notifyChannelFor({ ownerChannel: '', lastEmissionChannel: 'blueprint-juanito', fallback: 'fallback' })], ['blueprint-juanito', 'blueprint-juanito'])
+test('channel rule: without a known owner it is the channel the server is set to', () => {
+  eq([notifyChannelFor({ ownerChannel: null, fallback: 'fallback' }), notifyChannelFor({ ownerChannel: '', fallback: 'fallback' })], ['fallback', 'fallback'])
 })
 
-test('channel rule: with neither it is the fallback', () => {
-  eq(notifyChannelFor({ ownerChannel: null, lastEmissionChannel: null, fallback: 'fallback' }), 'fallback')
+test('channel rule: there are two steps, the owner and the server\'s channel, and the code and its comments say only that', async () => {
+  const { readFileSync } = await import('node:fs')
+  const said = ['src/lib/notify-channel.ts', 'src/lib/notify.ts'].map((file) => readFileSync(new URL('../../' + file, import.meta.url), 'utf8')).join('\n')
+  eq([/last emission|lastEmissionChannel/i.test(said), Object.keys(await import('@/lib/notify-channel')).includes('emissionChannel')], [false, false])
 })
 
 test('channel rule: a person is matched to the Blueprint channel named for them', () => {
@@ -85,7 +90,7 @@ test('notice: a notice about Michael\'s project goes to Michael\'s channel, not 
   eq([sent, notices(calls).map((n) => n.channel)], [true, [MICHAELS_CHANNEL]])
 }))
 
-test('notice: a project nobody in the portal owns, already emitted, goes to where its emission is announced', clean(async () => {
+test('notice: a project nobody in the portal owns, already emitted, goes to the channel the server is set to', clean(async () => {
   const db = createFakeDb(emitSeed())
   db.rows('intent_projects')[0].emitted_version = 2
   selectDb(db)
@@ -94,7 +99,7 @@ test('notice: a project nobody in the portal owns, already emitted, goes to wher
   eq(notices(calls).map((n) => n.channel), [MICHAELS_CHANNEL])
 }))
 
-test('notice: a project with no owner and no emission goes to the fallback channel', clean(async () => {
+test('notice: a project with no owner and no emission goes to the channel the server is set to', clean(async () => {
   const db = createFakeDb(emitSeed())
   selectDb(db)
   const calls = portalFor({})
@@ -102,7 +107,7 @@ test('notice: a project with no owner and no emission goes to the fallback chann
   eq(notices(calls).map((n) => n.channel), [MICHAELS_CHANNEL])
 }))
 
-test('notice: the channel the server is set to is used for emissions and as the fallback', clean(async () => {
+test('notice: a project with no known owner goes to the channel the server is set to, emitted or not', clean(async () => {
   const db = createFakeDb(emitSeed())
   db.rows('intent_projects')[0].emitted_version = 1
   selectDb(db)
