@@ -3,7 +3,7 @@
 // standard. The button is disabled with the same reasons, and the inspector's badge says what it checks.
 import { test, eq, ok, run } from '../test-support/runner.mjs'
 import { createFakeDb } from '../test-support/fake-db.mjs'
-import { emitSeed, ticked, setEnv } from '../test-support/seeds.mjs'
+import { emitSeed, ticked, setEnv, PROCESSES } from '../test-support/seeds.mjs'
 import { readFileSync } from 'node:fs'
 
 const { buildAndEmit } = await import('@/lib/emit-core')
@@ -196,7 +196,8 @@ const NO_PACK =
 /** the usual project, on a live process whose pack version is not recorded */
 const withoutPack = () => {
   const seed = emitSeed()
-  seed.intent_processes.find((p) => p.key === 'd1_build').pack_version = null
+  // a copy of the row: the fixture itself (PROCESSES) stays as it is
+  seed.intent_processes = seed.intent_processes.map((p) => (p.key === 'd1_build' ? { ...p, pack_version: null } : p))
   return seed
 }
 
@@ -231,11 +232,24 @@ test('pack version: the Lock & Emit page names the pack refusal next to the not-
   eq((page.match(/processWithoutPackReason\(/g) || []).length, 1)
 })
 
-test('pack version: the migration adds the column and records, for each process it names, the version of the pack in this repository', () => {
-  const sql = readFileSync(new URL('../../supabase/migrations/20261215054500_process_pack_version.sql', import.meta.url), 'utf8')
+// (Correction of 15 December 2026, ref exec-step1c-fix1: every process that is live records a pack version, with
+// the versions of the packs Blueprint compiles from, and the repository holds a copy of each.)
+test('pack version: the migration adds the column and records, for every live process, the version of the pack in this repository', () => {
+  const root = new URL('../../', import.meta.url)
+  const sql = readFileSync(new URL('supabase/migrations/20261215054500_process_pack_version.sql', root), 'utf8')
   const recorded = Object.fromEntries([...sql.matchAll(/set pack_version = (\d+) where key = '([a-z_0-9]+)'/g)].map((m) => [m[2], Number(m[1])]))
-  const versionOf = (key) => JSON.parse(readFileSync(new URL('../../stages/' + key + '/pack.json', import.meta.url), 'utf8')).pack_version
-  eq([/add column if not exists pack_version integer/.test(sql), Object.entries(recorded).map(([key, version]) => [key, version, versionOf(key)])], [true, [['d1_to_d2', 1, 1], ['d2_to_d3', 1, 1], ['eng_frame', 2, 2], ['eng_frame_lite', 1, 1], ['study_set', 4, 4]]])
+  const versionOf = (key) => JSON.parse(readFileSync(new URL('stages/' + key + '/pack.json', root), 'utf8')).pack_version
+  const live = PROCESSES.filter((p) => p.status === 'live')
+  eq([/add column if not exists pack_version integer/.test(sql), Object.keys(recorded).sort(), (sql.match(/and pack_version is null/g) || []).length], [true, live.map((p) => p.key).sort(), live.length])
+  eq(live.map((p) => [p.key, recorded[p.key], versionOf(p.key), p.pack_version]), [
+    ['d1_to_d2', 1, 1, 1],
+    ['d2_to_d3', 1, 1, 1],
+    ['eng_frame', 3, 3, 3],
+    ['eng_frame_lite', 3, 3, 3],
+    ['study_set', 4, 4, 4],
+    ['d1_build', 2, 2, 2],
+    ['custom', 2, 2, 2],
+  ])
 })
 
 await run()
