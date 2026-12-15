@@ -147,8 +147,8 @@ export async function POST(request: NextRequest) {
   // The picture counts too (work order 14 December 2026): the same boxes over a different drawing is a
   // different drawing. A picture that cannot be read is never taken to be the same one.
   const prevApproved = (previous || []).find((o: { status?: string }) => o.status === 'approved')
-  const pictureOfThis = pushedBytes || (storagePath ? await pictureBytes(supabase.storage as never, OUTLINES_BUCKET, storagePath) : null)
-  const pictureOfApproved = prevApproved ? await pictureBytes(supabase.storage as never, OUTLINES_BUCKET, prevApproved.storage_path) : null
+  const pictureOfThis = pushedBytes || (storagePath ? await pictureBytes(supabase.storage, OUTLINES_BUCKET, storagePath) : null)
+  const pictureOfApproved = prevApproved ? await pictureBytes(supabase.storage, OUTLINES_BUCKET, prevApproved.storage_path) : null
   const carriedOver = !!(prevApproved && sameElements(prevApproved.geometry, geometry) && samePicture(pictureOfThis, pictureOfApproved))
   let replacedId: string | null = null
   if (previous?.length) replacedId = previous[0]!.id

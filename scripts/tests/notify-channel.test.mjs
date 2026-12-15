@@ -142,6 +142,22 @@ test('emit handoff: the contract notice for Michael\'s project goes to his chann
   eq([result.ok, notices(calls).map((n) => n.channel)], [true, [MICHAELS_CHANNEL]])
 }))
 
+/** Mitch's project: he created it. Its notices must not go to Michael's channel, the fallback */
+const mitchsProject = () => {
+  const db = createFakeDb(emitSeed())
+  db.rows('intent_projects')[0].created_by = 'u-mitch'
+  db.state.users['u-mitch'] = { id: 'u-mitch', email: MITCH.email }
+  selectDb(db)
+  return db
+}
+
+test('emit handoff: the contract notice for Mitch\'s project goes to his channel, not the fallback', clean(async () => {
+  const db = mitchsProject()
+  const calls = portalFor({ MICHAEL, MITCH })
+  const result = await buildAndEmit('p1', 'u-mitch', { client: db.client })
+  eq([result.ok, notices(calls).map((n) => n.channel)], [true, [MITCHS_CHANNEL]])
+}))
+
 test('emit handoff: with the owner unknown it goes to the channel the server is set to', clean(async () => {
   const db = createFakeDb(emitSeed())
   selectDb(db)
@@ -163,6 +179,14 @@ test('outline rejected: the notice about Michael\'s project goes to his channel'
   await rejectOutline(form({ project_id: 'p1', room_id: 'room101', outline_id: 'o1', feedback: 'door swings the wrong way' }))
   const sent = notices(calls)
   eq([sent.length, sent[0] && sent[0].channel, db.rows('intent_outlines')[0].status], [1, MICHAELS_CHANNEL, 'rejected'])
+}))
+
+test('outline rejected: the notice about Mitch\'s project goes to his channel, not the fallback', clean(async () => {
+  const db = mitchsProject()
+  db.rows('intent_outlines').push({ id: 'o1', project_id: 'p1', room_id: 'room101', outline_type: 'plan', label: 'Zone map', status: 'pushed', feedback: null })
+  const calls = portalFor({ MICHAEL, MITCH })
+  await rejectOutline(form({ project_id: 'p1', room_id: 'room101', outline_id: 'o1', feedback: 'wrong' }))
+  eq(notices(calls).map((n) => n.channel), [MITCHS_CHANNEL])
 }))
 
 test('standard saved: the notice follows the person who saved it', clean(async () => {
@@ -187,6 +211,15 @@ test('vision conflict: the notice about Michael\'s project goes to his channel',
   await visionGateForOutline(db.client, { outlineId: 'o1', projectId: 'p1', roomId: 'room101', storagePath: 'p1/room101/plan.png', outlineType: 'plan', roomName: 'Kitchen' })
   const sent = notices(calls)
   eq([sent.length, sent[0] && sent[0].channel], [1, MICHAELS_CHANNEL])
+}))
+
+test('vision conflict: the notice about Mitch\'s project goes to his channel, not the fallback', clean(async () => {
+  const db = mitchsProject()
+  db.rows('intent_outlines').push({ id: 'o1', project_id: 'p1', room_id: 'room101', outline_type: 'plan', label: 'Zone map', status: 'pushed', checks: {} })
+  globalThis.__codieVisionCheck = { status: 'ok', model: 'test', results: [{ topic: 'island', verdict: 'conflict', note: 'no island drawn' }] }
+  const calls = portalFor({ MICHAEL, MITCH })
+  await visionGateForOutline(db.client, { outlineId: 'o1', projectId: 'p1', roomId: 'room101', storagePath: 'p1/room101/plan.png', outlineType: 'plan', roomName: 'Kitchen' })
+  eq(notices(calls).map((n) => n.channel), [MITCHS_CHANNEL])
 }))
 
 test('nowhere in the app does a notice about Michael\'s project go to Mitch\'s channel', clean(async () => {

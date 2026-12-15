@@ -380,7 +380,7 @@ export async function buildAndEmit(
   // channel of the last emission, else the channel the server is set to.
   let handoffNote = '(portal handoff skipped — not configured)'
   try {
-    const channel = await notifyChannelForProject(projectId, supabase, serviceClient())
+    const channel = await notifyChannelForProject(projectId, supabase, await serviceClient())
     const content = emitNotice({
       projectId,
       project: project.name,

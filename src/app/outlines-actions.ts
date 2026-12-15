@@ -75,7 +75,7 @@ export async function rejectOutline(formData: FormData) {
   try {
     await notifyBlueprint(
       `🔴 **2D outline rejected — ${project?.name || 'project'} ${room ? `${room.section_code} ${room.name}` : ''} (${outline.outline_type}${outline.label ? ` "${outline.label}"` : ''}).** ${user?.email ? user.email.split('@')[0] + 's feedback' : 'Review feedback'}: "${feedback}". Fetch the current state: GET /api/outlines?project_id=${projectId} (header x-prefill-secret). Redraft and re-push via POST /api/push-outline — same room/type/label supersedes the old one.`,
-      { projectId, client: supabase, adminClient: serviceClient() },
+      { projectId, client: supabase, adminClient: await serviceClient() },
     )
   } catch (e) {
     console.error('reject portal post failed', e)
