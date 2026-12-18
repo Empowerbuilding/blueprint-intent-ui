@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { NextResponse, type NextRequest } from 'next/server'
-import { blueprintChannelNamed, type PortalChannel } from '@/lib/notify-channel'
+import { ownerChannelOfProject } from '@/lib/owner-channel'
 
 // GET /api/contract/[id]?version=N — returns the emitted intent contract
 // (intent.json + BRIEF.md). Auth: x-prefill-secret header (for Blueprint /
@@ -10,9 +10,14 @@ import { blueprintChannelNamed, type PortalChannel } from '@/lib/notify-channel'
 //   200 { version, schema, contract, emitted_at }   or   409 { error, v2_errors } when that emission has no v2.
 //
 // The JSON answer without &schema=2 also says whose project it is, in one more top-level field:
-//   channel  the channel Blueprint shares with the person who created the project
-//            (blueprintChannelNamed in src/lib/notify-channel.ts)
-// When the owner is not known, or has no such channel, the field is NOT sent. The channel the server is
+//   channel       the Blueprint channel of the project's owner
+// Since 17 December 2026 the channel is the one STORED ON THE PROJECT (intent_projects.owner_channel); the
+// answer then also carries
+//   channel_from  "project"
+// A project that stores none is looked up as before (who created it -> the portal's list of users ->
+// blueprintChannelNamed): the answer then carries "channel" WITHOUT "channel_from", and the server log
+// names the project (src/lib/owner-channel.ts). A reader tells the two apart by that field.
+// When the owner is not known, or has no such channel, neither field is sent. The channel the server is
 // set to (the fallback of notifyChannelFor) is never sent here: a project nobody is known to own is
 // given to no one's lane. automation/run_from_emission.py reads the field (CHANNEL_AT, lane_of).
 //
@@ -21,46 +26,22 @@ import { blueprintChannelNamed, type PortalChannel } from '@/lib/notify-channel'
 // "Mitchell" would be refused, and the channel is not asked once an owner is named. The channel alone
 // gives the right lane. To send the name too once lane_of takes it: return { owner, channel } below.
 
-type OwnerFields = { channel?: string }
-type ProjectReader = {
-  from: (table: string) => {
-    select: (cols: string) => { eq: (col: string, value: unknown) => { maybeSingle: () => PromiseLike<{ data: { created_by?: string | null } | null }> } }
-  }
-}
-
-/** a read from the portal's own tables; a portal that is not set or cannot be read reads as nothing found */
-async function portalRead(path: string): Promise<unknown> {
-  const portalUrl = process.env.PORTAL_URL
-  const key = process.env.PORTAL_SUPABASE_SERVICE_KEY
-  if (!portalUrl || !key) return []
-  const res = await fetch(portalUrl + '/rest/v1/' + path, { headers: { apikey: key, Authorization: 'Bear' + 'er ' + key } })
-  return res.ok ? res.json() : []
-}
+type OwnerFields = { channel?: string; channel_from?: 'project' }
 
 /**
- * Whose project this is: who created it (intent_projects.created_by) -> that user's email -> the person
- * the portal has under that email -> their first name -> the channel Blueprint shares with them.
- * Any step that finds nothing, or fails, answers {}: no channel, and the contract still goes out.
+ * Whose project this is: the channel stored on the project; when none is stored, the one looked up from
+ * who created it (src/lib/owner-channel.ts, which reports that look-up). The look-up needs the service
+ * key; without it only the stored channel is read. Any step that finds nothing, or fails, answers {}:
+ * no channel, and the contract still goes out.
  */
 async function ownerFieldsOf(projectId: string, client: unknown): Promise<OwnerFields> {
   try {
     const dbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-    if (!dbUrl || !serviceKey) return {}
-    const { data: project } = await (client as ProjectReader).from('intent_projects').select('created_by').eq('id', projectId).maybeSingle()
-    const ownerId = project?.created_by
-    if (!ownerId) return {}
-    const admin = createServiceClient(dbUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
-    const { data: found } = await admin.auth.admin.getUserById(String(ownerId))
-    const email = found?.user?.email
-    if (!email) return {}
-    const people = (await portalRead('portal_users?select=id,name,email&email=eq.' + encodeURIComponent(email))) as { name?: string | null }[]
-    if (!Array.isArray(people) || !people.length) return {}
-    const owner = String(people[0]?.name || '').trim().split(/\s+/)[0] || ''
-    if (!owner) return {}
-    const channels = (await portalRead('portal_channels?select=id,name,channel_type&id=like.blueprint-*')) as PortalChannel[]
-    const channel = blueprintChannelNamed(owner, Array.isArray(channels) ? channels : [])
-    return channel ? { channel } : {}
+    const admin = dbUrl && serviceKey ? createServiceClient(dbUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } }) : null
+    const found = await ownerChannelOfProject(projectId, client, admin)
+    if (!found.channel) return {}
+    return found.from === 'project' ? { channel: found.channel, channel_from: 'project' } : { channel: found.channel }
   } catch {
     return {}
   }

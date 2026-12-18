@@ -1,10 +1,22 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { buildAndEmit, serviceClient } from '@/lib/emit-core'
+import { canvasPath } from '@/lib/emit-approval-check'
 
 // POST /api/emit — programmatic emission (for tests + automation).
 // Body: { "project_id": "...", "dry_run": true|false, "again": true|false }
 // A call that would write exactly what the last emission holds writes nothing and answers written:false with that
 // emission's version; "again": true writes a new version anyway. A dry run reports the same under unchanged_since.
+//
+// A refusal answers 422 { ok: false, errors } and has written nothing. Since 18 December 2026 a room that needs 2D
+// and is not approved on the Designer Canvas is such a refusal (src/lib/emit-approval-check.ts): the answer then also
+// carries "waiting_approval": [{ section_code, name, review_state }], and one line of "errors" names the rooms. No
+// field of the body lifts it: the approval is given on the canvas, by a person.
+// (C4, Mitch's ruling of 18 December 2026) Approved means: 2d_approved on the board AND the room's own sheet approved in the
+// saved canvas state. Each entry of "waiting_approval" now also says why the room waits and where to cure it:
+//   "reason": "board" | "no_sheet" | "sheet_not_approved" | "named_twice" | "not_looked", "says": the same in plain words,
+//   "canvas_path": the project's Designer Canvas opened for the room (a path of the app, as the Lock & Emit page links it).
+// When the saved canvas state could not be looked at (none saved, a foreign copy, not readable) the answer also carries
+// "approval_problem": one sentence; that is a refusal like the others (422, nothing written), never a pass.
 //
 // Auth: x-emit-secret header (EMIT_SECRET env) — SEPARATE from the prefill
 // secret on purpose: the push secret is shared with automation that must never
@@ -36,7 +48,16 @@ export async function POST(request: NextRequest) {
 
   const result = await buildAndEmit(body.project_id, null, { dryRun: !!body.dry_run, again: body.again === true, client })
   if (!result.ok) {
-    return NextResponse.json({ ok: false, errors: result.errors }, { status: 422 })
+    const projectId = String(body.project_id)
+    return NextResponse.json(
+      {
+        ok: false,
+        errors: result.errors,
+        ...(result.waitingApproval ? { waiting_approval: result.waitingApproval.map((w) => ({ ...w, canvas_path: canvasPath(projectId, w.section_code) })) } : {}),
+        ...(result.approvalProblem ? { approval_problem: result.approvalProblem } : {}),
+      },
+      { status: 422 },
+    )
   }
   return NextResponse.json({
     ok: true,
@@ -45,7 +66,7 @@ export async function POST(request: NextRequest) {
     unchanged_since: result.unchanged,
     handoff: result.handoff,
     brief_md: result.briefMd,
-    // contract v2 rides beside v1; ok:false means v1 was emitted and v2 still has gaps
+    // the typed contract of the emission; its warnings name a room approved on the board whose canvas sheet could not be put on the contract
     v2: { ok: result.v2.ok, stored: result.v2.stored, work_items: result.v2.work_items, errors: result.v2.errors, warnings: result.v2.warnings },
   })
 }

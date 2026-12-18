@@ -9,6 +9,18 @@ export const STANDARDS = [
   standard('views-first-interior-pipeline', 1),
 ]
 
+// The pack record of each process that offers builders, as the app holds it (intent_processes.pack_version, pack_keys;
+// migration 20261217120000_process_pack_record.sql fills the same four). Made on 17 December 2026 from Blueprint's packs
+// (custom v2, d1_build v2, d1_to_d2 v1, d2_to_d3 v1) by the function pack_sync.py carries. Since that day Lock & Emit
+// refuses a package of a process with no pack record, so a project "ready to lock" has one.
+export const PACK_RECORDS = {
+  custom: {"builders":{"builder-hybrid-framing-check":{"by_room":false,"item":false,"serves":true},"builder-interior-room-3d":{"by_room":true,"item":false,"serves":true},"builder-material-enscape":{"by_room":false,"item":false,"serves":true},"builder-model-tightener":{"by_room":false,"item":false,"serves":true},"builder-opening-schedule":{"by_room":false,"item":false,"serves":true},"builder-room-program-frank":{"by_room":false,"item":false,"serves":true},"builder-set-qa-packager":{"by_room":false,"item":true,"serves":true},"builder-site-grading":{"by_room":false,"item":false,"serves":true}},"cards":{"a100":{"by_room":false,"serves":true},"a100-1":{"by_room":false,"serves":true},"a100-2":{"by_room":false,"serves":true},"a101":{"by_room":false,"serves":true},"a102":{"by_room":false,"serves":true},"a103":{"by_room":false,"serves":true},"a105-a106":{"by_room":false,"serves":true},"a106-4":{"by_room":false,"serves":true},"a106-6-8":{"by_room":false,"serves":true},"a107":{"by_room":true,"serves":true},"a108-1":{"by_room":false,"serves":true},"a109-1":{"by_room":false,"serves":true},"a110":{"by_room":false,"serves":true}},"format":1,"pack_version":2,"selection":true,"stage":"custom"},
+  d1_build: {"builders":{"builder-hybrid-framing-check":{"by_room":false,"item":false,"serves":true},"builder-interior-room-3d":{"by_room":true,"item":false,"serves":true},"builder-material-enscape":{"by_room":false,"item":false,"serves":true},"builder-model-tightener":{"by_room":false,"item":false,"serves":true},"builder-opening-schedule":{"by_room":false,"item":false,"serves":true},"builder-room-program-frank":{"by_room":false,"item":false,"serves":true},"builder-set-qa-packager":{"by_room":false,"item":true,"serves":true},"builder-site-grading":{"by_room":false,"item":false,"serves":true}},"cards":{"a100":{"by_room":false,"serves":true},"a100-2":{"by_room":false,"serves":true},"a101":{"by_room":false,"serves":true},"a102":{"by_room":false,"serves":true},"a103":{"by_room":false,"serves":true},"a105-a106":{"by_room":false,"serves":true}},"format":1,"pack_version":2,"selection":true,"stage":"d1_build"},
+  d1_to_d2: {"builders":{},"cards":{},"format":1,"pack_version":1,"selection":false,"stage":"d1_to_d2"},
+  d2_to_d3: {"builders":{},"cards":{},"format":1,"pack_version":1,"selection":false,"stage":"d2_to_d3"},
+}
+const withPack = (row) => (PACK_RECORDS[row.key] ? { ...row, pack_version: PACK_RECORDS[row.key].pack_version, pack_keys: PACK_RECORDS[row.key] } : row)
+
 // pack_version: the version of the stage pack recorded on the process (stages/<key>/pack.json), as the migration
 // 20261215054500 records it for every process that is live. The repository holds a copy of each pack.
 export const PROCESSES = [
@@ -20,7 +32,7 @@ export const PROCESSES = [
   { key: 'd1_build', title: 'Draft 1 core set', description: '', status: 'live', sort: 60, board: 'rooms', has_2d: true, pack_version: 2 },
   { key: 'custom', title: 'Custom Contract', description: '', status: 'live', sort: 70, board: 'rooms', has_2d: true, pack_version: 2 },
   { key: 'new_process', title: 'A process not yet live', description: '', status: 'draft', sort: 80, board: 'rooms', has_2d: true },
-]
+].map(withPack)
 
 export const KINDS = [
   { kind: 'context', family: 'context', label: 'Context', executable: false, status: 'locked', stage_scope: null, active: true },

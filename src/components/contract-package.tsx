@@ -7,10 +7,12 @@ import {
   D1_BUILD,
   describeSelection,
   needsRooms,
+  packageMinimum,
   resolveSelection,
   type ContractSelection,
 } from '@/lib/contract-selection'
 import { cardWithoutPageStandardReasons } from '@/lib/emit-refusals'
+import { nothingBuiltFor, nothingBuiltReasons, readPackRecord, type PackColumns } from '@/lib/emit-pack-check'
 
 // The package picker of Lock & Emit (2026-12-13, Michael via Blueprint): which sheet cards, builders
 // and rooms this contract compiles. The ticks are held here and posted with the emit button as hidden
@@ -58,6 +60,12 @@ type Props = {
   footer: ReactNode
   /** why the server would refuse this contract as the page stands (a process that is not live, a typed contract that cannot be built) */
   refusals?: string[]
+  /** the title of the project's process, for a reason that names it */
+  processTitle?: string
+  /** the pack record of the project's process as the page read it (intent_processes.pack_version, pack_keys). Given, the
+   *  ticked cards and builders are checked here as they are ticked (src/lib/emit-pack-check.ts): one nothing would be
+   *  built for disables the button with the reason the server refuses with. Left out, only the server checks. */
+  pack?: PackColumns | null
 }
 
 const isHouse = (code: string) => code.toUpperCase() === 'HOUSE'
@@ -80,6 +88,8 @@ export function ContractPackage({
   warnings,
   footer,
   refusals: serverRefusals = [],
+  processTitle,
+  pack,
 }: Props) {
   const [pickedCards, setCards] = useState<string[]>(defaults?.selected_sheet_cards || [])
   const [pickedBuilders, setBuilders] = useState<string[]>(defaults?.selected_builders || [])
@@ -151,7 +161,20 @@ export function ContractPackage({
   )
   // the same reasons the server refuses on (src/lib/emit-refusals.ts): the ones read on the server, plus
   // the picked cards checked here as they are ticked. With any of them the button cannot be pressed.
-  const refusals = [...serverRefusals, ...cardWithoutPageStandardReasons(pickedCards)]
+  // ... and a ticked card or builder nothing would be built for, from the pack record of the process
+  const nothingBuilt =
+    pack === undefined
+      ? []
+      : nothingBuiltReasons(
+          nothingBuiltFor(
+            { selected_sheet_cards: pickedCards, selected_builders: pickedBuilders, selected_rooms: pickedRooms },
+            { key: processKey, title: processTitle || processKey },
+            readPackRecord(processKey, pack),
+          ),
+        )
+  const refusals = [...serverRefusals, ...cardWithoutPageStandardReasons(pickedCards), ...nothingBuilt]
+  // the least a package holds, said where it is picked in the words the lock is refused with
+  const minimum = packageMinimum(processKey)
   const blocked = !gatesMet || errors.length > 0 || refusals.length > 0
   const blockedLabel = refusals.length ? 'Cannot lock yet — see the reasons below' : !gatesMet ? 'Gates not met — finish the review first' : 'Pick what this package should run'
   const gateRow = (g: { label: string; ok: boolean; detail: string }) => (
@@ -220,6 +243,7 @@ export function ContractPackage({
               {processKey === D1_BUILD
                 ? '0 to Draft 1: the five core Draft 1 sheet cards are pre-loaded, with the site plan as an optional toggle. Blueprint compiles only what is ticked here.'
                 : 'Custom Contract: tick only the cards, builders and rooms this run should do — a surgical or partial run, nothing else.'}
+              {minimum && <span data-package-minimum> {minimum}.</span>}
             </p>
           )}
           {cards.length > 0 && (

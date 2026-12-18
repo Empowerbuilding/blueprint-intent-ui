@@ -246,6 +246,16 @@ export function cardsAllowed(process: string | null | undefined): SheetCardOptio
   return offersCards(process) ? SHEET_CARDS : []
 }
 
+/**
+ * The least a package has to hold, in one sentence: said on the Lock & Emit page where the package is
+ * picked, and the reason the lock is refused with when the package holds less (resolveSelection). One
+ * source for both, so the page and the refusal cannot drift apart. null = the process has no package.
+ */
+export function packageMinimum(process: string | null | undefined): string | null {
+  if (!offersCards(process)) return null
+  return process === D1_BUILD ? 'The Draft 1 core set needs at least one sheet card ticked' : 'A Custom Contract needs at least one sheet card or builder ticked'
+}
+
 /** does anything picked work room by room? */
 export function needsRooms(selection: Pick<ContractSelection, 'selected_sheet_cards' | 'selected_builders'>): boolean {
   return (
@@ -379,7 +389,7 @@ export function resolveSelection(
 
   // ---- a package has to hold something, and room-by-room work needs rooms ----
   if (cardsOffered && !pickedCards.length && !pickedBuilders.length) {
-    errors.push(process === D1_BUILD ? 'The Draft 1 core set needs at least one sheet card ticked' : 'A Custom Contract needs at least one sheet card or builder ticked')
+    errors.push(packageMinimum(process)!)
   }
   const byRooms = needsRooms({ selected_sheet_cards: pickedCards, selected_builders: pickedBuilders })
   if (byRooms && !pickedRooms.length) {

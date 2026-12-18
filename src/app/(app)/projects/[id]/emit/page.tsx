@@ -15,6 +15,9 @@ import { ContractInspector, type PinnedStandardDetail } from '@/components/contr
 import { setProjectProcess } from '@/app/actions'
 import { loadProcesses, processOf } from '@/lib/processes'
 import { processNotLiveReason, processWithoutPackReason, typedContractReasons } from '@/lib/emit-refusals'
+import { approvalAsked, approvalCheck, approvalReasons, canvasLook, canvasPath, roomAsked } from '@/lib/emit-approval-check'
+import { hydrateMatrix } from '@/lib/canvas-matrix'
+import { EmitProcessSteps } from '@/components/emit-process-steps'
 import { BUILDERS, D1_BUILD, cardsAllowed, defaultSelection, offersBuilders, offersCards, selectionFromContract } from '@/lib/contract-selection'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -187,10 +190,35 @@ export default async function EmitPage({
   const houseRoomIds = new Set((rooms || []).filter((r) => isHouseSection(String(r.section_code || ''))).map((r) => String(r.id)))
   const houseBlockingAll = houseBlocking + [...houseRoomIds].reduce((n, rid) => n + (blockingByRoom.get(rid) || 0), 0)
 
+  // ---- the approval before the lock (18 December 2026, src/lib/emit-approval-check.ts) ----
+  // Each room that needs 2D is drawn and approved on the Designer Canvas before the lock. The same check the
+  // server refuses on is made here, so the page says who is still waiting and the button says why it is off.
+  // For a package the page counts the rooms the package starts with; the server counts the rooms ticked at the press.
+  // (C4, Mitch's ruling of 18 December 2026) Approved = 2d_approved on the board AND the room's own sheet approved in the saved
+  // canvas state. This page is a server component, so it reads that saved state itself, the way the server does at the press
+  // (hydrateMatrix, a read), and hands it to the same check (canvasLook): a room agreed on the board only is shown as waiting
+  // on the canvas, and a state that could not be looked at is shown as an error. Read only where a room is asked.
+  const startRooms = selectionDriven && defaults ? new Set(defaults.selected_rooms) : null
+  const approvalRooms = ((v2Rooms || []) as { section_code: string; name: string; needs_2d: boolean | null; review_state: string | null }[]).map((r) => ({
+    section_code: String(r.section_code),
+    name: String(r.name || ''),
+    needs_2d: r.needs_2d ?? null,
+    review_state: r.review_state ?? null,
+    in_package: startRooms ? startRooms.has(String(r.section_code)) : true,
+  }))
+  const approvalAsks = approvalAsked({ key: proc.key, title: proc.title }, proc)
+  const approvalLooks = approvalAsks.asked && approvalRooms.some(roomAsked)
+  const approval = approvalCheck(approvalRooms, approvalAsks, approvalLooks ? canvasLook(await hydrateMatrix(id).catch(() => null), id) : null)
+  const approvalRefusals = approvalReasons(approval, { pressed: false, canvasPath: canvasPath(id) })
+
   const gates = [
     { label: 'All rooms reviewed', ok: unreviewed.length === 0 && total > 0, detail: `${confirmed} confirmed · ${defaultsAccepted} defaults accepted · ${unreviewed.length} unreviewed` },
     { label: 'Blocking open questions answered', ok: (blockingOpen || 0) === 0, detail: `${blockingOpen || 0} unresolved` },
     { label: 'All images assigned or parked', ok: (unassignedImgs || 0) === 0, detail: `${unassignedImgs || 0} unassigned` },
+    // only where the process asks: a process that does not ask shows no gate it would never close
+    ...(approval.asked
+      ? [{ label: 'Rooms that need 2D approved on the Designer Canvas', ok: approval.ready, detail: `${approval.approved} of ${approval.needed} approved · ${approval.waiting.length} waiting` }]
+      : []),
   ]
   const allPass = gates.every((g) => g.ok)
 
@@ -338,7 +366,19 @@ export default async function EmitPage({
   // so it is no longer possible to lock one that nothing will run from (Conway D1 v1, 2026-12-13).
   const notLive = processNotLiveReason(proc.status, proc.title)
   const noPack = notLive ? null : processWithoutPackReason(proc)
-  const serverRefusals = [...(notLive ? [notLive] : []), ...(noPack ? [noPack] : []), ...typedContractReasons(v2.errors)]
+  const serverRefusals = [...(notLive ? [notLive] : []), ...(noPack ? [noPack] : []), ...typedContractReasons(v2.errors), ...approvalRefusals]
+
+  // The process, as it runs since 17 December 2026: board, canvas review, lock, build. No step after the lock waits
+  // for a person. Drawn by src/components/emit-process-steps.tsx from the same check the server refuses on.
+  const processSection = (
+    <EmitProcessSteps
+      projectId={id}
+      processTitle={proc.title}
+      approval={approval}
+      board={{ total, unreviewed: unreviewed.length }}
+      lock={{ emittedVersion: project.emitted_version || 0, holdsBoard: (project.emitted_version || 0) > 0 && !!current }}
+    />
+  )
 
   return (
     <main>
@@ -398,6 +438,8 @@ export default async function EmitPage({
           </div>
         )}
 
+        {processSection}
+
         <ContractPackage
           projectId={id}
           processKey={processKey}
@@ -416,6 +458,8 @@ export default async function EmitPage({
           warnings={warnings}
           footer={footer}
           refusals={serverRefusals}
+          processTitle={proc.title}
+          pack={{ pack_version: proc.pack_version, pack_keys: proc.pack_keys }}
         />
 
         <ContractInspector

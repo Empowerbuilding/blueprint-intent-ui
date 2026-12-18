@@ -9,7 +9,10 @@ export type ProcessRow = {
   description: string
   status: 'live' | 'draft'
   sort: number
-  // What the board of this process is made of and whether it has a 2D drawing step (migration 20261120073600).
+  // What the board of this process is made of and whether it has a 2D drawing step AFTER the lock (migration 20261120073600).
+  // has_2d says nothing about the 2D drawn BEFORE the lock: since 17 December 2026 a room's design intent is drawn
+  // and approved on the Designer Canvas before Lock & Emit, and whether a process asks for that approval is
+  // decided in src/lib/emit-approval-check.ts (approvalAsked), not here.
   //   rooms = a room board pushed from the model scan (Draft 1 to Draft 2, Draft 2 to Draft 3)
   //   frame = one house-level section of frame lines pushed from the engineer's set: no rooms, no room scan
   // (Mitch 2026-11-20 07:33Z: "for engineerering it shoudlnt have to scan the rooms though why is it in ui")
@@ -24,6 +27,11 @@ export type ProcessRow = {
   // has run). pack_version is then null as well, but that says nothing was read, not that nothing is recorded:
   // an emit then says that the pack version could not be read (work order of 14 December 2026, second correction).
   packVersionRead: boolean
+  // THE PACK RECORD (migration 20261217120000_process_pack_record.sql): which keys of Blueprint's stage pack
+  // of this process have work. Blueprint's pack_sync.py writes it at every pack push (POST /api/processes).
+  // src/lib/emit-pack-check.ts reads it: a ticked sheet card or builder nothing would be built for is
+  // refused at Lock & Emit. Not there before the migration has run, or before the first push.
+  pack_keys?: unknown
 }
 
 export type ProcessShape = { board: 'rooms' | 'frame'; has2d: boolean }
@@ -32,7 +40,9 @@ export type ProcessShape = { board: 'rooms' | 'frame'; has2d: boolean }
 // The board/has_2d pair answered "rooms or frame lines, 2D step or not" — two catalog products later that
 // is no longer enough, because both of them GENERATE a sheet set as their deliverable, which the old
 // five-step model has no step for at all.
-//   rooms  — board → review → lock → 2d → build   (D1→D2, D2→D3: the original flow)
+//   rooms  — board → review → lock → build        (D1→D2, D2→D3. Until 17 December 2026 a 2D step stood between lock
+//            and build; the tracker still shows it for a process whose row says has_2d true. Draft 1 to Draft 2 says
+//            false since migration 20261218120000: its 2D is drawn and approved on the canvas BEFORE the lock)
 //   frame  — board → review → lock → build        (engineer set → 3D frame; the engineer's set is its 2D)
 //   lite   — board → review → lock → build → sheets (catalog framing package: members sized by calculation
 //            from the plan model, no engineer set; the sheet set — framing plans, 3D views, takeoff — is
@@ -65,11 +75,13 @@ export const DEFAULT_PROCESS = 'd1_to_d2'
 // the one process that has always existed, so no page breaks and no project loses its label.
 export const FALLBACK_PROCESSES: ProcessRow[] = [
   // the table could not be read, so neither could the pack version
-  { key: 'd1_to_d2', title: 'Draft 1 to Draft 2', description: '', status: 'live', sort: 10, board: 'rooms', has_2d: true, pack_version: null, packVersionRead: false },
+  { key: 'd1_to_d2', title: 'Draft 1 to Draft 2', description: '', status: 'live', sort: 10, board: 'rooms', has_2d: false, pack_version: null, packVersionRead: false },
 ]
 
 // The shape a process has when the table does not say (a database read before migration 20261120073600 has run):
 // the one frame process that exists. Every other process is a room board with a 2D step, as before the columns existed.
+// (Draft 1 to Draft 2 is NOT given "no 2D step" here: a database that old says nothing, and scripts/test-libs.mjs pins
+// this table. Its row says has_2d false since migration 20261218120000.)
 const SHAPE_WHEN_NOT_SAID: Record<string, { board: 'rooms' | 'frame'; has_2d: boolean }> = {
   eng_frame: { board: 'frame', has_2d: false },
 }
@@ -105,10 +117,10 @@ export async function loadProcesses(supabase: unknown): Promise<ProcessRow[]> {
       return null
     }
   }
-  // One read with every column, the pack version included.
-  const whole = await read('key, title, description, status, sort, board, has_2d, pack_version')
+  // One read with every column, the pack version and the pack record included.
+  const whole = await read('key, title, description, status, sort, board, has_2d, pack_version, pack_keys')
   if (whole && whole.length > 0) return whole.map((r) => withShape(r, true))
-  // The pack version could not be read: a lost connection, or an app answering before migration 20261215054500
+  // The pack version could not be read: a lost connection, or an app answering before migration 20261215054500 or 20261217120000 (pack_keys)
   // has run. The processes are then read without it, so no page breaks. Every row says that the pack version
   // was not read (packVersionRead), so an emit says "the pack version could not be read; try again" and not
   // that none is recorded.

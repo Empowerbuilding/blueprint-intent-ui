@@ -2,62 +2,34 @@
 // by src/lib/notify-channel.ts: the project owner's channel, else the channel the server is set to.
 // Best effort: the app's own records are the source of
 // truth, so a portal that cannot be reached never fails the work that led to the notice.
-import { blueprintChannelNamed, serverChannel, notifyChannelFor, type PortalChannel } from '@/lib/notify-channel'
+// The owner's channel is read by src/lib/owner-channel.ts (17 December 2026): the channel stored on the
+// project first; the look-up in the portal's list of users only as a fall-back, which that file reports.
+import { serverChannel, notifyChannelFor } from '@/lib/notify-channel'
+import { channelOfEmail, ownerChannelOfProject } from '@/lib/owner-channel'
 
 const ORG_ID = '1c466ccb-ef35-4ba4-bf00-5fcabf20edec'
-
-type ProjectRow = { created_by?: string | null } | null
-type Reader = {
-  from: (table: string) => {
-    select: (cols: string) => { eq: (col: string, value: unknown) => { maybeSingle: () => PromiseLike<{ data: ProjectRow }> } }
-  }
-}
-type FoundUser = { data: { user: { email?: string | null } | null } }
-type Admin = { auth: { admin: { getUserById: (id: string) => PromiseLike<FoundUser> } } }
 
 function portalHeaders() {
   const key = process.env.PORTAL_SUPABASE_SERVICE_KEY
   return key ? { apikey: key, Authorization: 'Bear' + 'er ' + key } : null
 }
 
-/** a read from the portal's own tables; an unreachable portal reads as nothing found */
-async function portalRead(path: string): Promise<unknown> {
-  const portalUrl = process.env.PORTAL_URL
-  const headers = portalHeaders()
-  if (!portalUrl || !headers) return []
-  const res = await fetch(portalUrl + '/rest/v1/' + path, { headers })
-  return res.ok ? res.json() : []
-}
-
-/** the channel Blueprint shares with the person who has this email, when the portal knows one */
-async function channelOfEmail(email: string): Promise<string | null> {
-  const people = (await portalRead('portal_users?select=id,name,email&email=eq.' + encodeURIComponent(email))) as { name?: string | null }[]
-  if (!Array.isArray(people) || !people.length) return null
-  const channels = (await portalRead('portal_channels?select=id,name,channel_type&id=like.blueprint-*')) as PortalChannel[]
-  return blueprintChannelNamed(people[0]?.name, Array.isArray(channels) ? channels : [])
-}
-
 /**
- * The channel for a notice about one project: who the portal says created the project decides; a project
- * whose owner is not known is announced in the channel the server is set to.
+ * The channel for a notice about one project: the owner's channel stored on the project; when none is
+ * stored, the one looked up from who created it (reported by src/lib/owner-channel.ts); else the channel
+ * the server is set to.
  *  client       any client that can read intent_projects
- *  adminClient  a service-role client, to read the owner's email; without one the owner is not looked up
+ *  adminClient  a service-role client, to read the creator's email for the look-up; without one only the
+ *               stored channel is read
  */
 export async function notifyChannelForProject(projectId: string, client: unknown, adminClient?: unknown | null): Promise<string> {
-  const fallback = serverChannel()
-  let ownerChannel: string | null = null
+  const facts = { ownerChannel: null as string | null, fallback: serverChannel() }
   try {
-    const { data } = await (client as Reader).from('intent_projects').select('created_by').eq('id', projectId).maybeSingle()
-    const ownerId = data?.created_by
-    const admin = (adminClient as Admin | null | undefined)?.auth?.admin
-    if (ownerId && admin) {
-      const { data: found } = await admin.getUserById(String(ownerId))
-      if (found?.user?.email) ownerChannel = await channelOfEmail(found.user.email)
-    }
+    facts.ownerChannel = (await ownerChannelOfProject(projectId, client, adminClient)).channel
   } catch {
-    // the lookup is best effort: a notice still goes out, to the channel the server is set to
+    // best effort: a notice still goes out, to the channel the server is set to
   }
-  return notifyChannelFor({ ownerChannel, fallback })
+  return notifyChannelFor(facts)
 }
 
 /** the channel for a notice that is about no project: the channel of the person it names, else the fallback */

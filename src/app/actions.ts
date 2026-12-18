@@ -7,6 +7,7 @@ import { SELECTION_PROCESSES } from '@/lib/contract-selection'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { reportIfFailed, sayActionFailed } from '@/app/action-failure'
+import { NO_OWNER_CHANNEL, channelOfEmail } from '@/lib/owner-channel'
 
 export async function signIn(formData: FormData) {
   const supabase = await createClient()
@@ -40,7 +41,17 @@ export async function createProject(formData: FormData) {
     redirect('/projects?process_error=' + encodeURIComponent('Pick the process this project follows. Nothing was created.'))
   }
   const process = picked
-  const row: Record<string, unknown> = { name, client: String(formData.get('client') || '') || null, created_by: user?.id ?? null }
+  // whose project it is (17 December 2026): the Blueprint channel of the person creating it is stored on the project,
+  // so the lane of its runs and the channel of its notices no longer hang on a look-up at every use. A project is
+  // never created without one: a person the portal names no Blueprint channel for is told so, and nothing is created.
+  let ownerChannel: string | null = null
+  try {
+    ownerChannel = await channelOfEmail(user?.email)
+  } catch {
+    ownerChannel = null
+  }
+  if (!ownerChannel) redirect('/projects?process_error=' + encodeURIComponent(NO_OWNER_CHANNEL))
+  const row: Record<string, unknown> = { name, client: String(formData.get('client') || '') || null, created_by: user?.id ?? null, owner_channel: ownerChannel }
   if (process !== DEFAULT_PROCESS) row.process = process
   const { data, error } = await supabase
     .from('intent_projects')

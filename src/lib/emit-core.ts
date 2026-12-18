@@ -6,6 +6,9 @@ import { loadDefaults } from '@/lib/defaults'
 import { sameAsBeingWritten, sameAsEmitted, type EmittedRow } from '@/lib/emit-same'
 import { emitNotice } from '@/lib/emit-notice'
 import { cardWithoutPageStandardReasons, processNotLiveReason, processWithoutPackReason, typedContractReasons } from '@/lib/emit-refusals'
+import { nothingBuiltFor, nothingBuiltReasons, readPackRecord, type NothingBuilt } from '@/lib/emit-pack-check'
+import { approvalAsked, approvalCheck, approvalReasons, canvasLook, canvasPath, canvasProjection, roomApproved, roomAsked, type WaitingRoom } from '@/lib/emit-approval-check'
+import { hydrateMatrix } from '@/lib/canvas-matrix'
 import { loadProcesses, processOf } from '@/lib/processes'
 import { notifyChannelForProject, postNotice } from '@/lib/notify'
 import {
@@ -22,7 +25,16 @@ import {
 export type V2Summary = { ok: boolean; errors: string[]; warnings: string[]; work_items: number; stored: boolean; contract: ContractV2 | null }
 
 export type EmitResult =
-  | { ok: false; errors: string[] }
+  | {
+      ok: false
+      errors: string[]
+      /** given when the refusal is a ticked sheet card or builder nothing would be built for (src/lib/emit-pack-check.ts) */
+      nothingBuilt?: NothingBuilt[]
+      /** given when the refusal is (also) a room that needs 2D and is not approved on the Designer Canvas (src/lib/emit-approval-check.ts) */
+      waitingApproval?: WaitingRoom[]
+      /** (C4) given when the saved canvas state could not be looked at for that approval: what could not be looked at, one sentence */
+      approvalProblem?: string
+    }
   | {
       ok: true
       version: number
@@ -57,7 +69,7 @@ export async function buildV2(
       project: { name: args.name, client: args.client, doc_title: (docRow as { doc_title?: string | null } | null)?.doc_title || null },
       version: args.version,
       emittedAt: args.emittedAt,
-      rooms: args.rooms.map((r) => ({ id: r.id, section_code: r.section_code, name: r.name, role: r.role ?? null, needs_2d: r.needs_2d ?? null, shell_changed: r.shell_changed ?? null, model_state: r.model_state || {}, level: r.level ?? null, sheet_group: r.sheet_group ?? null })),
+      rooms: args.rooms.map((r) => ({ id: r.id, section_code: r.section_code, name: r.name, role: r.role ?? null, needs_2d: r.needs_2d ?? null, shell_changed: r.shell_changed ?? null, model_state: r.model_state || {}, level: r.level ?? null, sheet_group: r.sheet_group ?? null, canvas: r.canvas ?? null })),
       decisions: args.activeDecisions.map((d) => ({ id: d.id, room_id: d.room_id ?? null, topic: d.topic, value: d.value, source: d.source, source_ref: d.source_ref ?? null, kind: d.kind ?? null, params: d.params ?? null })),
       opens: args.opens.map((o) => ({ room_id: o.room_id ?? null, question: o.question, answer: o.answer ?? null, default_if_unanswered: o.default_if_unanswered ?? null, blocking: !!o.blocking })),
       redlines: args.redlines.map((n) => ({ id: n.id, room_id: n.room_id ?? null, note_type: n.note_type, text: n.text, source_ref: n.source_ref ?? null, kind: n.kind ?? null })),
@@ -154,6 +166,11 @@ export async function buildAndEmit(
   // a picked sheet card must pin the document that says how its sheet is laid out
   const withoutPage = selection ? cardWithoutPageStandardReasons(selection.selected_sheet_cards) : []
   if (withoutPage.length) return { ok: false, errors: withoutPage }
+  // ---- REFUSAL: a ticked sheet card or builder nothing would be built for (plan row B7 part 2, 17 December 2026) ----
+  // Read from the pack record Blueprint writes for the process (intent_processes.pack_version, pack_keys), never
+  // from a list in this code. Each reason names the card or builder. Nothing is emitted, in a dry run as in a press.
+  const nothingBuilt = nothingBuiltFor(selection, { key: proc.key, title: proc.title }, readPackRecord(proc.key, proc))
+  if (nothingBuilt.length) return { ok: false, errors: nothingBuiltReasons(nothingBuilt), nothingBuilt }
   const selectionDriven = !!selection && offersCards(selection.process)
   // every standard the package pins, at the version live now. A pin that cannot be resolved is refused
   // here: the runner hard-stops on a missing pin, so a contract never leaves with one.
@@ -202,7 +219,23 @@ export async function buildAndEmit(
   }
   const unassigned = (images || []).filter((i) => !i.room_id && !i.parked)
   if (unassigned.length) gateErrors.push(`${unassigned.length} inspo image(s) unassigned (assign or park them)`)
-  if (gateErrors.length) return { ok: false, errors: gateErrors }
+  // ---- GATE: the approval before the lock (Mitch's ruling of 17 December 2026; src/lib/emit-approval-check.ts) ----
+  // A room that needs 2D is drawn and approved on the Designer Canvas BEFORE the lock; nothing is approved inside a
+  // run. While one is waiting nothing is emitted (no emission row, no version, no notice), in a dry run as in a press,
+  // and the one reason names every waiting room. A room marked "no 2D" is not asked; a package waits only for its rooms.
+  // (C4, Mitch's ruling of 18 December 2026, 11:12 AM Central) APPROVED = 2d_approved on the board AND a record of the room's
+  // own in the saved canvas state whose approved is exactly true; an agreement on the board alone is never enough. So the
+  // saved state is READ here, before the lock (a read: nothing is written by it), once, where the process asks and at least
+  // one room is asked. No saved state, a foreign copy or a state that cannot be read is an error, never a pass (canvasLook).
+  const approvalRooms = (rooms || []).map((r) => ({ section_code: String(r.section_code), name: String(r.name || ''), needs_2d: r.needs_2d ?? null, review_state: r.review_state ?? null, in_package: inPackage(r.id) }))
+  const approvalAsks = approvalAsked({ key: proc.key, title: proc.title }, proc)
+  const looked = approvalAsks.asked && approvalRooms.some(roomAsked)
+  let canvasState = looked ? await hydrateMatrix(projectId).catch(() => null) : null
+  const approval = approvalCheck(approvalRooms, approvalAsks, looked ? canvasLook(canvasState, projectId) : null)
+  gateErrors.push(...approvalReasons(approval, { canvasPath: canvasPath(projectId) }))
+  if (gateErrors.length) {
+    return { ok: false, errors: gateErrors, ...(approval.waiting.length ? { waitingApproval: approval.waiting } : {}), ...(approval.problem ? { approvalProblem: approval.problem } : {}) }
+  }
 
   // ---- CONTRACT ----
   const activeDecisions = (decisions || []).filter((d) => d.status === 'active')
@@ -294,6 +327,24 @@ export async function buildAndEmit(
   }
   const briefMd = buildBriefMd(contract)
 
+  // ---- rooms[].canvas of the typed contract (process design A1, 17 December 2026) ----
+  // A room approved on the Designer Canvas carries its locked sheet on its contract block: { approved, roomVersion,
+  // sheet_url, spec }. Read from the copy of the canvas state the app saved at the approval (intent_project_matrices,
+  // src/lib/canvas-matrix.ts): no call to the canvas engine is made here, so a dry run and a press read the same.
+  // A room approved on the board whose sheet that copy does not show as approved gets no record, and a warning says so.
+  // The entry of a room is found by its ID (= section_code: the lock route proves it), its code being a label ("RM 106").
+  // (C4) Where the gate above looked at the saved state, THAT read is used here too (one read, so the gate and the contract
+  // cannot see two states): every asked room then carries a record with approved true. The warning is left for a room that
+  // is not asked and for a process that does not ask.
+  const approvedRooms = (rooms || []).filter((r) => roomApproved(r))
+  if (!looked && approvedRooms.length) canvasState = await hydrateMatrix(projectId)
+  const canvas = canvasProjection(
+    (rooms || []).map((r) => ({ section_code: String(r.section_code), name: String(r.name || ''), review_state: r.review_state ?? null })),
+    canvasState,
+    // projectId: a saved state that names another project is a foreign copy; no sheet is taken from it (the warning says so)
+    { stateRead: !approvedRooms.length || !!canvasState, projectId },
+  )
+
   // contract v2: same rows, typed. Built after v1 and never allowed to change or block it.
   const v2 = await buildV2(supabase, {
     projectId,
@@ -301,7 +352,7 @@ export async function buildAndEmit(
     client: project.client,
     version,
     emittedAt: contract.project.emitted_at,
-    rooms: rooms || [],
+    rooms: (rooms || []).map((r) => ({ ...r, canvas: canvas.byCode.get(String(r.section_code)) ?? null })),
     activeDecisions,
     opens: opens || [],
     redlines: redlines || [],
@@ -312,6 +363,7 @@ export async function buildAndEmit(
   // The typed contract is no longer written beside whatever is emitted: a project it cannot be built
   // from is not emitted. The same reasons reach the page through a dry run.
   if (!v2.ok) return { ok: false, errors: typedContractReasons(v2.errors) }
+  v2.warnings = [...v2.warnings, ...canvas.warnings]
 
   // ---- REPEAT GUARD (flag 52) ----
   // A press that would write exactly what the last emission holds writes nothing: no new version, no second message.
