@@ -5,6 +5,7 @@ import { addDecision } from '@/app/actions'
 import { loadKinds, type KindOption } from '@/lib/model-rules'
 import { deriveSheetFacts, deriveSheetClaims, orderCards, sheetCards, cardsForSheet, cardsForSheetToken, cardsForSheetWorkText, SHEET_TOKEN_RE, type SheetCard } from '@/lib/sheet-cards'
 import { deriveCardImpact, cardAcceptsKind, cardsForLine } from '@/lib/change-orders'
+import { isRoomInEmission } from '@/lib/contract-selection'
 import { signedUrls, INSPO_BUCKET } from '@/lib/storage'
 import { WORKER_MODEL_DEFAULT, PROJECT_STANDARD_SLUGS, MEP_TRADE_DOC_SLUGS, MEP_TRADES, type MepTrade } from '@/lib/context-pack'
 import { DOMAIN_DOC_SLUGS } from '@/lib/learnings'
@@ -189,7 +190,7 @@ export default async function SheetCardPage({
     collect(lastContract.house?.work_items, null)
     collect(lastContract.site?.work_items, null)
     for (const t of MEP_TRADES) collect(lastContract.mep?.[t]?.work_items, null)
-    for (const r of lastContract.rooms || []) {
+    for (const r of (lastContract.rooms || []).filter((rm) => isRoomInEmission(lastContract, rm))) {
       const label = r.name + ' (' + r.section_code + ')'
       const mine = (r.work_items || []).some((w) => routesFor(String(w.kind || ''), String(w.summary || '')).includes(card.key))
       collect(r.work_items, label)

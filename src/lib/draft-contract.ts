@@ -17,7 +17,7 @@ import { buildV2 } from '@/lib/emit-core'
 import { contractSha, V2_SCHEMA, type ContractV2, type V2Room } from '@/lib/emit-v2'
 import { hydrateMatrix } from '@/lib/canvas-matrix'
 import { loadProcesses, processOf } from '@/lib/processes'
-import { offersCards, resolveSelection, selectionFromContract } from '@/lib/contract-selection'
+import { isHouseCode, needsRooms, offersCards, offersRoomMenu, resolveRoomMenuSelection, selectionFromContract } from '@/lib/contract-selection'
 import { isHouseSection } from '@/lib/vocab'
 import { approvalAsked, approvalCheck, canvasLook, canvasProjection, roomAsked, stateProject, whyWaiting, type ApprovalCheck, type CanvasRecord } from '@/lib/emit-approval-check'
 
@@ -84,16 +84,20 @@ export async function buildDraft(supabase: Db, projectId: string, now: () => Dat
 
   // the package the Lock & Emit page starts from (the last emission's, else the process's own): a package waits only for its rooms
   let inPackage = (_code: string) => true
-  if (offersCards(proc.key)) {
+  let inEmission = (_code: string) => true
+  if (offersCards(proc.key) || offersRoomMenu(proc.key, proc.board)) {
     let last = null
     if (project.emitted_version) {
       const { data: lastRows } = await supabase.from('intent_emissions').select('intent_json').eq('project_id', projectId).eq('version', project.emitted_version).limit(1)
       last = selectionFromContract((lastRows || [])[0]?.intent_json)
     }
-    const resolved = resolveSelection(project.process as string | null, undefined, { rooms: board.map((r) => String(r.section_code)), last })
+    const resolved = resolveRoomMenuSelection(project.process as string | null, undefined, { rooms: board.map((r) => String(r.section_code)), last, board: proc.board })
     if (resolved.ok && resolved.selection) {
       const picked = new Set(resolved.selection.selected_rooms)
-      inPackage = (code: string) => picked.has(code)
+      inPackage = (code: string) => isHouseCode(code) || picked.has(code)
+      if (offersRoomMenu(proc.key, proc.board) || needsRooms(resolved.selection)) {
+        inEmission = (code: string) => isHouseCode(code) || picked.has(code)
+      }
     }
   }
 
@@ -120,7 +124,7 @@ export async function buildDraft(supabase: Db, projectId: string, now: () => Dat
     client: project.client,
     version: 0,
     emittedAt: generatedAt,
-    rooms: board.map((r) => ({ ...r, canvas: canvasOf(String(r.section_code)) })),
+    rooms: board.map((r) => ({ ...r, in_emission: inEmission(String(r.section_code)), canvas: canvasOf(String(r.section_code)) })),
     activeDecisions: (decisions || []).filter((d: Row) => d.status === 'active'),
     opens: opens || [],
     redlines: redlines || [],

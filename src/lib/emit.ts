@@ -16,6 +16,8 @@ export type ContractRoom = {
   section_code: string
   name: string
   review_state: string
+  /** Stage C: true when this room is in the emission (HOUSE is always true), false when unticked */
+  in_emission?: boolean
   area_sf?: number | null
   model_state?: Record<string, unknown>
   decisions: ContractDecision[]

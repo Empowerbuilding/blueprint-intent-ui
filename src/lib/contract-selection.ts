@@ -29,6 +29,10 @@ export const CUSTOM = 'custom'
 export const SELECTION_PROCESSES: string[] = [D1_BUILD, CUSTOM]
 /** the processes a Lock & Emit offers the builders on */
 export const BUILDER_PROCESSES: string[] = [...SELECTION_PROCESSES, 'd1_to_d2', 'd2_to_d3']
+/** structural frame processes that have no room board and no room menu */
+export const FRAME_PROCESSES: string[] = ['eng_frame']
+
+export const isHouseCode = (code: unknown): boolean => String(code ?? '').trim().toUpperCase() === 'HOUSE'
 
 export type SheetCardOption = {
   /** stable key, the value that goes into selected_sheet_cards */
@@ -240,6 +244,63 @@ export function offersCards(process: string | null | undefined): boolean {
 export function offersBuilders(process: string | null | undefined): boolean {
   return BUILDER_PROCESSES.includes(String(process || ''))
 }
+/** Stage C: a room-board process without sheet cards offers the room menu */
+export function offersRoomMenu(process: string | null | undefined, board?: string | null): boolean {
+  const key = String(process || '').trim()
+  if (!key || offersCards(key)) return false
+  if (board === 'frame' || FRAME_PROCESSES.includes(key)) return false
+  return true
+}
+
+/**
+ * M5: Whether a room is included in a stored emission (intent_json or intent_v2_json).
+ *  - HOUSE is always included (true).
+ *  - If the room carries an explicit boolean in_emission, that flag decides.
+ *  - Else if the emission carries selected_rooms, included iff section_code is in selected_rooms
+ *    (except pre-Stage-C d1_build emissions, which carried selected_rooms: [] for whole-house D1).
+ *  - Else (an emission from before Stage C, with neither in_emission nor selected_rooms): every room is in.
+ */
+export function isRoomInEmission(
+  emission: unknown,
+  room: { section_code: string; in_emission?: boolean | null },
+): boolean {
+  if (isHouseCode(room.section_code)) return true
+  if (typeof room.in_emission === 'boolean') return room.in_emission
+  const c = (emission && typeof emission === 'object' ? emission : {}) as Record<string, unknown>
+  const anyFlag =
+    Array.isArray(c.rooms) &&
+    c.rooms.some((r) => !!r && typeof (r as Record<string, unknown>).in_emission === 'boolean')
+  if (Array.isArray(c.selected_rooms)) {
+    if (typeof c.process === 'string' && offersCards(c.process) && !anyFlag && c.selected_rooms.length === 0) return true
+    return c.selected_rooms.some((x) => String(x) === String(room.section_code))
+  }
+  return true
+}
+
+/** M5: Sorted non-HOUSE room codes included in a stored emission (legacy emissions include every room). */
+export function emittedRoomCodes(emission: unknown): string[] | null {
+  if (!emission || typeof emission !== 'object' || Array.isArray(emission)) return null
+  const c = emission as Record<string, unknown>
+  if (Array.isArray(c.rooms)) {
+    const rooms = c.rooms as { section_code?: unknown; in_emission?: boolean | null }[]
+    return roomOrder(
+      [
+        ...new Set(
+          rooms
+            .filter((r) => r && typeof r.section_code === 'string' && !isHouseCode(r.section_code))
+            .filter((r) => isRoomInEmission(c, { section_code: String(r.section_code), in_emission: r.in_emission }))
+            .map((r) => String(r.section_code)),
+        ),
+      ],
+    )
+  }
+  if (Array.isArray(c.selected_rooms)) {
+    return roomOrder(
+      [...new Set(c.selected_rooms.filter((x): x is string => typeof x === 'string' && !isHouseCode(x)))],
+    )
+  }
+  return null
+}
 /** the sheet cards a process lets a person pick from */
 export function cardsAllowed(process: string | null | undefined): SheetCardOption[] {
   if (process === D1_BUILD) return SHEET_CARDS.filter((c) => D1_CORE_CARDS.includes(c.key) || D1_OPTIONAL_CARDS.includes(c.key))
@@ -281,12 +342,27 @@ export function selectionFromContract(intentJson: unknown): ContractSelection | 
   const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
   const cards = list(c.selected_sheet_cards)
   const builders = list(c.selected_builders)
-  if (!cards.length && !builders.length) return null
+  const hasSelectedRooms = Array.isArray(c.selected_rooms)
+  const roomsWithFlag =
+    Array.isArray(c.rooms) &&
+    c.rooms.some((r) => !!r && typeof (r as Record<string, unknown>).in_emission === 'boolean')
+  if (!cards.length && !builders.length && !hasSelectedRooms && !roomsWithFlag) return null
+  const proc = typeof c.process === 'string' ? c.process : ''
+  let rooms: string[]
+  if (hasSelectedRooms) {
+    rooms = list(c.selected_rooms)
+  } else if (roomsWithFlag) {
+    rooms = (c.rooms as Record<string, unknown>[])
+      .filter((r) => !!r && r.in_emission === true && typeof r.section_code === 'string')
+      .map((r) => String(r.section_code))
+  } else {
+    rooms = []
+  }
   return {
-    process: typeof c.process === 'string' ? c.process : '',
+    process: proc,
     selected_sheet_cards: cards,
     selected_builders: builders,
-    selected_rooms: roomOrder(list(c.selected_rooms)),
+    selected_rooms: roomOrder([...new Set(rooms.filter((r) => !isHouseCode(r)))]),
   }
 }
 
@@ -320,18 +396,45 @@ export function defaultSelection(process: string | null | undefined, last: Contr
   const buildersOffered = offersBuilders(process)
   if (!cardsOffered && !buildersOffered) return null
   // a Draft 1 core set starts from the last Draft 1 core set; a Custom Contract also starts from one of
-  // those; a playbook contract keeps only the builders its last contract added (it names no process itself)
+  // those, never from a builder-only playbook contract; a playbook contract starts from its own builders
   let keep: ContractSelection | null = null
   if (last) {
     if (process === D1_BUILD) keep = last.process === D1_BUILD ? last : null
     else if (cardsOffered) keep = SELECTION_PROCESSES.includes(last.process) ? last : null
-    else keep = last
+    else keep = !offersCards(last.process) ? last : null
   }
   return {
     process: String(process),
     selected_sheet_cards: cardsOffered ? (keep ? inOrder(keep.selected_sheet_cards, SHEET_CARDS.map((c) => c.key)) : process === D1_BUILD ? [...D1_CORE_CARDS] : []) : [],
-    selected_builders: keep ? inOrder(keep.selected_builders, BUILDERS.map((b) => b.key)) : [],
-    selected_rooms: keep ? [...keep.selected_rooms] : [],
+    selected_builders: buildersOffered && keep ? inOrder(keep.selected_builders, BUILDERS.map((b) => b.key)) : [],
+    selected_rooms: cardsOffered && keep && process !== D1_BUILD ? [...keep.selected_rooms] : [],
+  }
+}
+
+/**
+ * Stage C: starting selection for a room-menu playbook process (or falls back to defaultSelection for card/frame processes).
+ *  - No previous emission, or an old emission without selected_rooms / in_emission: every non-HOUSE board room is ticked.
+ *  - Newest emission carries selected_rooms / in_emission: those rooms are ticked.
+ */
+export function defaultRoomMenuSelection(
+  process: string | null | undefined,
+  last: ContractSelection | null,
+  boardRooms: string[],
+  board?: string | null,
+): ContractSelection | null {
+  if (!offersRoomMenu(process, board)) return defaultSelection(process, last)
+  const buildersOffered = offersBuilders(process)
+  const keep = last && !offersCards(last.process) ? last : null
+  const allBoard = roomOrder([...new Set(boardRooms.map((r) => String(r).trim()).filter((r) => r && !isHouseCode(r)))])
+  const selectedRooms =
+    keep && keep.selected_rooms.length > 0
+      ? roomOrder(keep.selected_rooms.filter((r) => !isHouseCode(r)))
+      : allBoard
+  return {
+    process: String(process),
+    selected_sheet_cards: [],
+    selected_builders: buildersOffered && keep ? inOrder(keep.selected_builders, BUILDERS.map((b) => b.key)) : [],
+    selected_rooms: selectedRooms,
   }
 }
 
@@ -356,17 +459,17 @@ export function resolveSelection(
   let pickedBuilders: string[]
   let pickedRooms: string[]
   if (input) {
-    const read = (value: unknown, label: string): string[] | null => {
-      if (value === undefined) return null
+    const read = (value: unknown, label: string): string[] => {
+      if (value === undefined) return []
       if (!Array.isArray(value) || value.some((v) => typeof v !== 'string')) {
         errors.push(`The picked ${label} could not be read. Reload the page and pick them again.`)
         return []
       }
       return [...new Set(value.map((v) => String(v).trim()).filter(Boolean))]
     }
-    pickedCards = read(input.cards, 'sheet cards') || []
-    pickedBuilders = read(input.builders, 'builders') || []
-    pickedRooms = read(input.rooms, 'rooms') || []
+    pickedCards = read(input.cards, 'sheet cards')
+    pickedBuilders = read(input.builders, 'builders')
+    pickedRooms = read(input.rooms, 'rooms')
     if (errors.length) return { ok: false, errors }
   } else {
     const start = defaultSelection(process, known.last)!
@@ -383,8 +486,14 @@ export function resolveSelection(
   } else if (pickedCards.length) {
     errors.push('This process takes its sheets from its playbook: sheet cards cannot be picked for it')
   }
-  for (const k of pickedBuilders) if (!builderOf(k)) errors.push(`"${k}" is not in the list of builders`)
-  for (const r of pickedRooms) if (!known.rooms.includes(r)) errors.push(`Room ${r} is not on this project's board`)
+  if (buildersOffered) {
+    for (const k of pickedBuilders) if (!builderOf(k)) errors.push(`"${k}" is not in the list of builders`)
+  } else if (pickedBuilders.length) {
+    errors.push('This process does not take builders: untick the builders')
+  }
+  for (const r of pickedRooms) {
+    if (isHouseCode(r) || !known.rooms.includes(r)) errors.push(`Room ${r} is not on this project's board`)
+  }
   if (errors.length) return { ok: false, errors }
 
   // ---- a package has to hold something, and room-by-room work needs rooms ----
@@ -406,7 +515,78 @@ export function resolveSelection(
     selection: {
       process: String(process),
       selected_sheet_cards: cardsOffered ? inOrder(pickedCards, SHEET_CARDS.map((c) => c.key)) : [],
-      selected_builders: inOrder(pickedBuilders, BUILDERS.map((b) => b.key)),
+      selected_builders: buildersOffered ? inOrder(pickedBuilders, BUILDERS.map((b) => b.key)) : [],
+      selected_rooms: roomOrder(pickedRooms),
+    },
+  }
+}
+
+/**
+ * Stage C: resolves the room menu selection for a room-board playbook process (or delegates to resolveSelection
+ * for card and frame processes). Refuses when zero rooms are ticked or when a ticked room code is not on the board.
+ */
+export function resolveRoomMenuSelection(
+  process: string | null | undefined,
+  input: SelectionInput | undefined,
+  known: { rooms: string[]; last: ContractSelection | null; board?: string | null },
+): SelectionResult {
+  if (!offersRoomMenu(process, known.board)) return resolveSelection(process, input, known)
+
+  const buildersOffered = offersBuilders(process)
+  const errors: string[] = []
+  let pickedCards: string[]
+  let pickedBuilders: string[]
+  let pickedRooms: string[]
+  if (input) {
+    const read = (value: unknown, label: string): string[] | null => {
+      if (value === undefined) return null
+      if (!Array.isArray(value) || value.some((v) => typeof v !== 'string')) {
+        errors.push(`The picked ${label} could not be read. Reload the page and pick them again.`)
+        return []
+      }
+      return [...new Set(value.map((v) => String(v).trim()).filter(Boolean))]
+    }
+    pickedCards = read(input.cards, 'sheet cards') || []
+    pickedBuilders = read(input.builders, 'builders') || []
+    const explicitRooms = read(input.rooms, 'rooms')
+    if (errors.length) return { ok: false, errors }
+    if (explicitRooms === null) {
+      const start = defaultRoomMenuSelection(process, known.last, known.rooms, known.board)!
+      pickedRooms = [...start.selected_rooms]
+    } else {
+      pickedRooms = explicitRooms
+    }
+  } else {
+    const start = defaultRoomMenuSelection(process, known.last, known.rooms, known.board)!
+    pickedCards = [...start.selected_sheet_cards]
+    pickedBuilders = [...start.selected_builders]
+    pickedRooms = [...start.selected_rooms]
+  }
+
+  if (pickedCards.length) {
+    errors.push('This process takes its sheets from its playbook: sheet cards cannot be picked for it')
+  }
+  if (buildersOffered) {
+    for (const k of pickedBuilders) if (!builderOf(k)) errors.push(`"${k}" is not in the list of builders`)
+  } else if (pickedBuilders.length) {
+    errors.push('This process does not take builders: untick the builders')
+  }
+  for (const r of pickedRooms) {
+    if (!isHouseCode(r) && !known.rooms.includes(r)) errors.push(`Room ${r} is not on this project's board`)
+  }
+  pickedRooms = pickedRooms.filter((r) => !isHouseCode(r))
+  if (errors.length) return { ok: false, errors }
+
+  if (!pickedRooms.length) {
+    return { ok: false, errors: ['At least one room must be ticked to lock and emit'] }
+  }
+
+  return {
+    ok: true,
+    selection: {
+      process: String(process),
+      selected_sheet_cards: [],
+      selected_builders: buildersOffered ? inOrder(pickedBuilders, BUILDERS.map((b) => b.key)) : [],
       selected_rooms: roomOrder(pickedRooms),
     },
   }
@@ -428,9 +608,13 @@ export function describeSelection(selection: Pick<ContractSelection, 'selected_s
  *  - a set of room ids: the picked rooms plus the house rows. A surgical package does not wait for the
  *    rooms it does not touch.
  */
-export function gateRoomIds(selection: ContractSelection | null, rooms: { id: string; section_code: string }[]): Set<string> | null {
-  if (!selection || !offersCards(selection.process)) return null
+export function gateRoomIds(
+  selection: ContractSelection | null,
+  rooms: { id: string; section_code: string }[],
+  opts?: { roomMenu?: boolean },
+): Set<string> | null {
+  if (!selection || (!offersCards(selection.process) && !opts?.roomMenu)) return null
   return new Set(
-    rooms.filter((r) => String(r.section_code).toUpperCase() === 'HOUSE' || selection.selected_rooms.includes(String(r.section_code))).map((r) => r.id)
+    rooms.filter((r) => isHouseCode(r.section_code) || selection.selected_rooms.includes(String(r.section_code))).map((r) => r.id)
   )
 }

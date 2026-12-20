@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { isRoomInEmission } from '@/lib/contract-selection'
 
 export type PinnedStandardDetail = {
   slug: string
@@ -53,15 +54,40 @@ export function ContractInspector({
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const workItems = (v2Contract?.work_items as any[]) || []
+  const workItems = (() => {
+    if (!v2Contract) return []
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    if (Array.isArray((v2Contract as any).work_items)) return (v2Contract as any).work_items
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const out: any[] = []
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const w of ((v2Contract as any).house?.work_items as any[]) || []) out.push({ ...w, role: w.role || 'house' })
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const w of ((v2Contract as any).site?.work_items as any[]) || []) out.push({ ...w, role: w.role || 'site' })
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const mep = (v2Contract as any).mep
+    if (mep && typeof mep === 'object') {
+      for (const [trade, blk] of Object.entries(mep)) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        for (const w of ((blk as any)?.work_items as any[]) || []) out.push({ ...w, role: w.role || trade })
+      }
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const r of ((v2Contract as any).rooms as any[]) || []) {
+      if (!r || !isRoomInEmission(v2Contract, r)) continue
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      for (const w of (r.work_items as any[]) || []) out.push({ ...w, role: w.role || r.role || r.section_code })
+    }
+    return out
+  })()
   // Group work items by role/phase
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const itemsByRole = workItems.reduce((acc: Record<string, any[]>, item: any) => {
+  const itemsByRole: Record<string, any[]> = workItems.reduce((acc: Record<string, any[]>, item: any) => {
     const role = item.role || 'house'
     if (!acc[role]) acc[role] = []
     acc[role].push(item)
     return acc
-  }, {})
+  }, {} as Record<string, any[]>)
 
   return (
     <section className="card p-5 space-y-4 border-bh-border/80 bg-bh-card/40">

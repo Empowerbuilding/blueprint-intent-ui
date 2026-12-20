@@ -18,6 +18,9 @@ const sorted = (v: unknown): unknown =>
       ? Object.fromEntries(Object.keys(v as Obj).sort().map((k) => [k, sorted((v as Obj)[k])]))
       : v
 
+const isHouse = (code: unknown): boolean => String(code ?? '').trim().toUpperCase() === 'HOUSE'
+const sortRoomCodes = (codes: string[]) => [...codes].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+
 /** the content of a contract (v1) without its version and its time */
 export function contentOfV1(v1: unknown): string {
   const a = plain(v1)
@@ -28,6 +31,22 @@ export function contentOfV1(v1: unknown): string {
       delete p.emitted_version
       delete p.emitted_at
       o.project = p
+    }
+    // M5: an emission from before Stage C (neither selected_rooms nor in_emission) had every room in the emission
+    if (Array.isArray(o.rooms)) {
+      const rooms = o.rooms as Obj[]
+      const hasFlag = rooms.some((r) => r && typeof r.in_emission === 'boolean')
+      const hasSelected = Array.isArray(o.selected_rooms)
+      if (!hasFlag && !hasSelected) {
+        o.rooms = rooms.map((r) => (r && typeof r === 'object' ? { ...r, in_emission: true } : r))
+        o.selected_rooms = sortRoomCodes(
+          rooms
+            .filter((r) => r && typeof r.section_code === 'string' && !isHouse(r.section_code))
+            .map((r) => String(r.section_code)),
+        )
+      } else if (!hasFlag && o.process === 'd1_build') {
+        o.rooms = rooms.map((r) => (r && typeof r === 'object' ? { ...r, in_emission: true } : r))
+      }
     }
   }
   return JSON.stringify(sorted(a))
@@ -41,6 +60,23 @@ export function contentOfV2(v2: unknown, v2Errors: unknown): string {
     delete o.version
     delete o.emitted_at
     delete o.sha256_intent
+    // M5: an emission from before Stage C (neither selected_rooms nor in_emission) had every room in the emission
+    if (Array.isArray(o.rooms)) {
+      const rooms = o.rooms as Obj[]
+      const hasFlag = rooms.some((r) => r && typeof r.in_emission === 'boolean')
+      const hasSelected = Array.isArray(o.selected_rooms)
+      if (!hasFlag && !hasSelected) {
+        o.rooms = rooms.map((r) => (r && typeof r === 'object' ? { ...r, in_emission: true } : r))
+        o.selected_rooms = sortRoomCodes(
+          rooms
+            .filter((r) => r && typeof r.section_code === 'string' && !isHouse(r.section_code))
+            .map((r) => String(r.section_code)),
+        )
+        if (o.house && typeof o.house === 'object' && !Array.isArray(o.house)) {
+          o.house = { ...(o.house as Obj), in_emission: true }
+        }
+      }
+    }
     return JSON.stringify(sorted(o))
   }
   return JSON.stringify({ missing: Array.isArray(v2Errors) && v2Errors.length ? plain(v2Errors) : null })

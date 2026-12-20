@@ -12,9 +12,12 @@ import { hydrateMatrix } from '@/lib/canvas-matrix'
 import { loadProcesses, processOf } from '@/lib/processes'
 import { notifyChannelForProject, postNotice } from '@/lib/notify'
 import {
+  isHouseCode,
+  needsRooms,
   offersCards,
+  offersRoomMenu,
   pinnedSlugs,
-  resolveSelection,
+  resolveRoomMenuSelection,
   selectionFromContract,
   type PinnedStandard,
   type SelectionInput,
@@ -69,7 +72,7 @@ export async function buildV2(
       project: { name: args.name, client: args.client, doc_title: (docRow as { doc_title?: string | null } | null)?.doc_title || null },
       version: args.version,
       emittedAt: args.emittedAt,
-      rooms: args.rooms.map((r) => ({ id: r.id, section_code: r.section_code, name: r.name, role: r.role ?? null, needs_2d: r.needs_2d ?? null, shell_changed: r.shell_changed ?? null, model_state: r.model_state || {}, level: r.level ?? null, sheet_group: r.sheet_group ?? null, canvas: r.canvas ?? null })),
+      rooms: args.rooms.map((r) => ({ id: r.id, section_code: r.section_code, name: r.name, role: r.role ?? null, needs_2d: r.needs_2d ?? null, shell_changed: r.shell_changed ?? null, model_state: r.model_state || {}, level: r.level ?? null, sheet_group: r.sheet_group ?? null, in_emission: typeof r.in_emission === 'boolean' ? r.in_emission : undefined, canvas: r.canvas ?? null })),
       decisions: args.activeDecisions.map((d) => ({ id: d.id, room_id: d.room_id ?? null, topic: d.topic, value: d.value, source: d.source, source_ref: d.source_ref ?? null, kind: d.kind ?? null, params: d.params ?? null })),
       opens: args.opens.map((o) => ({ room_id: o.room_id ?? null, question: o.question, answer: o.answer ?? null, default_if_unanswered: o.default_if_unanswered ?? null, blocking: !!o.blocking })),
       redlines: args.redlines.map((n) => ({ id: n.id, room_id: n.room_id ?? null, note_type: n.note_type, text: n.text, source_ref: n.source_ref ?? null, kind: n.kind ?? null })),
@@ -157,9 +160,10 @@ export async function buildAndEmit(
   // Draft 1 to Draft 2 / Draft 2 to Draft 3 contracts can carry builders added to them. The last emission
   // is read here (not again below): it is both the default package and what the repeat guard compares with.
   const lastRow = await emissionAt(supabase, projectId, project.emitted_version || 0)
-  const resolved = resolveSelection(project.process as string | null, opts.selection, {
+  const resolved = resolveRoomMenuSelection(project.process as string | null, opts.selection, {
     rooms: (rooms || []).map((r) => String(r.section_code)),
     last: lastRow ? selectionFromContract(lastRow.intent_json) : null,
+    board: proc.board,
   })
   if (!resolved.ok) return { ok: false, errors: resolved.errors }
   const selection = resolved.selection
@@ -172,6 +176,8 @@ export async function buildAndEmit(
   const nothingBuilt = nothingBuiltFor(selection, { key: proc.key, title: proc.title }, readPackRecord(proc.key, proc))
   if (nothingBuilt.length) return { ok: false, errors: nothingBuiltReasons(nothingBuilt), nothingBuilt }
   const selectionDriven = !!selection && offersCards(selection.process)
+  const roomMenu = !!selection && offersRoomMenu(selection.process, proc.board)
+  const roomFiltered = (selectionDriven && !!selection && needsRooms(selection)) || roomMenu
   // every standard the package pins, at the version live now. A pin that cannot be resolved is refused
   // here: the runner hard-stops on a missing pin, so a contract never leaves with one.
   let pinned: PinnedStandard[] = []
@@ -204,9 +210,14 @@ export async function buildAndEmit(
   // and the house-level lines. A surgical package does not wait for the rooms it does not touch.
   const codeOfRoom = new Map((rooms || []).map((r) => [r.id as string, String(r.section_code)]))
   const inPackage = (roomId: string | null | undefined): boolean => {
-    if (!selectionDriven) return true
+    if (!selectionDriven && !roomMenu) return true
     const code = roomId ? codeOfRoom.get(roomId) : null
-    return !code || code.toUpperCase() === 'HOUSE' || !!selection && selection.selected_rooms.includes(code)
+    return !code || isHouseCode(code) || (!!selection && selection.selected_rooms.includes(code))
+  }
+  const roomInEmission = (sectionCode: string): boolean => {
+    if (isHouseCode(sectionCode)) return true
+    if (!roomFiltered) return true
+    return !!selection && selection.selected_rooms.includes(sectionCode)
   }
 
   // ---- GATES ----
@@ -260,6 +271,7 @@ export async function buildAndEmit(
     section_code: room.section_code,
     name: room.name,
     review_state: room.review_state,
+    in_emission: roomInEmission(String(room.section_code)),
     area_sf: room.area_sf,
     model_state: room.model_state || {},
     decisions: activeDecisions.filter((d) => d.room_id === room.id).map((d) => byId.get(d.id)!).filter(Boolean),
@@ -289,6 +301,7 @@ export async function buildAndEmit(
         section_code: 'HOUSE',
         name: houseRoomRow?.name || 'House',
         review_state: houseRoomRow?.review_state || 'n/a — global',
+        in_emission: true,
         area_sf: houseRoomRow?.area_sf || null,
         model_state: houseRoomRow?.model_state || {},
         decisions: [],
@@ -318,12 +331,16 @@ export async function buildAndEmit(
     contract.selected_builders = [...selection.selected_builders]
     contract.selected_rooms = [...selection.selected_rooms]
     contract.pinned_standards = pinned
-  } else if (selection?.selected_builders.length) {
+  } else if (selection) {
     // builders added to a playbook-driven contract: additive only. It names no sheet cards and no process,
     // so its work order is still compiled from the playbook it was emitted under.
-    contract.selected_builders = [...selection.selected_builders]
-    contract.pinned_standards = pinned
-    if (selection.selected_rooms.length) contract.selected_rooms = [...selection.selected_rooms]
+    if (selection.selected_builders.length) {
+      contract.selected_builders = [...selection.selected_builders]
+      contract.pinned_standards = pinned
+    }
+    if (roomMenu || selection.selected_rooms.length) {
+      contract.selected_rooms = [...selection.selected_rooms]
+    }
   }
   const briefMd = buildBriefMd(contract)
 
@@ -336,10 +353,11 @@ export async function buildAndEmit(
   // (C4) Where the gate above looked at the saved state, THAT read is used here too (one read, so the gate and the contract
   // cannot see two states): every asked room then carries a record with approved true. The warning is left for a room that
   // is not asked and for a process that does not ask.
-  const approvedRooms = (rooms || []).filter((r) => roomApproved(r))
+  const emittedBoardRooms = (rooms || []).filter((r) => roomInEmission(String(r.section_code)))
+  const approvedRooms = emittedBoardRooms.filter((r) => roomApproved(r))
   if (!looked && approvedRooms.length) canvasState = await hydrateMatrix(projectId)
   const canvas = canvasProjection(
-    (rooms || []).map((r) => ({ section_code: String(r.section_code), name: String(r.name || ''), review_state: r.review_state ?? null })),
+    emittedBoardRooms.map((r) => ({ section_code: String(r.section_code), name: String(r.name || ''), review_state: r.review_state ?? null })),
     canvasState,
     // projectId: a saved state that names another project is a foreign copy; no sheet is taken from it (the warning says so)
     { stateRead: !approvedRooms.length || !!canvasState, projectId },
@@ -352,7 +370,11 @@ export async function buildAndEmit(
     client: project.client,
     version,
     emittedAt: contract.project.emitted_at,
-    rooms: (rooms || []).map((r) => ({ ...r, canvas: canvas.byCode.get(String(r.section_code)) ?? null })),
+    rooms: (rooms || []).map((r) => ({
+      ...r,
+      in_emission: roomInEmission(String(r.section_code)),
+      canvas: roomInEmission(String(r.section_code)) ? (canvas.byCode.get(String(r.section_code)) ?? null) : null,
+    })),
     activeDecisions,
     opens: opens || [],
     redlines: redlines || [],

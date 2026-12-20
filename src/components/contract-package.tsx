@@ -7,11 +7,14 @@ import {
   D1_BUILD,
   describeSelection,
   needsRooms,
+  offersRoomMenu,
   packageMinimum,
+  resolveRoomMenuSelection,
   resolveSelection,
   type ContractSelection,
 } from '@/lib/contract-selection'
-import { cardWithoutPageStandardReasons } from '@/lib/emit-refusals'
+import { approvalReasons, type ApprovalAsked, type ApprovalCheck, type WaitingRoom } from '@/lib/emit-approval-check'
+import { cardWithoutPageStandardReasons, typedContractReasons } from '@/lib/emit-refusals'
 import { nothingBuiltFor, nothingBuiltReasons, readPackRecord, type PackColumns } from '@/lib/emit-pack-check'
 
 // The package picker of Lock & Emit (2026-12-13, Michael via Blueprint): which sheet cards, builders
@@ -27,8 +30,27 @@ export type PackageCard = { key: string; title: string; sheets: string[]; note: 
 export type PackageBuilder = { key: string; title: string; note: string; standards: PinnedRef[] }
 /** a standard a card or builder pins, at the version live now. version null = not in the library */
 export type PinnedRef = { slug: string; version: number | null }
-export type PackageRoom = { section_code: string; name: string; review_state: string; blocking: number }
-/** the counts behind the lock gates of a selection-driven contract */
+export type PackageRoom = {
+  section_code: string
+  name: string
+  review_state: string
+  blocking: number
+  /** Stage C: whether this room needs 2D drawings (false = no 2D needed) */
+  needs_2d?: boolean | null
+  /** Stage C: whether this room is approved on both the board and the saved Designer Canvas */
+  canvasApproved?: boolean
+  /** Stage C: waiting detail from approvalCheck when this room is not yet approved on the canvas */
+  waiting?: WaitingRoom | null
+  /** Stage C: typed-contract (v2) gaps belonging specifically to this room */
+  v2Errors?: string[]
+}
+export type CanvasApprovalMeta = {
+  asked: boolean
+  why: ApprovalAsked['why']
+  problem: string | null
+  canvasPath: string
+}
+/** the counts behind the lock gates of a selection-driven or room-menu contract */
 export type GateCounts = { houseBlocking: number; totalBlocking: number; unassignedImages: number }
 
 type Props = {
@@ -66,6 +88,14 @@ type Props = {
    *  ticked cards and builders are checked here as they are ticked (src/lib/emit-pack-check.ts): one nothing would be
    *  built for disables the button with the reason the server refuses with. Left out, only the server checks. */
   pack?: PackColumns | null
+  /** Stage C: whether this process offers the room menu on Lock & Emit (processes without sheet cards and with a room board) */
+  roomMenu?: boolean
+  /** Stage C: board kind of the process ('rooms' | 'frame') */
+  board?: string | null
+  /** Stage C: canvas approval metadata so the room menu updates the canvas gate and refusal live as rooms are ticked */
+  canvasApproval?: CanvasApprovalMeta | null
+  /** Stage C: non-room typed-contract errors (HOUSE or vocabulary gaps) */
+  houseV2Errors?: string[]
 }
 
 const isHouse = (code: string) => code.toUpperCase() === 'HOUSE'
@@ -90,10 +120,20 @@ export function ContractPackage({
   refusals: serverRefusals = [],
   processTitle,
   pack,
+  roomMenu,
+  board,
+  canvasApproval,
+  houseV2Errors,
 }: Props) {
+  const showRoomMenu = roomMenu ?? offersRoomMenu(processKey, board)
+  const menuRooms = rooms.filter((r) => !isHouse(r.section_code))
+  const houseRows = rooms.filter((r) => isHouse(r.section_code))
+
   const [pickedCards, setCards] = useState<string[]>(defaults?.selected_sheet_cards || [])
   const [pickedBuilders, setBuilders] = useState<string[]>(defaults?.selected_builders || [])
-  const [pickedRooms, setRooms] = useState<string[]>(defaults?.selected_rooms || [])
+  const [pickedRooms, setRooms] = useState<string[]>(
+    defaults ? defaults.selected_rooms : showRoomMenu ? menuRooms.map((r) => r.section_code) : [],
+  )
 
   const selectionDriven = processKey === D1_BUILD || processKey === CUSTOM
   const byRooms = needsRooms({ selected_sheet_cards: pickedCards, selected_builders: pickedBuilders })
@@ -108,39 +148,94 @@ export function ContractPackage({
     const nextBuilders = kind === 'builder' ? flip(pickedBuilders) : pickedBuilders
     setCards(nextCards)
     setBuilders(nextBuilders)
-    // rooms only go with room-by-room work: unticking the last of it drops the rooms with it
-    if (!needsRooms({ selected_sheet_cards: nextCards, selected_builders: nextBuilders })) setRooms([])
+    // rooms only go with room-by-room work on card packages: unticking the last of it drops the rooms with it
+    if (!showRoomMenu && !needsRooms({ selected_sheet_cards: nextCards, selected_builders: nextBuilders })) setRooms([])
   }
 
-  // ---- the lock gates of a selection-driven contract: its rooms (and the house), the blocking questions
-  // on them, and the images. The rooms it does not touch are not reviewed for it and hold nothing up. ----
+  // ---- the lock gates of a selection-driven or room-menu contract: its ticked rooms (and the house), the blocking
+  // questions on them, and the images. The rooms it does not touch are not reviewed for it and hold nothing up. ----
   const gatedRooms = rooms.filter((r) => isHouse(r.section_code) || pickedRooms.includes(r.section_code))
   const others = rooms.length - gatedRooms.length
   const unreviewedIn = gatedRooms.filter((r) => r.review_state === 'unreviewed')
   const blockingIn =
     (gateCounts?.houseBlocking || 0) +
     rooms.filter((r) => !isHouse(r.section_code) && pickedRooms.includes(r.section_code)).reduce((n, r) => n + r.blocking, 0)
+
+  const askedInMenu = canvasApproval?.asked
+    ? menuRooms.filter((r) => pickedRooms.includes(r.section_code) && r.needs_2d !== false)
+    : []
+  const waitingInMenu: WaitingRoom[] = canvasApproval?.asked
+    ? askedInMenu
+        .map((r) =>
+          r.waiting
+            ? r.waiting
+            : canvasApproval.problem || r.canvasApproved !== true
+              ? {
+                  section_code: r.section_code,
+                  name: r.name,
+                  review_state: r.review_state || 'not set',
+                  reason: (canvasApproval.problem ? 'not_looked' : 'board') as WaitingRoom['reason'],
+                  says: canvasApproval.problem
+                    ? 'its sheet on the canvas could not be looked at'
+                    : 'not approved on the canvas',
+                }
+              : null,
+        )
+        .filter((w): w is WaitingRoom => w !== null)
+    : []
+  const liveApprovalCheck: ApprovalCheck | null = canvasApproval
+    ? {
+        asked: canvasApproval.asked,
+        why: canvasApproval.why,
+        needed: askedInMenu.length,
+        approved: askedInMenu.length - waitingInMenu.length,
+        waiting: waitingInMenu,
+        problem: askedInMenu.length > 0 ? canvasApproval.problem : null,
+        ready: waitingInMenu.length === 0 && !(askedInMenu.length > 0 && canvasApproval.problem),
+      }
+    : null
+
+  const scopeWord = showRoomMenu ? 'emission' : 'package'
   const packageGates = gateCounts
     ? [
         {
-          label: 'Rooms in this package reviewed',
-          ok: unreviewedIn.length === 0,
-          detail: `${gatedRooms.length - unreviewedIn.length}/${gatedRooms.length} reviewed · ${others} other ${others === 1 ? 'room' : 'rooms'} not in this package`,
+          label: showRoomMenu ? 'Rooms in this emission reviewed' : 'Rooms in this package reviewed',
+          ok: unreviewedIn.length === 0 && (selectionDriven || pickedRooms.length > 0),
+          detail: `${gatedRooms.length - unreviewedIn.length}/${gatedRooms.length} reviewed · ${others} other ${others === 1 ? 'room' : 'rooms'} not in this ${scopeWord}`,
         },
         {
-          label: 'Blocking questions in this package answered',
+          label: showRoomMenu ? 'Blocking questions in this emission answered' : 'Blocking questions in this package answered',
           ok: blockingIn === 0,
           detail:
-            `${blockingIn} unresolved in this package` +
+            `${blockingIn} unresolved in this ${scopeWord}` +
             (gateCounts.totalBlocking > blockingIn ? ` · ${gateCounts.totalBlocking - blockingIn} outside it` : ''),
         },
         { label: 'All images assigned or parked', ok: gateCounts.unassignedImages === 0, detail: `${gateCounts.unassignedImages} unassigned` },
+        ...(liveApprovalCheck?.asked
+          ? [
+              {
+                label: 'Rooms that need 2D approved on the Designer Canvas',
+                ok: liveApprovalCheck.ready,
+                detail: `${liveApprovalCheck.approved} of ${liveApprovalCheck.needed} approved · ${liveApprovalCheck.waiting.length} waiting`,
+              },
+            ]
+          : []),
       ]
     : null
   const gatesMet = packageGates ? packageGates.every((g) => g.ok) : gatesPass
 
-  // the same package rules the server applies, so the button says why before anything is sent
-  const check = resolveSelection(processKey, { cards: pickedCards, builders: pickedBuilders, rooms: pickedRooms }, { rooms: rooms.map((r) => r.section_code), last: null })
+  // the same selection rules the server applies, so the button says why before anything is sent
+  const check = showRoomMenu
+    ? resolveRoomMenuSelection(
+        processKey,
+        { cards: pickedCards, builders: pickedBuilders, rooms: pickedRooms },
+        { rooms: menuRooms.map((r) => r.section_code), last: null, board },
+      )
+    : resolveSelection(
+        processKey,
+        { cards: pickedCards, builders: pickedBuilders, rooms: pickedRooms },
+        { rooms: rooms.map((r) => r.section_code), last: null },
+      )
   const errors = check.ok ? [] : check.errors
   const summary = describeSelection({ selected_sheet_cards: pickedCards, selected_builders: pickedBuilders, selected_rooms: pickedRooms })
   const hasPicker = cards.length > 0 || builders.length > 0
@@ -172,11 +267,42 @@ export function ContractPackage({
             readPackRecord(processKey, pack),
           ),
         )
-  const refusals = [...serverRefusals, ...cardWithoutPageStandardReasons(pickedCards), ...nothingBuilt]
+  const hasLiveTypedErrors = showRoomMenu && (houseV2Errors !== undefined || rooms.some((r) => r.v2Errors !== undefined))
+  const liveTypedRefusals = hasLiveTypedErrors
+    ? typedContractReasons([...(houseV2Errors || []), ...gatedRooms.flatMap((r) => r.v2Errors || [])])
+    : []
+  const liveApprovalRefusals =
+    showRoomMenu && liveApprovalCheck
+      ? approvalReasons(liveApprovalCheck, { pressed: false, canvasPath: canvasApproval?.canvasPath })
+      : []
+  const refusals = [
+    ...serverRefusals,
+    ...liveTypedRefusals,
+    ...liveApprovalRefusals,
+    ...cardWithoutPageStandardReasons(pickedCards),
+    ...nothingBuilt,
+  ]
   // the least a package holds, said where it is picked in the words the lock is refused with
   const minimum = packageMinimum(processKey)
   const blocked = !gatesMet || errors.length > 0 || refusals.length > 0
-  const blockedLabel = refusals.length ? 'Cannot lock yet — see the reasons below' : !gatesMet ? 'Gates not met — finish the review first' : 'Pick what this package should run'
+  const blockedLabel = refusals.length
+    ? 'Cannot lock yet — see the reasons below'
+    : errors.length
+      ? showRoomMenu
+        ? 'Tick at least one room to lock and emit'
+        : 'Pick what this package should run'
+      : !gatesMet
+        ? 'Gates not met — finish the review first'
+        : 'Pick what this package should run'
+  const sameAsDefaults =
+    !!defaults &&
+    pickedRooms.length === defaults.selected_rooms.length &&
+    pickedRooms.every((r) => defaults.selected_rooms.includes(r)) &&
+    pickedBuilders.length === defaults.selected_builders.length &&
+    pickedBuilders.every((b) => defaults.selected_builders.includes(b)) &&
+    pickedCards.length === defaults.selected_sheet_cards.length &&
+    pickedCards.every((c) => defaults.selected_sheet_cards.includes(c))
+  const activeCurrent = current && (!defaults || sameAsDefaults) ? current : null
   const gateRow = (g: { label: string; ok: boolean; detail: string }) => (
     <div key={g.label} className={'card flex items-center justify-between gap-3 p-4 ' + (g.ok ? '' : 'border-red-900/60')}>
       <div className="flex items-center gap-3 min-w-0">
@@ -213,6 +339,133 @@ export function ContractPackage({
 
   return (
     <div className="space-y-8">
+      {showRoomMenu && (
+        <section className="space-y-3" data-room-menu>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="section-title">Rooms in this emission</h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Tick the rooms to lock and emit now. Unticked rooms stay on the board for a later emission and do not hold this lock up.
+              </p>
+            </div>
+            <div className="flex items-center gap-3 text-xs">
+              <span className="text-slate-400 font-mono" data-room-menu-count>
+                {pickedRooms.length} of {menuRooms.length} {menuRooms.length === 1 ? 'room' : 'rooms'} ticked
+              </span>
+              <button
+                type="button"
+                onClick={() => setRooms(menuRooms.map((r) => r.section_code))}
+                className="text-gold-light hover:underline"
+              >
+                All rooms
+              </button>
+              <button
+                type="button"
+                onClick={() => setRooms([])}
+                className="text-slate-500 hover:text-slate-300 hover:underline"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            {(houseRows.length > 0 ? houseRows : [{ section_code: 'HOUSE', name: 'House-level intent', review_state: 'confirmed', blocking: 0 }]).map((h) => (
+              <div
+                key={h.section_code}
+                data-room-row={h.section_code}
+                data-house-row="true"
+                className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 rounded-lg border border-bh-border/60 bg-bh-card/40 text-sm"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-xs text-gold-light" aria-hidden="true">
+                    •
+                  </span>
+                  <span className="font-mono text-xs text-slate-400">{h.section_code}</span>
+                  <span className="font-medium text-slate-200 truncate">{h.name}</span>
+                  {h.review_state === 'unreviewed' && <span className="text-[11px] text-amber-400">unreviewed</span>}
+                </div>
+                <span className="text-[11px] font-mono uppercase tracking-wide px-2 py-0.5 rounded bg-slate-800 text-slate-300 shrink-0">
+                  Always in emission
+                </span>
+              </div>
+            ))}
+
+            {menuRooms.length === 0 ? (
+              <p className="text-xs text-amber-300/80 px-1">This project has no rooms on its board yet.</p>
+            ) : (
+              menuRooms.map((r) => {
+                const on = pickedRooms.includes(r.section_code)
+                const no2d = r.needs_2d === false
+                const approvedOnCanvas = !no2d && r.canvasApproved === true
+                return (
+                  <label
+                    key={r.section_code}
+                    data-room-row={r.section_code}
+                    data-room-ticked={on ? 'true' : 'false'}
+                    className={
+                      'flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 rounded-lg border transition-all cursor-pointer ' +
+                      (on
+                        ? 'border-gold/50 bg-gold/5 text-white'
+                        : 'border-bh-border/40 bg-bh-card/20 text-slate-400 opacity-50 hover:opacity-75')
+                    }
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={on}
+                        onChange={() => toggle('room', r.section_code)}
+                        className="h-4 w-4 shrink-0 accent-amber-400"
+                      />
+                      <span className="font-mono text-xs text-slate-300">{r.section_code}</span>
+                      <span className="text-sm font-medium truncate">{r.name}</span>
+                      {r.review_state === 'unreviewed' && (
+                        <span className="text-[11px] text-amber-400">unreviewed</span>
+                      )}
+                      {r.blocking > 0 && (
+                        <span className="text-[11px] text-red-400">{r.blocking} blocking</span>
+                      )}
+                      {(r.v2Errors?.length || 0) > 0 && (
+                        <span className="text-[11px] text-amber-300">needs typing</span>
+                      )}
+                    </span>
+                    <span className="flex items-center gap-2 shrink-0 text-xs" data-room-canvas-status>
+                      {no2d ? (
+                        <span className="px-2 py-0.5 rounded bg-slate-800/80 text-slate-400 text-[11px]">
+                          No 2D drawing
+                        </span>
+                      ) : approvedOnCanvas ? (
+                        <span className="px-2 py-0.5 rounded bg-emerald-900/50 text-emerald-300 text-[11px]">
+                          ✓ Canvas approved
+                        </span>
+                      ) : canvasApproval?.asked === false ? (
+                        <span className="px-2 py-0.5 rounded bg-slate-800/80 text-slate-400 text-[11px]">
+                          Canvas optional
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded bg-amber-950/70 text-amber-300 text-[11px]">
+                          Not approved on canvas
+                        </span>
+                      )}
+                    </span>
+                  </label>
+                )
+              })
+            )}
+          </div>
+
+          {errors.length > 0 && (
+            <div className="text-sm space-y-1" data-room-menu-errors>
+              {errors.map((e) => (
+                <div key={e} className="text-amber-300">
+                  ⚠ {e}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       {hasPicker && (
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -337,11 +590,12 @@ export function ContractPackage({
           <div className="text-sm">
             <span className="text-slate-300 font-medium">This package: </span>
             <span className="text-slate-400">{summary}</span>
-            {errors.map((e) => (
-              <div key={e} className="text-amber-300 mt-1">
-                ⚠ {e}
-              </div>
-            ))}
+            {!showRoomMenu &&
+              errors.map((e) => (
+                <div key={e} className="text-amber-300 mt-1">
+                  ⚠ {e}
+                </div>
+              ))}
           </div>
         </section>
       )}
@@ -366,10 +620,10 @@ export function ContractPackage({
       )}
 
       <section className="space-y-3">
-        {current ? (
+        {activeCurrent ? (
           <div className="card p-5 space-y-4 border-amber-800/60 bg-amber-950/20">
             <div className="space-y-1">
-              <div className="font-semibold text-amber-200">Contract v{current.version} is saved — ready to lock Contract v{nextVersion}</div>
+              <div className="font-semibold text-amber-200">Contract v{activeCurrent.version} is saved — ready to lock Contract v{nextVersion}</div>
               <div className="text-xs text-slate-300 leading-relaxed">
                 Click below to lock <span className="font-semibold text-gold-light">Contract v{nextVersion}</span> with all latest standards, compiled learnings, and active
                 decision lines. This ensures Blueprint and all Revit workers run against the exact pinned rules.

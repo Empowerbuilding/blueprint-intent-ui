@@ -18,7 +18,18 @@ import { processNotLiveReason, processWithoutPackReason, typedContractReasons } 
 import { approvalAsked, approvalCheck, approvalReasons, canvasLook, canvasPath, roomAsked } from '@/lib/emit-approval-check'
 import { hydrateMatrix } from '@/lib/canvas-matrix'
 import { EmitProcessSteps } from '@/components/emit-process-steps'
-import { BUILDERS, D1_BUILD, cardsAllowed, defaultSelection, offersBuilders, offersCards, selectionFromContract } from '@/lib/contract-selection'
+import {
+  BUILDERS,
+  D1_BUILD,
+  cardsAllowed,
+  needsRooms,
+  defaultRoomMenuSelection,
+  emittedRoomCodes,
+  offersBuilders,
+  offersCards,
+  offersRoomMenu,
+  selectionFromContract,
+} from '@/lib/contract-selection'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
@@ -33,6 +44,8 @@ type EmissionHistoryRow = {
   process?: string | null
   selected_sheet_cards?: unknown
   selected_builders?: unknown
+  selected_rooms?: unknown
+  rooms?: unknown
 }
 
 export default async function EmitPage({
@@ -60,6 +73,33 @@ export default async function EmitPage({
     .eq('project_id', id)
     .order('sort_order')
 
+  // ---- the package & Stage C room menu: which sheet cards, builders and rooms this contract compiles ----
+  const processes = await loadProcesses(supabase)
+  const proc = processOf(processes, project.process)
+  const processKey = proc.key
+  const selectionDriven = offersCards(processKey)
+  const roomMenu = offersRoomMenu(processKey, proc.board)
+  const pickBuilders = offersBuilders(processKey)
+  let lastSelection = null
+  if ((project.emitted_version || 0) > 0) {
+    const { data: lastRow } = await supabase
+      .from('intent_emissions')
+      .select('intent_json')
+      .eq('project_id', id)
+      .eq('version', project.emitted_version as number)
+      .limit(1)
+    lastSelection = selectionFromContract((lastRow || [])[0]?.intent_json)
+  }
+  const defaults = defaultRoomMenuSelection(
+    processKey,
+    lastSelection,
+    (rooms || []).map((r) => String(r.section_code)),
+    proc.board,
+  )
+  const startRooms = (selectionDriven || roomMenu) && defaults ? new Set(defaults.selected_rooms) : null
+  const roomInStartingEmission = (code: string) =>
+    isHouseSection(code) || !startRooms || (selectionDriven && !!defaults && !needsRooms(defaults)) || startRooms.has(code)
+
   // the typed contract (v2): what would be written if the contract were emitted now, or what is missing
   const [{ data: v2Rooms }, { data: v2Decisions }, { data: v2Opens }, { data: v2Redlines }, { data: v2Images }] = await Promise.all([
     supabase.from('intent_rooms').select('*').eq('project_id', id).order('sort_order'),
@@ -68,18 +108,42 @@ export default async function EmitPage({
     supabase.from('intent_redline_notes').select('*').eq('project_id', id).order('created_at'),
     supabase.from('intent_inspo_images').select('*').eq('project_id', id),
   ])
-  const v2 = await buildV2(supabase, {
+  const v2EmittedAt = new Date().toISOString()
+  const v2AllRooms = await buildV2(supabase, {
     projectId: id,
     name: project.name,
     client: project.client,
     version: (project.emitted_version || 0) + 1,
-    emittedAt: new Date().toISOString(),
+    emittedAt: v2EmittedAt,
     rooms: v2Rooms || [],
     activeDecisions: v2Decisions || [],
     opens: v2Opens || [],
     redlines: v2Redlines || [],
     images: v2Images || [],
   })
+  const hasExcludedStartRooms = (v2Rooms || []).some((r) => !roomInStartingEmission(String(r.section_code)))
+  const v2 = hasExcludedStartRooms
+    ? await buildV2(supabase, {
+        projectId: id,
+        name: project.name,
+        client: project.client,
+        version: (project.emitted_version || 0) + 1,
+        emittedAt: v2EmittedAt,
+        rooms: (v2Rooms || []).map((r) => ({ ...r, in_emission: roomInStartingEmission(String(r.section_code)) })),
+        activeDecisions: v2Decisions || [],
+        opens: v2Opens || [],
+        redlines: v2Redlines || [],
+        images: v2Images || [],
+      })
+    : v2AllRooms
+  const v2ErrorsByCode = new Map<string, string[]>()
+  const houseV2Errors: string[] = []
+  const knownRoomCodes = new Set((v2Rooms || []).map((r) => String(r.section_code)))
+  for (const err of v2AllRooms.errors) {
+    const m = /^Room (\S+)[: ]/.exec(err)
+    if (m && knownRoomCodes.has(m[1])) v2ErrorsByCode.set(m[1], [...(v2ErrorsByCode.get(m[1]) || []), err])
+    else houseV2Errors.push(err)
+  }
   // rooms with no 2D yes / no saved, and the answer their card suggests (one press below saves it for all of them)
   const no2d = ((v2Rooms || []) as { id: string; name: string; section_code: string; needs_2d: boolean | null }[])
     .filter((r) => r.needs_2d == null && !isHouseSection(String(r.section_code || '')))
@@ -132,28 +196,6 @@ export default async function EmitPage({
   const defaultsAccepted = (rooms || []).filter((r) => r.review_state === 'defaults_accepted').length
   const total = rooms?.length || 0
 
-  // ---- the package (2026-12-13): which sheet cards, builders and rooms this contract compiles ----
-  // A Draft 1 core set or Custom contract is driven by what is ticked on the page; the Draft 1 to Draft 2 /
-  // Draft 2 to Draft 3 contracts can carry builders added to them. What is offered, and what is ticked to
-  // start with, comes from lib/contract-selection.ts — the last emission's package is the starting point.
-  const processes = await loadProcesses(supabase)
-  const proc = processOf(processes, project.process)
-  const processKey = proc.key
-  const selectionDriven = offersCards(processKey)
-  const pickBuilders = offersBuilders(processKey)
-  let lastSelection = null
-  if ((project.emitted_version || 0) > 0) {
-    const { data: lastRow } = await supabase
-      .from('intent_emissions')
-      .select('intent_json')
-      .eq('project_id', id)
-      .eq('version', project.emitted_version as number)
-      .limit(1)
-    lastSelection = selectionFromContract((lastRow || [])[0]?.intent_json)
-  }
-  // the package the page starts from (lib/contract-selection.ts defaultSelection). The picker checks it
-  // as the rooms are ticked, so a room that has left the board since is pointed out there, before any lock.
-  const defaults = defaultSelection(processKey, lastSelection)
   const pickSlugs = [...new Set([...cardsAllowed(processKey).flatMap((c) => c.standards), ...(pickBuilders ? BUILDERS.flatMap((b) => b.standards) : [])])]
   const { data: stdRows } = await supabase.from('intent_standards').select('slug, version, active, title').in('slug', pickSlugs.length ? pickSlugs : ['_none_'])
   const liveVersion = new Map(
@@ -180,12 +222,6 @@ export default async function EmitPage({
   const packageBuilders: PackageBuilder[] = pickBuilders
     ? BUILDERS.map((b) => ({ key: b.key, title: b.title, note: b.note, standards: b.standards.map(pinned) }))
     : []
-  const packageRooms: PackageRoom[] = (rooms || []).map((r) => ({
-    section_code: String(r.section_code),
-    name: String(r.name || ''),
-    review_state: String(r.review_state || ''),
-    blocking: blockingByRoom.get(String(r.id)) || 0,
-  }))
   // the house's own blocking questions: lines with no room, plus lines on the HOUSE rows
   const houseRoomIds = new Set((rooms || []).filter((r) => isHouseSection(String(r.section_code || ''))).map((r) => String(r.id)))
   const houseBlockingAll = houseBlocking + [...houseRoomIds].reduce((n, rid) => n + (blockingByRoom.get(rid) || 0), 0)
@@ -193,23 +229,52 @@ export default async function EmitPage({
   // ---- the approval before the lock (18 December 2026, src/lib/emit-approval-check.ts) ----
   // Each room that needs 2D is drawn and approved on the Designer Canvas before the lock. The same check the
   // server refuses on is made here, so the page says who is still waiting and the button says why it is off.
-  // For a package the page counts the rooms the package starts with; the server counts the rooms ticked at the press.
+  // For a package or room menu the page counts the rooms ticked to start with; the server counts the rooms ticked at the press.
   // (C4, Mitch's ruling of 18 December 2026) Approved = 2d_approved on the board AND the room's own sheet approved in the saved
   // canvas state. This page is a server component, so it reads that saved state itself, the way the server does at the press
-  // (hydrateMatrix, a read), and hands it to the same check (canvasLook): a room agreed on the board only is shown as waiting
-  // on the canvas, and a state that could not be looked at is shown as an error. Read only where a room is asked.
-  const startRooms = selectionDriven && defaults ? new Set(defaults.selected_rooms) : null
-  const approvalRooms = ((v2Rooms || []) as { section_code: string; name: string; needs_2d: boolean | null; review_state: string | null }[]).map((r) => ({
+  // (hydrateMatrix, a read), and hands it to the same check (canvasLook).
+  const allApprovalRooms = ((v2Rooms || []) as { section_code: string; name: string; needs_2d: boolean | null; review_state: string | null }[]).map((r) => ({
     section_code: String(r.section_code),
     name: String(r.name || ''),
     needs_2d: r.needs_2d ?? null,
     review_state: r.review_state ?? null,
+    in_package: true,
+  }))
+  const approvalRooms = allApprovalRooms.map((r) => ({
+    ...r,
     in_package: startRooms ? startRooms.has(String(r.section_code)) : true,
   }))
   const approvalAsks = approvalAsked({ key: proc.key, title: proc.title }, proc)
+  const anyRoomAsked = approvalAsks.asked && allApprovalRooms.some(roomAsked)
+  const savedCanvasState = anyRoomAsked ? await hydrateMatrix(id).catch(() => null) : null
   const approvalLooks = approvalAsks.asked && approvalRooms.some(roomAsked)
-  const approval = approvalCheck(approvalRooms, approvalAsks, approvalLooks ? canvasLook(await hydrateMatrix(id).catch(() => null), id) : null)
+  const approval = approvalCheck(approvalRooms, approvalAsks, approvalLooks ? canvasLook(savedCanvasState, id) : null)
+  const allRoomsApproval = roomMenu
+    ? approvalCheck(allApprovalRooms, approvalAsks, anyRoomAsked ? canvasLook(savedCanvasState, id) : null)
+    : approval
   const approvalRefusals = approvalReasons(approval, { pressed: false, canvasPath: canvasPath(id) })
+
+  const v2RoomMap = new Map(
+    ((v2Rooms || []) as { section_code: string; needs_2d?: boolean | null }[]).map((r) => [String(r.section_code), r]),
+  )
+  const waitingByCode = new Map(allRoomsApproval.waiting.map((w) => [String(w.section_code), w]))
+  const packageRooms: PackageRoom[] = (rooms || []).map((r) => {
+    const code = String(r.section_code)
+    const needs2d = v2RoomMap.get(code)?.needs_2d ?? null
+    const house = isHouseSection(code)
+    const waiting = waitingByCode.get(code) || null
+    const canvasApproved = !house && needs2d !== false && approvalAsks.asked ? !allRoomsApproval.problem && !waiting : false
+    return {
+      section_code: code,
+      name: String(r.name || ''),
+      review_state: String(r.review_state || ''),
+      blocking: blockingByRoom.get(String(r.id)) || 0,
+      needs_2d: needs2d,
+      canvasApproved,
+      waiting,
+      v2Errors: v2ErrorsByCode.get(code) || [],
+    }
+  })
 
   const gates = [
     { label: 'All rooms reviewed', ok: unreviewed.length === 0 && total > 0, detail: `${confirmed} confirmed · ${defaultsAccepted} defaults accepted · ${unreviewed.length} unreviewed` },
@@ -240,7 +305,7 @@ export default async function EmitPage({
   // keep the Lock & Emit page from loading.
   const historyWithPackage = await supabase
     .from('intent_emissions')
-    .select("id, version, emitted_at, blueprint_status, v2_work_items, v2_errors, intent_json->>process, intent_json->selected_sheet_cards, intent_json->selected_builders")
+    .select("id, version, emitted_at, blueprint_status, v2_work_items, v2_errors, intent_json->>process, intent_json->selected_sheet_cards, intent_json->selected_builders, intent_json->selected_rooms, intent_json->rooms")
     .eq('project_id', id)
     .order('version', { ascending: false })
   const history = historyWithPackage.error
@@ -357,6 +422,13 @@ export default async function EmitPage({
           standard it pins. The rooms it does not touch are not reviewed for it and hold nothing up.
         </p>
       )}
+      {roomMenu && (
+        <p className="text-xs text-slate-600 leading-relaxed">
+          Blueprint compiles only the rooms ticked above (plus house-level intent): the contract carries them as
+          selected_rooms and marks each room&apos;s in_emission flag, while unticked rooms stay on the board for a later
+          emission and do not hold this lock up.
+        </p>
+      )}
     </>
   )
 
@@ -366,7 +438,10 @@ export default async function EmitPage({
   // so it is no longer possible to lock one that nothing will run from (Conway D1 v1, 2026-12-13).
   const notLive = processNotLiveReason(proc.status, proc.title)
   const noPack = notLive ? null : processWithoutPackReason(proc)
-  const serverRefusals = [...(notLive ? [notLive] : []), ...(noPack ? [noPack] : []), ...typedContractReasons(v2.errors), ...approvalRefusals]
+  const processRefusals = [...(notLive ? [notLive] : []), ...(noPack ? [noPack] : [])]
+  const serverRefusals = roomMenu
+    ? processRefusals
+    : [...processRefusals, ...typedContractReasons(v2.errors), ...approvalRefusals]
 
   // The process, as it runs since 17 December 2026: board, canvas review, lock, build. No step after the lock waits
   // for a person. Drawn by src/components/emit-process-steps.tsx from the same check the server refuses on.
@@ -450,7 +525,7 @@ export default async function EmitPage({
           defaults={defaults}
           rooms={packageRooms}
           gatesPass={allPass}
-          gateCounts={selectionDriven ? { houseBlocking: houseBlockingAll, totalBlocking: blockingOpen || 0, unassignedImages: unassignedImgs || 0 } : null}
+          gateCounts={selectionDriven || roomMenu ? { houseBlocking: houseBlockingAll, totalBlocking: blockingOpen || 0, unassignedImages: unassignedImgs || 0 } : null}
           current={current}
           nextVersion={nextVersion}
           gates={serverGates}
@@ -460,6 +535,19 @@ export default async function EmitPage({
           refusals={serverRefusals}
           processTitle={proc.title}
           pack={{ pack_version: proc.pack_version, pack_keys: proc.pack_keys }}
+          roomMenu={roomMenu}
+          board={proc.board}
+          canvasApproval={
+            roomMenu
+              ? {
+                  asked: approvalAsks.asked,
+                  why: approvalAsks.why,
+                  problem: allRoomsApproval.problem,
+                  canvasPath: canvasPath(id),
+                }
+              : null
+          }
+          houseV2Errors={roomMenu ? houseV2Errors : undefined}
         />
 
         <ContractInspector
@@ -583,16 +671,34 @@ export default async function EmitPage({
           <h2 className="section-title">Emission History</h2>
           <div className="space-y-2">
             {emissions?.map((raw) => {
-              // which package a version holds: a Draft 1 core set or Custom contract, or builders added to a playbook contract
+              // which package or room subset a version holds; old emissions without in_emission and without selected_rooms hold every room
               const e = raw
               const count = (v: unknown) => (Array.isArray(v) ? v.length : 0)
               const cards = count(e.selected_sheet_cards)
               const addedBuilders = count(e.selected_builders)
+              const boardNonHouseCount = (rooms || []).filter((r) => !isHouseSection(String(r.section_code || ''))).length
+              const rowTotalRooms = Array.isArray(e.rooms)
+                ? (e.rooms as { section_code?: unknown }[]).filter(
+                    (r) => r && typeof r.section_code === 'string' && !isHouseSection(String(r.section_code)),
+                  ).length
+                : boardNonHouseCount
+              const emittedCodes = emittedRoomCodes({
+                process: e.process,
+                selected_rooms: e.selected_rooms,
+                rooms: e.rooms,
+              })
+              const emittedCount = emittedCodes ? emittedCodes.length : rowTotalRooms
+              const roomsLine =
+                !e.process && rowTotalRooms > 0
+                  ? emittedCount >= rowTotalRooms
+                    ? `all ${rowTotalRooms} ${rowTotalRooms === 1 ? 'room' : 'rooms'}`
+                    : `${emittedCount} of ${rowTotalRooms} rooms` +
+                      (emittedCodes && emittedCodes.length > 0 && emittedCodes.length <= 4 ? ` (${emittedCodes.join(', ')})` : '')
+                  : null
+              const builderPart = addedBuilders ? `+ ${addedBuilders} ${addedBuilders === 1 ? 'builder' : 'builders'} added` : null
               const packageLine = e.process
                 ? `${processOf(processes, e.process).title} · ${cards} sheet ${cards === 1 ? 'card' : 'cards'} · ${addedBuilders} ${addedBuilders === 1 ? 'builder' : 'builders'}`
-                : addedBuilders
-                  ? `+ ${addedBuilders} ${addedBuilders === 1 ? 'builder' : 'builders'} added`
-                  : null
+                : [roomsLine, builderPart].filter(Boolean).join(' · ') || null
               return (
               <div key={e.id} className="card flex items-center justify-between gap-3 px-4 py-3 text-sm">
                 <div className="flex items-center gap-3 min-w-0">

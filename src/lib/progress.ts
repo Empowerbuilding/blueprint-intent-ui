@@ -39,6 +39,8 @@ export type ProgressData = {
   // Live phase rows from the runner (intent_run_phases), when a run has reported them: the fine-grained
   // "what is it actually doing" under the steps. A 32-phase run is no longer one opaque Build dot.
   phases?: { phase_key: string; state: string }[]
+  // Stage C / M5: non-HOUSE room codes included in the newest emission when partial; null/undefined = whole project (including old emissions).
+  emittedRoomCodes?: string[] | null
 }
 
 export type StepKey = 'board' | 'review' | 'lock' | 'build' | 'sheets' | 'generate' | 'package'
@@ -93,13 +95,23 @@ export function projectProgress(d: ProgressData): Progress {
   // What it waits for before the lock is the house — the house rows and the house-level lines — because the
   // contract says which rooms to compile: a room is reviewed for a package when it is picked for one, so
   // the other rooms are not waited for here (2026-12-13; the same rule as the lock gates in emit-core.ts).
+  const emitted = d.project.emitted_version || 0
   const pkg = flow === 'package'
-  const reviewRooms = pkg ? d.rooms.filter((r) => String(r.section_code).toUpperCase() === 'HOUSE') : d.rooms
+  const nonHouseRooms = d.rooms.filter((r) => String(r.section_code).toUpperCase() !== 'HOUSE')
+  const emittedSet =
+    emitted > 0 && flow === 'rooms' && Array.isArray(d.emittedRoomCodes) ? new Set(d.emittedRoomCodes) : null
+  const partialEmission =
+    !!emittedSet && nonHouseRooms.length > 0 && nonHouseRooms.some((r) => !emittedSet.has(String(r.section_code)))
+  const reviewRooms = pkg
+    ? d.rooms.filter((r) => String(r.section_code).toUpperCase() === 'HOUSE')
+    : partialEmission && emittedSet
+      ? d.rooms.filter((r) => String(r.section_code).toUpperCase() === 'HOUSE' || emittedSet.has(String(r.section_code)))
+      : d.rooms
+  const scopedReview = pkg || partialEmission
   const reviewRoomIds = new Set(reviewRooms.map((r) => r.id))
   const total = reviewRooms.length
   const unreviewed = reviewRooms.filter((r) => r.review_state === 'unreviewed')
-  const blocking = d.openQuestions.filter((q) => q.blocking && (!pkg || !q.room_id || reviewRoomIds.has(q.room_id)))
-  const emitted = d.project.emitted_version || 0
+  const blocking = d.openQuestions.filter((q) => q.blocking && (!scopedReview || !q.room_id || reviewRoomIds.has(q.room_id)))
   const stale = emitted > 0 && d.changesSinceLock > 0
   const status = d.project.status || ''
   // a frame-line board: the engineer-set process and the lite catalog package both work this way
@@ -205,7 +217,14 @@ export function projectProgress(d: ProgressData): Progress {
             ? plural(total, 'room')
             : 'no rooms yet',
     review: reviewBits.join(' · ') || 'not started',
-    lock: emitted ? 'contract v' + emitted + (stale ? ' · out of date' : '') : 'not locked',
+    lock: emitted
+      ? 'contract v' +
+        emitted +
+        (partialEmission && emittedSet
+          ? ' · ' + nonHouseRooms.filter((r) => emittedSet.has(String(r.section_code))).length + ' of ' + nonHouseRooms.length + ' rooms'
+          : '') +
+        (stale ? ' · out of date' : '')
+      : 'not locked',
     build:
       flow === 'lite'
         ? status === 'done' || status === 'sheets'

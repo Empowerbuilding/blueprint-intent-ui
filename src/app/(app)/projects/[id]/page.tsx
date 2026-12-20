@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic'
 import { createClient } from '@/lib/supabase/server'
 import { createStandardRooms, setProjectStatus, deleteProject, setProjectProcess } from '@/app/actions'
 import { loadProcesses, processOf, flowOf } from '@/lib/processes'
-import { SELECTION_PROCESSES, offersCards } from '@/lib/contract-selection'
+import { SELECTION_PROCESSES, isHouseCode, isRoomInEmission, offersCards } from '@/lib/contract-selection'
 import { decisionGaps, decisionFreshness } from '@/lib/decision-gaps'
 import { loadOverview } from '@/lib/overview'
 import { deriveSheetFacts, deriveSheetClaims, orderCards, sheetCards, cardsForSheet, type SheetCard } from '@/lib/sheet-cards'
@@ -213,7 +213,19 @@ export default async function ProjectPage({
   // wave), sized by the rooms flagged needs_2d. Once the runner has been quiet ≥ 6 h, a card
   // whose posted gates are all done settles — sheets it never produced read as not in scope
   // (S-26 v4: A100.2A; Whitaker's A106.3). RENDER-LEVEL ONLY: no row is ever written here.
-  const needs2d = (rooms || []).filter((r) => (r as { needs_2d?: boolean | null }).needs_2d === true).length
+  const isInLastEmission = (code: string): boolean => {
+    if (!lastContract) return true
+    const cr = (lastContract.rooms || []).find((x) => String(x.section_code) === code)
+    return cr ? isRoomInEmission(lastContract, cr) : isRoomInEmission(lastContract, { section_code: code })
+  }
+  const nonHouseBoardRooms = (rooms || []).filter((r) => !isHouseCode(r.section_code))
+  const emittedNonHouseCount = lastContract
+    ? nonHouseBoardRooms.filter((r) => isInLastEmission(String(r.section_code))).length
+    : nonHouseBoardRooms.length
+  const partialLastEmission = !!lastContract && emittedNonHouseCount < nonHouseBoardRooms.length
+  const needs2d = (rooms || []).filter(
+    (r) => (r as { needs_2d?: boolean | null }).needs_2d === true && isInLastEmission(String(r.section_code)),
+  ).length
   const expectedOf = (c: SheetCard) => {
     const own = c.sheets.map((s) => s.split(' ')[0]).filter(Boolean)
     const claimed = [...claims.entries()].filter(([, k]) => k === c.key).map(([t]) => t)
@@ -594,7 +606,11 @@ export default async function ProjectPage({
         {/* room board */}
         <section className="space-y-4">
           <h2 className="section-title">
-            {flow === 'study' ? 'Plan' : proc.board === 'frame' ? 'Frame board' : 'Rooms (' + total + ')'}
+            {flow === 'study'
+              ? 'Plan'
+              : proc.board === 'frame'
+                ? 'Frame board'
+                : 'Rooms (' + total + (partialLastEmission ? ' · ' + emittedNonHouseCount + ' in v' + emitted : '') + ')'}
           </h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {rooms.map((r) => {

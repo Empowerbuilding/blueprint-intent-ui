@@ -5,6 +5,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { projectProgress, type Progress } from '@/lib/progress'
 import { loadProcesses, processOf, shapeOf, flowOf } from '@/lib/processes'
+import { emittedRoomCodes, isHouseCode } from '@/lib/contract-selection'
 
 export type ProjectRow = {
   id: string
@@ -66,7 +67,15 @@ export type ProjectOverview = {
   progress: Progress
 }
 
-type Stamp = { project_id: string; created_at: string; status_changed_at?: string | null }
+type Stamp = { project_id: string; room_id?: string | null; created_at: string; status_changed_at?: string | null }
+type EmissionOverviewRow = {
+  project_id: string
+  version: number
+  emitted_at: string
+  intent_json?: unknown
+  selected_rooms?: unknown
+  rooms?: unknown
+}
 
 export async function loadOverview(projectId?: string): Promise<ProjectOverview[]> {
   const supabase = await createClient()
@@ -86,7 +95,9 @@ export async function loadOverview(projectId?: string): Promise<ProjectOverview[
     .from('intent_outlines')
     .select('id, project_id, room_id, outline_type, label, status, pushed_at, checks')
     .neq('status', 'superseded')
-  let emissionsQ = supabase.from('intent_emissions').select('project_id, version, emitted_at')
+  let emissionsQ = supabase
+    .from('intent_emissions')
+    .select('project_id, version, emitted_at, intent_json')
   // run phases (2026-11-21): what the runner is actually doing, phase by phase — empty until a run reports
   let phasesQ = supabase.from('intent_run_phases').select('project_id, phase_key, label, state, note, sort, updated_at')
   if (projectId) {
@@ -125,31 +136,68 @@ export async function loadOverview(projectId?: string): Promise<ProjectOverview[
     assigned_at: string | null
   }[]
   const outlines = (outlinesRes.data || []) as OutlineRow[]
-  const emissions = (emissionsRes.data || []) as { project_id: string; version: number; emitted_at: string }[]
+  let emissionRows = emissionsRes.data as EmissionOverviewRow[] | null
+  if (emissionsRes.error) {
+    let fallbackQ = supabase.from('intent_emissions').select('project_id, version, emitted_at')
+    if (projectId) fallbackQ = fallbackQ.eq('project_id', projectId)
+    const fallbackRes = await fallbackQ.order('version', { ascending: false })
+    emissionRows = (fallbackRes.data || []) as EmissionOverviewRow[]
+  }
+  const emissions = (emissionRows || []) as EmissionOverviewRow[]
 
-  // latest emission per project (rows arrive newest version first)
+  // latest emission per project (rows arrive newest version first); M5: old emissions without selected_rooms/in_emission cover every room
   const emittedAt = new Map<string, string>()
-  for (const e of emissions) if (!emittedAt.has(e.project_id)) emittedAt.set(e.project_id, e.emitted_at)
+  const latestByProject = new Map<string, EmissionOverviewRow>()
+  for (const e of emissions) {
+    if (!emittedAt.has(e.project_id)) {
+      emittedAt.set(e.project_id, e.emitted_at)
+      latestByProject.set(e.project_id, e)
+    }
+  }
+  const emittedCodesByProject = new Map<string, string[] | null>()
+  const emittedRoomIdsByProject = new Map<string, Set<string> | null>()
+  for (const [pid, latest] of latestByProject.entries()) {
+    const codes = emittedRoomCodes(latest.intent_json ?? { selected_rooms: latest.selected_rooms, rooms: latest.rooms })
+    const pRooms = rooms.filter((r) => r.project_id === pid)
+    const nonHouse = pRooms.filter((r) => !isHouseCode(r.section_code))
+    const isPartial = !!codes && nonHouse.some((r) => !codes.includes(r.section_code))
+    emittedCodesByProject.set(pid, codes)
+    if (isPartial && codes) {
+      const codeSet = new Set(codes)
+      emittedRoomIdsByProject.set(
+        pid,
+        new Set(pRooms.filter((r) => isHouseCode(r.section_code) || codeSet.has(r.section_code)).map((r) => r.id)),
+      )
+    } else {
+      emittedRoomIdsByProject.set(pid, null)
+    }
+  }
+  const inLatestScope = (pid: string, roomId: string | null | undefined): boolean => {
+    const allowed = emittedRoomIdsByProject.get(pid)
+    return !allowed || !roomId || allowed.has(roomId)
+  }
 
-  // "changed since lock": anything added to the intent after the last emit.
+  // "changed since lock": anything added to the emitted scope after the last emit.
   // Only fetched for projects that have been emitted.
   const emittedIds = [...emittedAt.keys()]
   const changes = new Map<string, number>()
   if (emittedIds.length) {
     const [dec, ques, red] = await Promise.all([
-      supabase.from('intent_decisions').select('project_id, created_at, status_changed_at').in('project_id', emittedIds),
-      supabase.from('intent_open_questions').select('project_id, created_at').in('project_id', emittedIds),
-      supabase.from('intent_redline_notes').select('project_id, created_at').in('project_id', emittedIds),
+      supabase.from('intent_decisions').select('project_id, room_id, created_at, status_changed_at').in('project_id', emittedIds),
+      supabase.from('intent_open_questions').select('project_id, room_id, created_at').in('project_id', emittedIds),
+      supabase.from('intent_redline_notes').select('project_id, room_id, created_at').in('project_id', emittedIds),
     ])
     const stamps = [...((dec.data || []) as Stamp[]), ...((ques.data || []) as Stamp[]), ...((red.data || []) as Stamp[])]
     for (const s of stamps) {
       const at = emittedAt.get(s.project_id)
+      if (!inLatestScope(s.project_id, s.room_id)) continue
       // a decision line removed or put back by hand after the lock counts too (status_changed_at)
       if (at && (s.created_at > at || (s.status_changed_at && s.status_changed_at > at)))
         changes.set(s.project_id, (changes.get(s.project_id) || 0) + 1)
     }
     for (const i of images) {
       const at = emittedAt.get(i.project_id)
+      if (!inLatestScope(i.project_id, i.room_id)) continue
       if (at && i.assigned_at && i.assigned_at > at) changes.set(i.project_id, (changes.get(i.project_id) || 0) + 1)
     }
   }
@@ -186,6 +234,7 @@ export async function loadOverview(projectId?: string): Promise<ProjectOverview[
         unassignedImages,
         outlines: pOutlines,
         changesSinceLock,
+        emittedRoomCodes: emittedCodesByProject.get(project.id) ?? null,
       }),
     }
   })

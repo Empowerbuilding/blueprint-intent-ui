@@ -201,9 +201,9 @@ test('server: with no pack record a package is refused and the reason names the 
 })
 
 test('server: a builder added to a Draft 2 to Draft 3 contract is refused; the same contract without it is emitted with no record at all', async () => {
-  const added = await press(playbookRecord('d2_to_d3'), ticked([], ['builder-hybrid-framing-check']), { process: 'd2_to_d3' })
+  const added = await press(playbookRecord('d2_to_d3'), ticked([], ['builder-hybrid-framing-check'], ['101']), { process: 'd2_to_d3' })
   eq([added.result.ok, (added.result.nothingBuilt || []).map((x) => x.key), added.db.rows('intent_emissions').length], [false, ['builder-hybrid-framing-check'], 0])
-  const plain = await press(null, ticked(), { process: 'd2_to_d3' })
+  const plain = await press(null, ticked([], [], ['101']), { process: 'd2_to_d3' })
   eq([plain.result.ok, plain.db.rows('intent_emissions').length], [true, 1])
 })
 

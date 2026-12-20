@@ -11,6 +11,7 @@
 //
 // PURE: no database, no clock. Relative imports and erasable types only.
 import { cardsForSheetToken } from './sheet-cards.ts'
+import { isRoomInEmission } from './contract-selection.ts'
 
 export type ChangeNote = { entity: string; detail: string }
 
@@ -19,7 +20,8 @@ type LastRoom = {
   section_code: string
   name?: string
   role?: string
-  needs_2d?: boolean
+  needs_2d?: boolean | null
+  in_emission?: boolean
   level?: string | null
   sheet_group?: string | null
   shell_changed?: boolean
@@ -98,7 +100,11 @@ export function deriveCardImpact(input: {
   const hit = (card: string, note: ChangeNote) => impact.set(card, [...(impact.get(card) || []), note])
   if (!input.last) return impact
 
-  const lastRooms = new Map((input.last.rooms || []).map((r) => [r.section_code, r]))
+  const lastRooms = new Map(
+    (input.last.rooms || [])
+      .filter((r) => isRoomInEmission(input.last, r))
+      .map((r) => [r.section_code, r]),
+  )
 
   // ---- rooms: card fields + line-level diff, routed by the kinds that changed ----
   for (const r of input.rooms) {

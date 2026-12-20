@@ -31,6 +31,8 @@ export type V2RoomIn = {
   level?: string | null
   /** the interior sheet group a person chose. null = nobody has said; '' = no interior sheet */
   sheet_group?: string | null
+  /** Stage C: false when unticked for this emission (HOUSE is always true; omitted = true) */
+  in_emission?: boolean
   /** canvas engine state projection (v2.1) */
   canvas?: {
     approved: boolean
@@ -72,7 +74,9 @@ export type V2Room = {
   section_code: string
   name: string
   role: string
-  needs_2d: boolean
+  needs_2d: boolean | null
+  /** Stage C: true when this room is in the emission, false when unticked. Older contracts omit it (= true). */
+  in_emission?: boolean
   shell_changed: boolean
   /** the level the room is on, as the model names it. null = not known: the compiler does not split by level on a guess */
   level: string | null
@@ -108,9 +112,11 @@ export type ContractV2 = {
    *  visible and versioned with the contract — not a field in ephemeral job config (S-26 postmortem).
    *  Older contracts do not carry it: the runner defaults to the anthropic lane on absence. */
   worker_model?: string
+  /** Stage C: sorted ticked room codes (without HOUSE). Older contracts omit it (= all rooms). */
+  selected_rooms?: string[]
   vocabulary: { status: 'draft' | 'locked'; kinds: number }
   rooms: V2Room[]
-  house: { work_items: WorkItem[]; context: ContextLine[]; opens: V2Open[]; defaults_applied: string[]; context_pack?: PackRef[]; build_specs?: V2BuildSpecs }
+  house: { in_emission?: boolean; work_items: WorkItem[]; context: ContextLine[]; opens: V2Open[]; defaults_applied: string[]; context_pack?: PackRef[]; build_specs?: V2BuildSpecs }
   site: { work_items: WorkItem[] }
   /** additive (2026-12-08): the MEP trade blocks — electrical, plumbing and HVAC are never
    *  blackboxed inside house or bundled together: each trade compiles as its own isolated
@@ -170,6 +176,8 @@ export function buildContractV2(input: {
   /** additive (2026-12-02): live intent_standards rows (slug, title, version) so the emitted pack
    *  references carry version pins. Optional and pure: without it the pack is slug references only. */
   standards?: { slug: string; title?: string | null; version?: number | null }[]
+  /** Stage C: optional ticked room codes (without HOUSE); rooms may also set in_emission directly */
+  selectedRooms?: string[]
 }): V2Result {
   const errors: string[] = []
   const warnings: string[] = []
@@ -182,6 +190,20 @@ export function buildContractV2(input: {
 
   const roomById = new Map(input.rooms.map((r) => [r.id, r]))
   const houseRow = input.rooms.find((r) => isHouseSection(r.section_code)) || null
+  const selectedSet = input.selectedRooms
+    ? new Set(input.selectedRooms.map((s) => String(s).trim()).filter((s) => s && !isHouseSection(s)))
+    : null
+  const roomInEmission = (r: V2RoomIn): boolean => {
+    if (isHouseSection(r.section_code)) return true
+    if (typeof r.in_emission === 'boolean') return r.in_emission
+    if (selectedSet) return selectedSet.has(r.section_code)
+    return true
+  }
+  const isEmittedRoomId = (roomId: string | null): boolean => {
+    if (!roomId) return true
+    const r = roomById.get(roomId)
+    return !r || roomInEmission(r)
+  }
   const where = (roomId: string | null) => {
     const r = roomId ? roomById.get(roomId) : null
     return !r || isHouseSection(r.section_code) ? 'House-level' : 'Room ' + r.section_code + ' ' + r.name
@@ -209,6 +231,7 @@ export function buildContractV2(input: {
     return true
   }
   for (const d of input.decisions) {
+    if (!isEmittedRoomId(d.room_id)) continue
     const label = where(d.room_id) + ' — decision "' + short(d.topic + ': ' + d.value) + '"'
     if (!kindOk(d.kind, label)) continue
     const source = SOURCE_MAP[d.source] || d.source
@@ -233,6 +256,7 @@ export function buildContractV2(input: {
     })
   }
   for (const n of input.redlines) {
+    if (!isEmittedRoomId(n.room_id)) continue
     const label = where(n.room_id) + ' — redline note "' + short(n.text) + '"'
     if (!kindOk(n.kind, label)) continue
     if (!vocab.get(n.kind)!.executable) {
@@ -284,33 +308,41 @@ export function buildContractV2(input: {
   const noGroup: string[] = []
   for (const r of input.rooms) {
     if (isHouseSection(r.section_code)) continue
+    const inEmission = roomInEmission(r)
     const label = 'Room ' + r.section_code + ' ' + r.name
     const role = normaliseRole(r.role)
-    if (!r.role) errors.push(label + ': no role chosen')
-    else if (!role) errors.push(label + ': "' + r.role + '" is not in the list of room roles')
-    if (r.needs_2d !== true && r.needs_2d !== false) errors.push(label + ': nobody has said whether it gets 2D drawings')
-    const mine = items.get(r.section_code) || []
+    if (inEmission) {
+      if (!r.role) errors.push(label + ': no role chosen')
+      else if (!role) errors.push(label + ': "' + r.role + '" is not in the list of room roles')
+      if (r.needs_2d !== true && r.needs_2d !== false) errors.push(label + ': nobody has said whether it gets 2D drawings')
+    }
+    const mine = inEmission ? items.get(r.section_code) || [] : []
     const ms = (r.model_state || {}) as Record<string, unknown>
-    if (ms.scanned_at == null) warnings.push(label + ': the model scan carries no scan time, so a stale scan cannot be detected')
+    if (inEmission && ms.scanned_at == null) warnings.push(label + ': the model scan carries no scan time, so a stale scan cannot be detected')
     const level = tidyName(r.level) || tidyName(typeof ms.level === 'string' ? ms.level : '') || null
     const sheetGroup = tidyName(r.sheet_group) || null
-    if (!level) noLevel.push(label)
-    if (r.sheet_group == null) noGroup.push(label)
+    if (inEmission) {
+      if (!level) noLevel.push(label)
+      if (r.sheet_group == null) noGroup.push(label)
+    }
     rooms.push({
       section_code: r.section_code,
       name: r.name,
       role: role || '',
-      needs_2d: r.needs_2d === true,
+      needs_2d: r.needs_2d === true || r.needs_2d === false ? r.needs_2d : null,
+      in_emission: inEmission,
       // marked by a person, or implied by a line that moves a wall, a stair or the structure in this room
       shell_changed: r.shell_changed === true || mine.some((w) => SHELL_KINDS.includes(w.kind)),
       level,
       sheet_group: sheetGroup,
       model_state: { ...ms, scanned_at: ms.scanned_at ?? null, bridge_build: ms.bridge_build ?? null },
-      work_items: mine.map((w) =>
-        r.canvas?.approved && r.canvas?.roomVersion
-          ? { ...w, acceptance: Array.from(new Set([...w.acceptance, `match locked sheet ${r.canvas.roomVersion}`])) }
-          : w,
-      ),
+      work_items: inEmission
+        ? mine.map((w) =>
+            r.canvas?.approved && r.canvas?.roomVersion
+              ? { ...w, acceptance: Array.from(new Set([...w.acceptance, `match locked sheet ${r.canvas.roomVersion}`])) }
+              : w,
+          )
+        : [],
       canvas: r.canvas || null,
       context: context.get(r.section_code) || [],
       opens: opensOf((o) => !!o.room_id && roomById.get(o.room_id)?.section_code === r.section_code),
@@ -328,9 +360,10 @@ export function buildContractV2(input: {
     })
   }
   // level and sheet group are additive (SPEC A71): a room without one is emitted, and the list says what follows from it
-  if (rooms.length && noLevel.length === rooms.length) warnings.push('No room carries a level, so floors and ceilings are compiled as one phase for the whole house.')
+  const emittedRoomsCount = rooms.filter((r) => r.in_emission !== false).length
+  if (emittedRoomsCount && noLevel.length === emittedRoomsCount) warnings.push('No room carries a level, so floors and ceilings are compiled as one phase for the whole house.')
   else for (const l of noLevel) warnings.push(l + ': no level, so its floors and ceilings are compiled apart from the rooms that have one')
-  if (rooms.length && noGroup.length === rooms.length) warnings.push('No room has a sheet group yet, so the sheets are compiled as one phase and the interior sheets are not split by room group.')
+  if (emittedRoomsCount && noGroup.length === emittedRoomsCount) warnings.push('No room has a sheet group yet, so the sheets are compiled as one phase and the interior sheets are not split by room group.')
   else for (const l of noGroup) warnings.push(l + ': nobody has said which interior sheet it goes on, so no interior sheet is compiled for it')
   const codes = rooms.map((r) => r.section_code)
   for (const c of new Set(codes.filter((c, i) => codes.indexOf(c) !== i))) errors.push('Room number ' + c + ' is on the board twice')
@@ -340,6 +373,9 @@ export function buildContractV2(input: {
   if (!input.project.doc_title) warnings.push('The project has no Revit file title yet, so Blueprint cannot check it is in the right file from the contract alone.')
   if (errors.length) return { ok: false, errors, warnings }
 
+  const selectedRoomsOut = [...rooms.filter((r) => r.in_emission !== false).map((r) => r.section_code)].sort((a, b) =>
+    a.localeCompare(b, undefined, { numeric: true }),
+  )
   const contract: ContractV2 = {
     schema: V2_SCHEMA,
     project: { name: input.project.name, slug: slugOf(input.project.name), doc: input.project.doc_title || null, client: input.project.client },
@@ -347,10 +383,12 @@ export function buildContractV2(input: {
     emitted_at: input.emittedAt,
     sha256_intent: '',
     worker_model: WORKER_MODEL_DEFAULT,
+    selected_rooms: selectedRoomsOut,
     // the context marker is not a kind of work, so it is not counted as one
     vocabulary: { status: kindsOfWork.every((k) => k.status === 'locked') ? 'locked' : 'draft', kinds: kindsOfWork.length },
     rooms,
     house: {
+      in_emission: true,
       work_items: houseItems.filter((w) => !w.kind.startsWith('site.') && mepTradeOfKind(w.kind) === null),
       context: context.get('HOUSE') || [],
       opens: opensOf((o) => isHouse(o.room_id)),
@@ -404,10 +442,28 @@ export function validateContractV2(contract: unknown, kinds: { kind: string }[])
     if (!Array.isArray(w.acceptance) || !Array.isArray(w.depends_on)) out.push(whereAt + ' ' + w.id + ': acceptance and depends_on must be lists')
     if (!w.params || typeof w.params !== 'object') out.push(whereAt + ' ' + w.id + ': params must be an object')
   }
+  if (
+    c.selected_rooms !== undefined &&
+    (!Array.isArray(c.selected_rooms) ||
+      c.selected_rooms.some((x) => typeof x !== 'string' || !x.trim() || isHouseSection(x)))
+  ) {
+    out.push('selected_rooms must be a list of non-HOUSE room codes')
+  }
+  if (c.house?.in_emission !== undefined && c.house.in_emission !== true) {
+    out.push('house.in_emission must be true')
+  }
   for (const r of c.rooms) {
     const at = 'room ' + r.section_code
-    if (!normaliseRole(r.role)) out.push(at + ': role "' + r.role + '" is not in the list')
-    if (typeof r.needs_2d !== 'boolean') out.push(at + ': needs_2d must be true or false')
+    if (r.in_emission !== undefined && typeof r.in_emission !== 'boolean') out.push(at + ': in_emission must be true or false')
+    if (r.in_emission !== false && !normaliseRole(r.role)) out.push(at + ': role "' + r.role + '" is not in the list')
+    if (r.in_emission === false && Array.isArray(r.work_items) && r.work_items.length > 0) {
+      out.push(at + ': an unticked room cannot carry work items')
+    }
+    if (r.in_emission === false) {
+      if (r.needs_2d !== null && typeof r.needs_2d !== 'boolean') out.push(at + ': needs_2d must be true, false or null')
+    } else if (typeof r.needs_2d !== 'boolean') {
+      out.push(at + ': needs_2d must be true or false')
+    }
     if (typeof r.shell_changed !== 'boolean') out.push(at + ': shell_changed must be true or false')
     // additive fields: a contract emitted before 2026-11-11 21:50Z does not have them
     for (const f of ['level', 'sheet_group'] as const) {
