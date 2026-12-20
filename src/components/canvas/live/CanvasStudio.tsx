@@ -9,7 +9,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { readRoomParam, roomCardHref } from '@/lib/canvas/slim'
 import { Pill } from '@/components/pill'
 import { BuildingShellView, type BuildingShellViewProps } from '@/components/canvas/BuildingShellView'
 import {
@@ -257,6 +259,7 @@ export function CanvasStudio({
   projectStatus,
   allProjects,
   knownRoomIds,
+  roomIdByCode,
   houseShell,
   intentRoomStatuses,
   drawRooms,
@@ -268,6 +271,8 @@ export function CanvasStudio({
   allProjects?: ProjectOption[]
   /** intent_rooms.section_code list — engine rooms not in it are flagged ⚠ unmapped (never guessed). */
   knownRoomIds?: string[]
+  /** section_code -> intent_rooms.id map for the open room's Room card link. */
+  roomIdByCode?: Record<string, string>
   /** Raw house_shell JSON (Revit Matrix / Shell Scan) — Page 1 building shell floorplan. */
   houseShell?: unknown
   /** Intent room review status (section_code, review_state, needs_2d, shell_changed). */
@@ -298,6 +303,10 @@ export function CanvasStudio({
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null)
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('spec')
   const [focusSpecKey, setFocusSpecKey] = useState<string | null>(null)
+  const [moreTabsOpen, setMoreTabsOpen] = useState(false)
+  const moreTabsRef = useRef<HTMLDivElement | null>(null)
+  const moreTabsButtonRef = useRef<HTMLButtonElement | null>(null)
+  const openedRoomForProjectRef = useRef<string | null>(null)
 
   // Stage (pan/zoom)
   const [zoom, setZoom] = useState(1)
@@ -402,10 +411,47 @@ export function CanvasStudio({
     }
   }, [])
 
+  useEffect(() => {
+    if (!moreTabsOpen) return
+    const onMouseDown = (event: MouseEvent) => {
+      if (moreTabsRef.current && !moreTabsRef.current.contains(event.target as Node)) {
+        setMoreTabsOpen(false)
+      }
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMoreTabsOpen(false)
+        moreTabsButtonRef.current?.focus()
+      }
+    }
+    document.addEventListener('mousedown', onMouseDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [moreTabsOpen])
+
+  useEffect(() => {
+    if (!state) return
+    const scopeKey = projectId ?? '__default__'
+    if (openedRoomForProjectRef.current === scopeKey) return
+    openedRoomForProjectRef.current = scopeKey
+    if (typeof window === 'undefined') return
+    const wanted = readRoomParam(window.location.search)
+    if (!wanted) return
+    const match = state.rooms.find((r) => r.id === wanted)
+    if (match) {
+      setActiveRoomId(match.id)
+      setMode('rooms')
+    }
+  }, [state, projectId])
+
   const activeRoom = useMemo<RoomCanvasEntry | null>(
     () => state?.rooms.find((r) => r.id === activeRoomId) ?? state?.rooms[0] ?? null,
     [state, activeRoomId],
   )
+  const activeRoomCardHref = roomCardHref(projectId, roomIdByCode, activeRoom)
 
   // Building Shell drill-down: room number -> engine room (code match) -> studio
   const onShellRoomClick = useCallback(
@@ -847,7 +893,7 @@ export function CanvasStudio({
     <div className="w-full px-4 pb-10 lg:px-6 flex flex-col gap-4">
       {/* header: mode switcher + engine badge */}
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex rounded-lg border border-bh-border bg-bh-card p-1">
+        <div className="flex items-center rounded-lg border border-bh-border bg-bh-card p-1">
           <button
             className={`px-3 py-1.5 text-xs font-semibold rounded-md ${mode === 'shell' ? 'bg-gold text-slate-950' : 'text-slate-300 hover:text-white'}`}
             onClick={() => setMode('shell')}
@@ -860,62 +906,142 @@ export function CanvasStudio({
           >
             Project Room Studio
           </button>
-          <button
-            className={`px-3 py-1.5 text-xs font-semibold rounded-md ${mode === '3stage' ? 'bg-gold text-slate-950' : 'text-slate-300 hover:text-white'}`}
-            onClick={() => setMode('3stage')}
-          >
-            3-Stage Benchmark &amp; S-26 Studio
-          </button>
-          <button
-            className={`px-3 py-1.5 text-xs font-semibold rounded-md ${mode === 'contract' ? 'bg-gold text-slate-950' : 'text-slate-300 hover:text-white'}`}
-            onClick={() => setMode('contract')}
-            title="How a room gets drawn: the stages, which CAD engine draws which room, the templates, and the plan to draw every intent at once"
-          >
-            Drawing Contract
-          </button>
-          <button
-            className={`px-3 py-1.5 text-xs font-semibold rounded-md ${mode === 'library' ? 'bg-gold text-slate-950' : 'text-slate-300 hover:text-white'}`}
-            onClick={() => setMode('library')}
-          >
-            Pattern &amp; Settings Library
-          </button>
-        </div>
-        {allProjects && allProjects.length > 0 ? (
-          <div className="flex items-center gap-2 shrink-0">
-            <label htmlFor="canvas-project-select" className="text-[11px] font-medium text-slate-400">
-              Project:
-            </label>
-            <select
-              id="canvas-project-select"
-              value={projectId || ''}
-              onChange={(e) => {
-                const targetId = e.target.value
-                if (targetId && targetId !== projectId) {
-                  router.push(`/projects/${targetId}/canvas`)
+          <div ref={moreTabsRef} className="relative">
+            <button
+              ref={moreTabsButtonRef}
+              type="button"
+              data-testid="more-tabs"
+              aria-expanded={moreTabsOpen}
+              aria-haspopup="menu"
+              onClick={() => setMoreTabsOpen((prev) => !prev)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  setMoreTabsOpen((prev) => !prev)
+                } else if (e.key === 'Escape' && moreTabsOpen) {
+                  e.preventDefault()
+                  setMoreTabsOpen(false)
                 }
               }}
-              className="bg-bh-card border border-gold/40 hover:border-gold text-gold-light text-xs font-semibold rounded-md px-2.5 py-1 focus:outline-none focus:ring-1 focus:ring-gold cursor-pointer"
+              className={`px-3 py-1.5 text-xs font-semibold rounded-md ${
+                mode === '3stage' || mode === 'contract' || mode === 'library'
+                  ? 'bg-gold text-slate-950'
+                  : moreTabsOpen
+                    ? 'bg-bh-panel text-white'
+                    : 'text-slate-300 hover:text-white'
+              }`}
             >
-              {allProjects.map((p) => (
-                <option key={p.id} value={p.id} className="bg-slate-900 text-white font-normal">
-                  {p.name}{p.client ? ` (${p.client})` : ''}
-                </option>
-              ))}
-            </select>
-            {projectStatus ? (
-              <span className="px-2 py-0.5 rounded-md border border-bh-border text-slate-400 text-[11px]">{projectStatus}</span>
-            ) : null}
+              More tabs
+            </button>
+            {moreTabsOpen && (
+              <div
+                role="menu"
+                data-testid="more-tabs-menu"
+                className="absolute left-0 top-full z-50 mt-2 w-64 rounded-xl border border-bh-border bg-bh-panel p-1.5 shadow-xl flex flex-col gap-0.5"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="more-tabs-3stage"
+                  className={`w-full text-left px-3 py-1.5 text-xs font-semibold rounded-md ${
+                    mode === '3stage' ? 'bg-gold text-slate-950' : 'text-slate-300 hover:bg-bh-card hover:text-white'
+                  }`}
+                  onClick={() => {
+                    setMode('3stage')
+                    setMoreTabsOpen(false)
+                  }}
+                >
+                  3-Stage Benchmark &amp; S-26 Studio
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="more-tabs-contract"
+                  title="How a room gets drawn: the stages, which CAD engine draws which room, the templates, and the plan to draw every intent at once"
+                  className={`w-full text-left px-3 py-1.5 text-xs font-semibold rounded-md ${
+                    mode === 'contract' ? 'bg-gold text-slate-950' : 'text-slate-300 hover:bg-bh-card hover:text-white'
+                  }`}
+                  onClick={() => {
+                    setMode('contract')
+                    setMoreTabsOpen(false)
+                  }}
+                >
+                  Drawing Contract
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="more-tabs-library"
+                  className={`w-full text-left px-3 py-1.5 text-xs font-semibold rounded-md ${
+                    mode === 'library' ? 'bg-gold text-slate-950' : 'text-slate-300 hover:bg-bh-card hover:text-white'
+                  }`}
+                  onClick={() => {
+                    setMode('library')
+                    setMoreTabsOpen(false)
+                  }}
+                >
+                  Pattern &amp; Settings Library
+                </button>
+              </div>
+            )}
           </div>
-        ) : projectId && projectLabel ? (
-          <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 rounded-md bg-gold/15 border border-gold/30 text-gold-light text-[11px] font-semibold truncate max-w-[220px]" title={`Project: ${projectLabel}`}>
-              {projectLabel}
-            </span>
-            {projectStatus ? (
-              <span className="px-2 py-0.5 rounded-md border border-bh-border text-slate-400 text-[11px]">{projectStatus}</span>
+        </div>
+        {((allProjects && allProjects.length > 0) || Boolean(projectId)) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {allProjects && allProjects.length > 0 ? (
+              <div className="flex items-center gap-2 shrink-0">
+                <label htmlFor="canvas-project-select" className="text-[11px] font-medium text-slate-400">
+                  Project:
+                </label>
+                <select
+                  id="canvas-project-select"
+                  value={projectId || ''}
+                  onChange={(e) => {
+                    const targetId = e.target.value
+                    if (targetId && targetId !== projectId) {
+                      router.push(`/projects/${targetId}/canvas`)
+                    }
+                  }}
+                  className="bg-bh-card border border-gold/40 hover:border-gold text-gold-light text-xs font-semibold rounded-md px-2.5 py-1 focus:outline-none focus:ring-1 focus:ring-gold cursor-pointer"
+                >
+                  {allProjects.map((p) => (
+                    <option key={p.id} value={p.id} className="bg-slate-900 text-white font-normal">
+                      {p.name}{p.client ? ` (${p.client})` : ''}
+                    </option>
+                  ))}
+                </select>
+                {projectStatus ? (
+                  <span className="px-2 py-0.5 rounded-md border border-bh-border text-slate-400 text-[11px]">{projectStatus}</span>
+                ) : null}
+              </div>
+            ) : projectId && projectLabel ? (
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded-md bg-gold/15 border border-gold/30 text-gold-light text-[11px] font-semibold truncate max-w-[220px]" title={`Project: ${projectLabel}`}>
+                  {projectLabel}
+                </span>
+                {projectStatus ? (
+                  <span className="px-2 py-0.5 rounded-md border border-bh-border text-slate-400 text-[11px]">{projectStatus}</span>
+                ) : null}
+              </div>
             ) : null}
+            <Link href="/projects" className="btn-secondary-sm" data-testid="btn-new-project">
+              New project
+            </Link>
+            {projectId && (
+              <>
+                <Link href={`/projects/${projectId}`} className="btn-secondary-sm" data-testid="btn-project-board">
+                  Project board
+                </Link>
+                <Link href={`/projects/${projectId}/images`} className="btn-secondary-sm" data-testid="btn-pictures">
+                  Pictures
+                </Link>
+                <Link href={`/projects/${projectId}/emit`} className="btn-secondary-sm" data-testid="btn-lock-emit">
+                  Lock &amp; Emit
+                </Link>
+              </>
+            )}
           </div>
-        ) : null}
+        )}
 
         {state && (
           <div className="text-xs text-slate-500 min-w-0 flex items-center gap-2">
@@ -1061,6 +1187,15 @@ export function CanvasStudio({
                   reset
                 </button>
               </div>
+              {activeRoomCardHref && (
+                <Link
+                  href={activeRoomCardHref}
+                  className="btn-secondary-sm"
+                  data-testid="btn-room-card"
+                >
+                  Room card
+                </Link>
+              )}
             </div>
 
             {(activeRoom?.views ?? []).length > 0 && (

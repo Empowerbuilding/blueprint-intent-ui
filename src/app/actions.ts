@@ -61,7 +61,7 @@ export async function createProject(formData: FormData) {
   if (error || !data) return
   revalidatePath('/')
   revalidatePath('/projects')
-  redirect(`/projects/${data.id}`)
+  redirect(`/projects/${data.id}/canvas`)
 }
 
 // Standard room set from the BRIEF format (B1–B16 + house-level)

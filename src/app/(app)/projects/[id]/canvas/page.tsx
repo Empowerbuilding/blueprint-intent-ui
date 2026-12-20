@@ -10,6 +10,7 @@ import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { CanvasStudio } from '@/components/canvas/live/CanvasStudio'
 import { intentRoomStatus } from '@/lib/canvas/shell-types'
+import { buildRoomIdByCode } from '@/lib/canvas/slim'
 
 export default async function ProjectCanvasPage({
   params,
@@ -32,8 +33,9 @@ export default async function ProjectCanvasPage({
 
   const { data: roomRows } = await supabase
     .from('intent_rooms')
-    .select('section_code, name, review_state, needs_2d, shell_changed, role')
+    .select('id, section_code, name, review_state, needs_2d, shell_changed, role')
     .eq('project_id', id)
+  const roomIdByCode = buildRoomIdByCode(roomRows ?? [])
   const knownRoomIds = (roomRows ?? [])
     .map((r) => String(r.section_code ?? '').trim())
     .filter(Boolean)
@@ -61,6 +63,7 @@ export default async function ProjectCanvasPage({
         status: p.status ? String(p.status) : undefined,
       }))}
       knownRoomIds={knownRoomIds}
+      roomIdByCode={roomIdByCode}
       houseShell={data.house_shell ?? undefined}
       intentRoomStatuses={intentRoomStatuses}
       drawRooms={(roomRows ?? []).map((r) => ({
