@@ -23,7 +23,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <header className="sticky top-0 z-40 border-b border-bh-border bg-bh-black/90 backdrop-blur">
         {/* phone: logo + sign-out on the first row, the four areas on a second row */}
         <div className="app-container flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-2 sm:h-16 sm:flex-nowrap sm:py-0">
-          <Link href="/" className="order-1 flex items-center gap-3.5 group shrink-0">
+          <Link
+            href="/"
+            title="Design Intent — back to the canvas"
+            aria-label="Design Intent — back to the canvas"
+            className="order-1 flex items-center gap-3.5 group shrink-0"
+          >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/logo-mark.png" alt="Barnhaus Steel Builders" className="h-11 w-auto" />
             <span className="leading-tight hidden lg:block">

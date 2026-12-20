@@ -57,6 +57,15 @@ A change to one of these ships with a test and a note to Blueprint (AGENTS.md, l
 - **Rulebook** `/rulebook/{checks,defaults,standards}` — `/rules` and `/standards` redirect here
 - **Blueprint** `/blueprint` — dated feed of what changed
 
+## Navigation: the canvas is home (2026-12-20)
+Since stage A (19 December) the app is the canvas. Mitch, 20 December: "it should always be the canvas ... whenever you click it to another page and look at it and then click back, it goes back to the canvas." Three rules, and where each lives:
+
+1. **`/` and `/canvas` open the canvas this browser had open last.** The canvas stores the project id in the cookie `intent_last_canvas` (`lastCanvasCookie` in `src/lib/canvas/slim.ts`). A cookie for a project that no longer exists, or no cookie, opens the newest project's canvas, as before. No project: the project list. `canvasHomeHref` (`src/lib/canvas-home.ts`) decides; the logo in the header goes to `/`.
+2. **Every other page carries one link "← Canvas" back to it.** The pages of a project (Lock & Emit, Pictures, the project board, a room card, a sheet card) link to that project's canvas; a room card opens the canvas on its room (`canvasHref`). The project list, Decisions, Library, Learnings and the Rulebook and Blueprint pages link to `/canvas`. A project on the project list opens on its canvas.
+3. **The canvas opens where the browser tab left it.** The open tab and room are kept per project in the browser tab's session storage (`readCanvasPlace` / `writeCanvasPlace`). A link that names a room (`/projects/<id>/canvas?room=<code>`) wins over them.
+
+Tests: `scripts/tests/canvas-home.test.mjs`. Not changed: the pages' own content, every server action, every API route, the lock, the contract. The "next step" links on the Decisions page (`src/lib/progress.ts`, a guarded file) still lead to the page that holds the next step.
+
 ## Processes (2026-11-17)
 A project follows one process (table `intent_processes`, column `intent_projects.process`, default `d1_to_d2`). The process picks the stage pack Blueprint compiles the work order from (`stages/<key>/` in Blueprint's workspace). It is picked in the New project form and can be changed on the project page until the first Lock & Emit. The dropdown starts empty and is required, and the action refuses a create with no process from the list: the process is chosen by a person before anything starts on the project. For the same reason `POST /api/prefill` never creates a project: a push for a project that is not in the app answers 404 with `code: project_not_created` and writes nothing (2026-11-17). A new process is a row in `intent_processes` (a migration), not a code change. `status`: `live` = an accepted stage pack exists; `draft` = the playbook is written but not accepted, a project can be filed under it and no work order is compiled yet. Machine read: `GET /api/processes` (x-prefill-secret); `GET /api/projects` answers `process` per project. The pages after the picker (room board, Lock & Emit, 2D, build) are still the Draft 1 to Draft 2 steps: a project on another process is told so on its page.
 

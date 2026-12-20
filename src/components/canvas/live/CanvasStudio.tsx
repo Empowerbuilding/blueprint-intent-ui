@@ -11,7 +11,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { readRoomParam, roomCardHref } from '@/lib/canvas/slim'
+import {
+  readRoomParam,
+  roomCardHref,
+  lastCanvasCookie,
+  browserSessionStorage,
+  findCanvasRoom,
+  readCanvasPlace,
+  writeCanvasPlace,
+  rememberedRoomId,
+  type CanvasPlace,
+} from '@/lib/canvas/slim'
 import { Pill } from '@/components/pill'
 import { BuildingShellView, type BuildingShellViewProps } from '@/components/canvas/BuildingShellView'
 import {
@@ -307,6 +317,10 @@ export function CanvasStudio({
   const moreTabsRef = useRef<HTMLDivElement | null>(null)
   const moreTabsButtonRef = useRef<HTMLButtonElement | null>(null)
   const openedRoomForProjectRef = useRef<string | null>(null)
+  // Where this browser tab left this project's canvas (read once per project when the canvas opens).
+  const placeRef = useRef<CanvasPlace | null>(null)
+  // Which project `state` belongs to, so a project switch never writes the previous project's room into the new project's place.
+  const loadedProjectRef = useRef<string | null>(null)
 
   // Stage (pan/zoom)
   const [zoom, setZoom] = useState(1)
@@ -374,9 +388,21 @@ export function CanvasStudio({
           primitives: Array.isArray(lib?.primitives) ? lib.primitives : [],
         },
       } as StudioStateV16
+      const scopeProject = projectId ?? null
+      const sameProject = loadedProjectRef.current === scopeProject
+      loadedProjectRef.current = scopeProject
       setState(safe)
       setPhase('ready')
-      setActiveRoomId((cur) => cur ?? safe.defaultRoomId ?? safe.rooms[0]?.id ?? null)
+      const roomIds = safe.rooms.map((r) => r.id)
+      setActiveRoomId((cur) => {
+        if (sameProject && cur && roomIds.includes(cur)) return cur
+        // This tab had this canvas open before: the room it had open comes back
+        const remembered = rememberedRoomId(placeRef.current, roomIds)
+        if (remembered) return remembered
+        // Another project's room was open (the drop-down was used): the first room, as before
+        if (cur) return safe.rooms[0]?.id ?? null
+        return safe.defaultRoomId ?? safe.rooms[0]?.id ?? null
+      })
       if (hydratedFromDb) {
         setNotice({
           tone: 'gold',
@@ -440,17 +466,43 @@ export function CanvasStudio({
     if (typeof window === 'undefined') return
     const wanted = readRoomParam(window.location.search)
     if (!wanted) return
-    const match = state.rooms.find((r) => r.id === wanted)
+    const match = findCanvasRoom(state.rooms, wanted)
     if (match) {
       setActiveRoomId(match.id)
       setMode('rooms')
+    } else if (placeRef.current) {
+      setMode(placeRef.current.mode)
     }
   }, [state, projectId])
+
+  // The canvas is home (20 December 2026, Mitch): coming back from another page opens the canvas
+  // where this tab left it. A link that names a room (?room=, set above) wins over the remembered place.
+  useEffect(() => {
+    placeRef.current = readCanvasPlace(browserSessionStorage(), projectId)
+    const linked = readRoomParam(window.location.search)
+    if (!linked && placeRef.current) setMode(placeRef.current.mode)
+  }, [projectId])
+
+  // `/` and "Canvas" then open this project, in this browser
+  useEffect(() => {
+    if (!projectId) return
+    try {
+      document.cookie = lastCanvasCookie(projectId, window.location.protocol === 'https:')
+    } catch {
+      // The browser refuses cookies: `/` opens the newest project instead
+    }
+  }, [projectId])
 
   const activeRoom = useMemo<RoomCanvasEntry | null>(
     () => state?.rooms.find((r) => r.id === activeRoomId) ?? state?.rooms[0] ?? null,
     [state, activeRoomId],
   )
+  // and this tab remembers the open tab and room for its next visit
+  const openRoomId = activeRoom?.id ?? null
+  useEffect(() => {
+    if (!state || loadedProjectRef.current !== (projectId ?? null)) return
+    writeCanvasPlace(browserSessionStorage(), projectId, { mode, room: openRoomId })
+  }, [state, projectId, mode, openRoomId])
   const activeRoomCardHref = roomCardHref(projectId, roomIdByCode, activeRoom)
 
   // Building Shell drill-down: room number -> engine room (code match) -> studio

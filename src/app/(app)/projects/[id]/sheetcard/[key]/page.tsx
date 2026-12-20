@@ -10,6 +10,7 @@ import { signedUrls, INSPO_BUCKET } from '@/lib/storage'
 import { WORKER_MODEL_DEFAULT, PROJECT_STANDARD_SLUGS, MEP_TRADE_DOC_SLUGS, MEP_TRADES, type MepTrade } from '@/lib/context-pack'
 import { DOMAIN_DOC_SLUGS } from '@/lib/learnings'
 import { PageHeader } from '@/components/page-header'
+import { canvasHref } from '@/lib/canvas/slim'
 import type { ContractV2 } from '@/lib/emit-v2'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -235,7 +236,12 @@ export default async function SheetCardPage({
   return (
     <main>
       <ActionNotice />
-      <PageHeader back={`/projects/${id}`} backLabel="Project" eyebrow={project.client || undefined} title={card.title}>
+      <PageHeader
+        back={canvasHref(id)}
+        backLabel="Canvas"
+        eyebrow={project.client ? `${project.name} · ${project.client}` : project.name}
+        title={card.title}
+      >
         <span className="text-xs text-slate-500">{PROFILE_LABEL[card.profile]}</span>
       </PageHeader>
 

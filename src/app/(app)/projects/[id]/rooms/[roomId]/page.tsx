@@ -27,6 +27,7 @@ import { defaultsForRoom, loadDefaults } from '@/lib/defaults'
 import { INSPO_BUCKET, signedUrls } from '@/lib/storage'
 import { Pill } from '@/components/pill'
 import { PageHeader } from '@/components/page-header'
+import { canvasHref } from '@/lib/canvas/slim'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ActionNotice } from '@/components/action-notice'
@@ -420,10 +421,11 @@ export default async function RoomPage({
       <UnsavedGuard />
       <main>
         <ActionNotice />
+        {/* back to the canvas, opened on this room; the house row has no room on the canvas */}
         <PageHeader
-          back={'/projects/' + id}
-          backLabel={project?.name}
-          eyebrow={room.section_code}
+          back={canvasHref(id, room.section_code === 'HOUSE' ? null : room.section_code)}
+          backLabel="Canvas"
+          eyebrow={project?.name ? `${project.name} · ${room.section_code}` : room.section_code}
           title={room.name}
         >
           {is2dApproved ? (

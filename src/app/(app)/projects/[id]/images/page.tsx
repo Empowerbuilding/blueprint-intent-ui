@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { assignImageForm } from '@/app/emit-actions'
 import UploadInspo from '@/components/UploadInspo'
 import { PageHeader } from '@/components/page-header'
+import { canvasHref } from '@/lib/canvas/slim'
 import { INSPO_BUCKET, signedUrls } from '@/lib/storage'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -96,7 +97,7 @@ export default async function ImagesPage({
   return (
     <main>
       <ActionNotice />
-      <PageHeader back={`/projects/${id}`} backLabel={project.name} title="Inspo Images">
+      <PageHeader back={canvasHref(id)} backLabel="Canvas" eyebrow={project.name} title="Inspo Images">
         <UploadInspo projectId={id} />
       </PageHeader>
 

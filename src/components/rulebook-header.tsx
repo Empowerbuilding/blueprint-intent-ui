@@ -13,6 +13,9 @@ export function RulebookHeader({ active }: { active: (typeof TABS)[number]['key'
   return (
     <header className="border-b border-bh-border bg-bh-panel/40">
       <div className="app-container pt-5">
+        <Link href="/canvas" className="text-xs text-slate-500 hover:text-white transition-colors">
+          ← Canvas
+        </Link>
         <h1 className="text-xl font-semibold text-white">Rulebook</h1>
         <nav className="mt-4 flex flex-wrap gap-1" aria-label="Rulebook sections">
           {TABS.map((t) => (

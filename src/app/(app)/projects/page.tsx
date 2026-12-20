@@ -8,6 +8,7 @@ import { loadProcesses, processOf } from '@/lib/processes'
 import { createClient } from '@/lib/supabase/server'
 import { Pill } from '@/components/pill'
 import { PageHeader } from '@/components/page-header'
+import { canvasHref } from '@/lib/canvas/slim'
 import { WhoPill } from '@/components/progress-tracker'
 
 // PROJECTS — every project with where it stands and what is next (both derived
@@ -25,7 +26,8 @@ export default async function ProjectsPage({
 
   return (
     <main>
-      <PageHeader title="Projects">
+      {/* the canvas is home: a project opens on its canvas, and the way back is the canvas (20 December 2026) */}
+      <PageHeader back={all.length > 0 ? '/canvas' : undefined} backLabel="Canvas" title="Projects">
         <details className="relative">
           <summary className="btn-primary cursor-pointer list-none">+ New project</summary>
           <form
@@ -81,7 +83,7 @@ export default async function ProjectsPage({
           {all.map(({ project, progress }) => (
             <Link
               key={project.id}
-              href={'/projects/' + project.id}
+              href={canvasHref(project.id)}
               className="group card p-5 hover:border-gold/50 transition-colors flex flex-col"
             >
               <div className="flex items-start justify-between gap-3 mb-1">

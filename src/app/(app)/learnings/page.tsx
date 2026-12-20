@@ -37,7 +37,7 @@ export default async function LearningsPage() {
 
   return (
     <main>
-      <PageHeader back="/" backLabel="Decisions" eyebrow="Lessons ledger" title="Learnings">
+      <PageHeader back="/canvas" backLabel="Canvas" eyebrow="Lessons ledger" title="Learnings">
         <span className="text-xs text-slate-500">{lessons.length} accepted lessons · auto-learned live, vetoed here · compiled into the cards&apos; domain layer</span>
       </PageHeader>
 

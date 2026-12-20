@@ -11,6 +11,7 @@ import { deriveCardImpact, type ChangeNote } from '@/lib/change-orders'
 import type { ContractV2 } from '@/lib/emit-v2'
 import { Pill, REVIEW_STATE_TONE } from '@/components/pill'
 import { PageHeader } from '@/components/page-header'
+import { canvasHref } from '@/lib/canvas/slim'
 import { VisionPoller } from '@/components/vision-poller'
 import { ProgressTracker, NextStep } from '@/components/progress-tracker'
 import Link from 'next/link'
@@ -266,7 +267,7 @@ export default async function ProjectPage({
           run phases, sheet gates and drift stay current without a manual reload. Skips refresh
           while typing; pauses when the tab is hidden. */}
       <VisionPoller everyMs={15000} />
-      <PageHeader back="/projects" backLabel="Projects" eyebrow={project.client || undefined} title={project.name}>
+      <PageHeader back={canvasHref(id)} backLabel="Canvas" eyebrow={project.client || undefined} title={project.name}>
         <Link href={'/projects/' + id + '/canvas'} className="btn-primary">
           Designer Canvas
         </Link>

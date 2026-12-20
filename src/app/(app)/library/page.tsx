@@ -23,7 +23,7 @@ export default async function LibraryPage() {
 
   return (
     <main>
-      <PageHeader back="/" backLabel="Decisions" eyebrow="Barnhaus library" title="Component library">
+      <PageHeader back="/canvas" backLabel="Canvas" eyebrow="Barnhaus library" title="Component library">
         <span className="text-xs text-slate-500">
           what exists to pull from — pre-plan component pulls here before the cards run
         </span>

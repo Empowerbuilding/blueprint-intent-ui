@@ -10,6 +10,7 @@ import { buildAndEmit, buildV2 } from '@/lib/emit-core'
 import { WORKER_MODEL_DEFAULT } from '@/lib/context-pack'
 import { loadModelRules } from '@/lib/model-rules'
 import { PageHeader } from '@/components/page-header'
+import { canvasHref } from '@/lib/canvas/slim'
 import { ContractPackage, type PackageBuilder, type PackageCard, type PackageRoom } from '@/components/contract-package'
 import { ContractInspector, type PinnedStandardDetail } from '@/components/contract-inspector'
 import { setProjectProcess } from '@/app/actions'
@@ -458,7 +459,8 @@ export default async function EmitPage({
   return (
     <main>
       <UnsavedGuard />
-      <PageHeader back={`/projects/${id}`} backLabel={project.name} title="Lock & Emit" />
+      {/* the canvas is home: every page reached from it leads straight back to it (20 December 2026) */}
+      <PageHeader back={canvasHref(id)} backLabel="Canvas" eyebrow={project.name} title="Lock & Emit" />
 
       <div className="app-container py-8 max-w-3xl space-y-8">
         {error && (

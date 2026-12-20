@@ -88,7 +88,7 @@ export default async function InboxPage() {
 
   return (
     <main>
-      <PageHeader eyebrow="What needs a human decision" title="Decisions">
+      <PageHeader back="/canvas" backLabel="Canvas" eyebrow="What needs a human decision" title="Decisions">
         <Link href="/projects" className="btn-secondary">
           All projects
         </Link>
