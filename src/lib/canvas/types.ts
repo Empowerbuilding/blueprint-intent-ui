@@ -106,6 +106,43 @@ export interface RoomCanvasEntry {
   roomVersion?: string
   /** Contract v2.1: per-view panels (v30+ sheets) — powers view chips + zoom-to-region. */
   views?: SheetView[]
+  /** Order 2 (redraw2): latest room change outcome from outlines/change_log/latest/<room>.json. */
+  change?: RoomChangeSummary | null
+}
+
+export type CanvasRoom = RoomCanvasEntry
+
+export type ChangeState = 'done' | 'not_done' | 'in_work'
+
+export interface CanvasPictureInput {
+  name: string
+  mimeType: string
+  dataBase64: string
+}
+
+export interface ChecksSnap {
+  state: 'pass' | 'open' | 'fail' | 'not drawn' | string
+  open_walls: number
+  open_views: number
+  pic_pass: number
+  pic_fail: number
+  pic_not_checked: number
+  failing_walls: string[]
+}
+
+export interface RoomChangeSummary {
+  requestId?: string
+  state: ChangeState
+  via?: 'rules' | 'edit_session' | 'new_part' | 'forwarder_limit' | string
+  redrawn?: boolean
+  instruction?: string
+  reason?: string
+  pictureCount?: number
+  checksBefore?: ChecksSnap | null
+  checksAfter?: ChecksSnap | null
+  sheetFile?: string
+  roomVersion?: string
+  updatedAt?: string
 }
 
 export interface TunableSetting {
@@ -168,13 +205,36 @@ export interface EngineHealth {
   timestamp: string
 }
 
+/** POST /api/redraw (request shape) */
+export interface RedrawRequest {
+  roomId: string
+  specUpdates: Record<string, number | string>
+  /** v2.2 alias — sent alongside specUpdates until the canonical name is confirmed. */
+  spec?: Record<string, number | string>
+  /** Free-text "tell it what to change" note — engine should honor if present. */
+  instruction?: string
+  updateComposite?: boolean
+  pictures?: CanvasPictureInput[]
+  requestedBy?: string
+  projectId?: string
+}
+
 /** POST /api/redraw (success shape) */
 export interface RedrawResponse {
   ok: boolean
   roomId: string
   sheetFile: string
+  roomVersion?: string
   renderMs: number
   updatedRoom: RoomCanvasEntry
+  redrawn?: boolean
+  specUpdatesNotApplied?: string[]
+  changeState?: ChangeState
+  reason?: string
+  requestId?: string
+  checksBefore?: ChecksSnap | null
+  checksAfter?: ChecksSnap | null
+  logTail?: string
 }
 
 /** POST /api/redraw-pattern (success shape) */

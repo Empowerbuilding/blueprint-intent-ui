@@ -4,6 +4,8 @@
 // (INTENT-CANVAS-TAB-SCOPE.md §1) — every caller must handle the
 // offline case gracefully. Never import from client components.
 
+import type { CanvasPictureInput } from './types'
+
 const ENGINE_URL = (process.env.CANVAS_ENGINE_URL || 'http://127.0.0.1:8787').replace(/\/+$/, '')
 const ENGINE_SECRET = process.env.CANVAS_ENGINE_SECRET || ''
 
@@ -89,10 +91,21 @@ export function engineRedraw(body: {
   /** Free-text "tell it what to change" note — engine should honor if present. */
   instruction?: string
   updateComposite?: boolean
+  pictures?: CanvasPictureInput[]
+  requestedBy?: string
 },
 projectId?: string,
 ): Promise<EngineResult<Record<string, unknown>>> {
-  return engineFetch<Record<string, unknown>>(withProject('/api/redraw', projectId), { method: 'POST', body, timeoutMs: 20000 })
+  const payload: Record<string, unknown> = {
+    roomId: body.roomId,
+    specUpdates: body.specUpdates,
+    ...(body.spec !== undefined ? { spec: body.spec } : {}),
+    ...(body.instruction !== undefined ? { instruction: body.instruction } : {}),
+    ...(body.updateComposite !== undefined ? { updateComposite: body.updateComposite } : {}),
+    ...(body.pictures !== undefined ? { pictures: body.pictures } : {}),
+    ...(body.requestedBy !== undefined ? { requestedBy: body.requestedBy } : {}),
+  }
+  return engineFetch<Record<string, unknown>>(withProject('/api/redraw', projectId), { method: 'POST', body: payload, timeoutMs: 55000 })
 }
 
 /** GET /api/drawing-contract — the drawing contract: stages, room bindings, engines, gates. */

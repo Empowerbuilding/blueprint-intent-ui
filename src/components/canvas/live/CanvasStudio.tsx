@@ -14,7 +14,10 @@ import { Pill } from '@/components/pill'
 import { BuildingShellView, type BuildingShellViewProps } from '@/components/canvas/BuildingShellView'
 import {
   sheetSrc,
+  type CanvasPictureInput,
+  type ChangeState,
   type EditableSpecField,
+  type RedrawResponse,
   type RoomCanvasEntry,
   type RoomStatus,
   type SheetView,
@@ -37,6 +40,190 @@ export type ProjectOption = {
   client?: string
   status?: string
 }
+
+// ---- Order 2 (redraw2): Change box helpers (honest notices, pictures, latest outcome) ----
+
+export const MAX_CHANGE_PICTURES = 4
+export const MAX_PICTURES_BASE64_BYTES = 13_981_016
+export const MAX_PICTURES_DECODED_BYTES = 10 * 1024 * 1024
+const ALLOWED_PICTURE_MIMES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp'])
+const ALLOWED_PICTURE_EXT_RE = /\.(png|jpe?g|webp)$/i
+const HAS_PICTURE_EXT_RE = /\.[a-z0-9]+$/i
+
+export function inferPictureMimeType(name: string, rawMime: string): string | null {
+  const lowerName = name.trim().toLowerCase()
+  const mime = rawMime.trim().toLowerCase()
+  if (HAS_PICTURE_EXT_RE.test(lowerName) && !ALLOWED_PICTURE_EXT_RE.test(lowerName)) {
+    return null
+  }
+  if (mime) {
+    if (!ALLOWED_PICTURE_MIMES.has(mime)) return null
+    return mime === 'image/jpg' ? 'image/jpeg' : mime
+  }
+  if (lowerName.endsWith('.png')) return 'image/png'
+  if (lowerName.endsWith('.webp')) return 'image/webp'
+  if (lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg')) return 'image/jpeg'
+  return null
+}
+
+export function parseDataUrlBase64(dataUrl: string): string {
+  return dataUrl.replace(/^data:[^,]*;base64,/i, '').replace(/\s+/g, '')
+}
+
+export function decodedBase64ByteLength(b64: string): number {
+  const clean = b64.replace(/\s+/g, '')
+  if (!clean) return 0
+  const pad = clean.endsWith('==') ? 2 : clean.endsWith('=') ? 1 : 0
+  return Math.max(0, Math.floor((clean.length * 3) / 4) - pad)
+}
+
+export function canSubmitRedraw(opts: {
+  isLocked: boolean
+  busy: boolean
+  dirtyKeyCount: number
+  instruction: string
+  pictureCount: number
+}): boolean {
+  return (
+    !opts.isLocked &&
+    !opts.busy &&
+    (opts.dirtyKeyCount > 0 || opts.instruction.trim().length > 0 || opts.pictureCount > 0)
+  )
+}
+
+export interface RedrawNoticeInput {
+  redrawn?: boolean
+  changeState?: ChangeState
+  reason?: string
+  renderMs?: number
+  specUpdatesNotApplied?: string[]
+}
+
+export function buildRedrawNotice(res: RedrawNoticeInput): {
+  tone: 'green' | 'gold' | 'red'
+  text: string
+} {
+  const reason = typeof res.reason === 'string' ? res.reason.trim() : ''
+  const msSuffix =
+    typeof res.renderMs === 'number' && res.renderMs > 0 ? ` (${Math.round(res.renderMs)}ms)` : ''
+
+  if (res.changeState === 'in_work') {
+    const body = reason
+      ? /^in\s+work\s*:/i.test(reason)
+        ? reason
+        : `In work: ${reason}`
+      : 'In work: queued for edit session.'
+    return { tone: 'gold', text: body }
+  }
+
+  if (res.changeState === 'not_done') {
+    const body = reason
+      ? /^not\s+done\s*:/i.test(reason)
+        ? reason
+        : `Not done: ${reason}`
+      : 'Not done: change was not applied.'
+    return { tone: 'red', text: body }
+  }
+
+  if (res.changeState === 'done') {
+    if (reason) {
+      const body = /^done\s*:/i.test(reason) ? reason : `Done: ${reason}`
+      return { tone: 'green', text: `${body}${res.redrawn === false ? '' : msSuffix}` }
+    }
+    if (res.redrawn === true) {
+      return {
+        tone: 'green',
+        text: `Done — Sheet redrawn in ${Math.round(res.renderMs ?? 0)}ms.`,
+      }
+    }
+    return { tone: 'green', text: 'Done.' }
+  }
+
+  if (res.redrawn === false) {
+    const skipped = Array.isArray(res.specUpdatesNotApplied)
+      ? res.specUpdatesNotApplied.filter((k) => typeof k === 'string' && k.trim().length > 0)
+      : []
+    if (skipped.length > 0) {
+      return {
+        tone: 'gold',
+        text: `No change drawn — sheet unchanged (${skipped.join(', ')} not applied).`,
+      }
+    }
+    return {
+      tone: 'gold',
+      text: reason || 'No change drawn — sheet unchanged.',
+    }
+  }
+
+  if (res.redrawn === true) {
+    if (reason) {
+      return { tone: 'green', text: `Done: ${reason}${msSuffix}` }
+    }
+    return {
+      tone: 'green',
+      text: `Sheet redrawn in ${Math.round(res.renderMs ?? 0)}ms.`,
+    }
+  }
+
+  return {
+    tone: 'green',
+    text: reason ? `Done: ${reason}${msSuffix}` : `Change applied${msSuffix}.`,
+  }
+}
+
+export function shouldClearRedrawInputs(res: {
+  redrawn?: boolean
+  changeState?: ChangeState
+}): boolean {
+  if (res.changeState === 'done' || res.changeState === 'in_work') return true
+  if (res.changeState === 'not_done') return false
+  return res.redrawn !== false
+}
+
+export function formatChangeStateLabel(state?: ChangeState | string): string {
+  if (state === 'done') return 'Done'
+  if (state === 'not_done') return 'Not done'
+  if (state === 'in_work') return 'In work'
+  return String(state || 'Updated')
+}
+
+export function changeStateTone(state?: ChangeState | string): 'green' | 'red' | 'gold' {
+  if (state === 'done') return 'green'
+  if (state === 'not_done') return 'red'
+  return 'gold'
+}
+
+export function formatOutcomeTimestamp(iso?: string): string {
+  if (!iso || typeof iso !== 'string') return ''
+  return iso
+    .trim()
+    .replace('T', ' ')
+    .replace(/\.\d+Z$/, ' UTC')
+    .replace(/Z$/, ' UTC')
+}
+
+function readFileAsPictureInput(file: File): Promise<CanvasPictureInput> {
+  return new Promise((resolve, reject) => {
+    const mimeType = inferPictureMimeType(file.name, file.type || '')
+    if (!mimeType) {
+      reject(new Error(`Unsupported image "${file.name}" (use PNG, JPG, or WEBP).`))
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      const raw = typeof reader.result === 'string' ? reader.result : ''
+      const dataBase64 = parseDataUrlBase64(raw)
+      if (!dataBase64) {
+        reject(new Error(`Picture "${file.name}" was empty.`))
+        return
+      }
+      resolve({ name: file.name, mimeType, dataBase64 })
+    }
+    reader.onerror = () => reject(new Error(`Could not read "${file.name}".`))
+    reader.readAsDataURL(file)
+  })
+}
+// ---- End Order 2 change box helpers ----
 
 const INSPECTOR_TABS: Array<{ key: InspectorTab; label: string }> = [
   { key: 'spec', label: 'Spec Controls' },
@@ -119,6 +306,7 @@ export function CanvasStudio({
   const [hoveredEl, setHoveredEl] = useState<string | null>(null)
   const [selectedEl, setSelectedEl] = useState<VectorElement | null>(null)
   const [instruction, setInstruction] = useState('')
+  const [pictures, setPictures] = useState<CanvasPictureInput[]>([])
 
   // Spec editing
   const [specDraft, setSpecDraft] = useState<Record<string, number | string>>({})
@@ -143,6 +331,8 @@ export function CanvasStudio({
   const stageRef = useRef<HTMLDivElement | null>(null)
   const imgRef = useRef<HTMLImageElement | null>(null)
   const dragRef = useRef<{ x: number; y: number; panX: number; panY: number; armed: boolean } | null>(null)
+  const pictureInputRef = useRef<HTMLInputElement | null>(null)
+  const lastRoomIdRef = useRef<string | null>(null)
 
   // ---- data loading -------------------------------------------------------
 
@@ -251,8 +441,15 @@ export function CanvasStudio({
     setSelectedEl(null)
     setViewId(null)
     setSheetNat(null)
-    setNotice(null)
     setFocusSpecKey(null)
+    const nextRoomId = activeRoom?.id ?? null
+    if (lastRoomIdRef.current !== nextRoomId) {
+      lastRoomIdRef.current = nextRoomId
+      setNotice(null)
+      setInstruction('')
+      setPictures([])
+      if (pictureInputRef.current) pictureInputRef.current.value = ''
+    }
   }, [activeRoom])
 
   // ---- freeze lock --------------------------------------------------------
@@ -270,52 +467,128 @@ export function CanvasStudio({
     })
   }, [specDraft, activeRoom])
 
+  const canRedraw = canSubmitRedraw({
+    isLocked: roomLocked,
+    busy: redrawing || lockBusy,
+    dirtyKeyCount: dirtyKeys.length,
+    instruction,
+    pictureCount: pictures.length,
+  })
+
+  const handlePictureFiles = useCallback(
+    async (fileList: FileList | null) => {
+      const files = fileList ? Array.from(fileList) : []
+      if (pictureInputRef.current) pictureInputRef.current.value = ''
+      if (files.length === 0 || roomLocked || redrawing || lockBusy) return
+
+      const remaining = MAX_CHANGE_PICTURES - pictures.length
+      if (remaining <= 0) {
+        setNotice({ tone: 'red', text: `At most ${MAX_CHANGE_PICTURES} pictures can be attached to a change.` })
+        return
+      }
+      const selected = files.slice(0, remaining)
+      const truncated = files.length > remaining
+
+      try {
+        const loaded = await Promise.all(selected.map(readFileAsPictureInput))
+        const allPics = [...pictures, ...loaded]
+        const totalBase64 = allPics.reduce((sum, p) => sum + p.dataBase64.length, 0)
+        const totalDecoded = allPics.reduce((sum, p) => sum + decodedBase64ByteLength(p.dataBase64), 0)
+        if (totalBase64 > MAX_PICTURES_BASE64_BYTES || totalDecoded > MAX_PICTURES_DECODED_BYTES) {
+          setNotice({ tone: 'red', text: 'Attached pictures exceed the 10 MB limit — choose smaller images.' })
+          return
+        }
+        setPictures((prev) => [...prev, ...loaded].slice(0, MAX_CHANGE_PICTURES))
+        if (truncated) {
+          setNotice({
+            tone: 'gold',
+            text: `At most ${MAX_CHANGE_PICTURES} pictures allowed — kept the first ${MAX_CHANGE_PICTURES}.`,
+          })
+        }
+      } catch (err) {
+        setNotice({
+          tone: 'red',
+          text: err instanceof Error ? err.message : 'Could not read picture.',
+        })
+      }
+    },
+    [pictures, roomLocked, redrawing, lockBusy],
+  )
+
   const redraw = useCallback(async () => {
-    if (!activeRoom || (dirtyKeys.length === 0 && instruction.trim() === '') || redrawing) return
+    if (!activeRoom || !canRedraw) return
+    const targetRoomId = activeRoom.id
     setRedrawing(true)
     setNotice(null)
     try {
       const dirtySpec = Object.fromEntries(dirtyKeys.map((k) => [k, specDraft[k]]))
+      const trimmedInstruction = instruction.trim()
+      const sentPicturesCount = pictures.length
       const res = await fetch('/api/canvas/redraw', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          roomId: activeRoom.id,
+          roomId: targetRoomId,
           specUpdates: dirtySpec,
           // v2.2 alias — send both until the canonical field name is confirmed.
           spec: dirtySpec,
-          ...(instruction.trim() ? { instruction: instruction.trim() } : {}),
+          ...(trimmedInstruction ? { instruction: trimmedInstruction } : {}),
+          ...(sentPicturesCount > 0 ? { pictures } : {}),
           ...(projectId ? { projectId } : {}),
         }),
       })
-      const json = (await res.json()) as {
-        ok?: boolean
-        renderMs?: number
+      const json = (await res.json()) as Partial<RedrawResponse> & {
         error?: string
         code?: string
-        updatedRoom?: RoomCanvasEntry
       }
-      if (res.ok && json.ok && json.updatedRoom) {
-        const updated = json.updatedRoom
-        setState((s) =>
-          s ? { ...s, rooms: s.rooms.map((r) => (r.id === updated.id ? updated : r)) } : s,
-        )
-        setNotice({
-          tone: 'green',
-          text: `Sheet redrawn in ${Math.round(json.renderMs ?? 0)}ms.`,
-        })
-        setInstruction('')
+      if (res.ok && json.ok) {
+        if (json.updatedRoom) {
+          const updated: RoomCanvasEntry =
+            json.updatedRoom.change || !json.changeState
+              ? json.updatedRoom
+              : {
+                  ...json.updatedRoom,
+                  change: {
+                    requestId: json.requestId,
+                    state: json.changeState,
+                    redrawn: json.redrawn,
+                    instruction: trimmedInstruction || undefined,
+                    reason: json.reason,
+                    pictureCount: sentPicturesCount,
+                    checksBefore: json.checksBefore,
+                    checksAfter: json.checksAfter,
+                    updatedAt: new Date().toISOString(),
+                  },
+                }
+          setState((s) =>
+            s ? { ...s, rooms: s.rooms.map((r) => (r.id === updated.id ? updated : r)) } : s,
+          )
+        }
+        if (lastRoomIdRef.current === targetRoomId) {
+          setNotice(buildRedrawNotice(json))
+          if (shouldClearRedrawInputs(json)) {
+            setInstruction('')
+            setPictures([])
+            if (pictureInputRef.current) pictureInputRef.current.value = ''
+          }
+        }
       } else if (json.code === 'room_frozen') {
-        setNotice({ tone: 'gold', text: 'Room is freeze-locked — unlock it below the spec controls first.' })
+        if (lastRoomIdRef.current === targetRoomId) {
+          setNotice({ tone: 'gold', text: 'Room is freeze-locked — unlock it below the spec controls first.' })
+        }
       } else {
-        setNotice({ tone: 'red', text: json.error || `Redraw failed (${res.status})` })
+        if (lastRoomIdRef.current === targetRoomId) {
+          setNotice({ tone: 'red', text: json.error || `Redraw failed (${res.status})` })
+        }
       }
     } catch {
-      setNotice({ tone: 'red', text: 'Redraw request failed — engine unreachable?' })
+      if (lastRoomIdRef.current === targetRoomId) {
+        setNotice({ tone: 'red', text: 'Redraw request failed — engine unreachable?' })
+      }
     } finally {
       setRedrawing(false)
     }
-  }, [activeRoom, dirtyKeys, specDraft, instruction, redrawing, projectId])
+  }, [activeRoom, canRedraw, dirtyKeys, specDraft, instruction, pictures, projectId])
 
   // ---- engine-side room lock (contract v2) --------------------------------
 
@@ -971,9 +1244,33 @@ export function CanvasStudio({
                 value={instruction}
                 onChange={(e) => setInstruction(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') void redraw()
+                  if (e.key === 'Enter' && canRedraw) void redraw()
                 }}
               />
+              <input
+                ref={pictureInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                multiple
+                className="hidden"
+                disabled={roomLocked || redrawing || lockBusy || pictures.length >= MAX_CHANGE_PICTURES}
+                onChange={(e) => void handlePictureFiles(e.target.files)}
+              />
+              <button
+                type="button"
+                className="btn-secondary text-xs shrink-0"
+                disabled={roomLocked || redrawing || lockBusy || pictures.length >= MAX_CHANGE_PICTURES}
+                onClick={() => pictureInputRef.current?.click()}
+                title={
+                  roomLocked
+                    ? 'Unlock this room to attach pictures'
+                    : pictures.length >= MAX_CHANGE_PICTURES
+                      ? `Maximum ${MAX_CHANGE_PICTURES} pictures attached`
+                      : `Attach up to ${MAX_CHANGE_PICTURES} pictures (PNG, JPG, WEBP)`
+                }
+              >
+                {pictures.length > 0 ? `+ Pic (${pictures.length}/${MAX_CHANGE_PICTURES})` : '+ Picture'}
+              </button>
               {activeRoom?.status === 'approved' ? (
                 <div className="flex items-center gap-2 shrink-0">
                   <span className="text-xs font-semibold text-emerald-400 bg-emerald-950/60 border border-emerald-800/80 px-2.5 py-1 rounded-md">
@@ -1011,7 +1308,7 @@ export function CanvasStudio({
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     className="btn-primary shrink-0"
-                    disabled={(dirtyKeys.length === 0 && instruction.trim() === '') || redrawing}
+                    disabled={!canRedraw}
                     onClick={() => void redraw()}
                     title="Re-render the sheet (spec changes + your note)"
                   >
@@ -1028,6 +1325,68 @@ export function CanvasStudio({
                 </div>
               )}
             </div>
+            {pictures.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5" data-testid="change-picture-chips">
+                {pictures.map((pic, idx) => (
+                  <span
+                    key={`${pic.name}-${idx}`}
+                    className="inline-flex items-center gap-1 rounded-md border border-bh-border bg-slate-900/70 px-2 py-0.5 text-[11px] text-slate-200"
+                  >
+                    <span className="max-w-[180px] truncate" title={pic.name}>
+                      {pic.name}
+                    </span>
+                    <button
+                      type="button"
+                      className="ml-0.5 text-slate-400 hover:text-rose-400 font-semibold leading-none"
+                      disabled={roomLocked || redrawing || lockBusy}
+                      onClick={() => setPictures((prev) => prev.filter((_, i) => i !== idx))}
+                      aria-label={`Remove ${pic.name}`}
+                      title={`Remove ${pic.name}`}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            {activeRoom?.change && (
+              <div
+                className="rounded-lg border border-bh-border bg-slate-950/60 px-3 py-2 text-xs flex flex-col gap-1"
+                data-testid="room-latest-outcome"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-medium text-slate-400">Latest outcome</span>
+                  <Pill tone={changeStateTone(activeRoom.change.state)}>
+                    {formatChangeStateLabel(activeRoom.change.state)}
+                  </Pill>
+                  {(activeRoom.change.pictureCount ?? 0) > 0 && (
+                    <span className="text-[11px] text-slate-400">
+                      {activeRoom.change.pictureCount === 1
+                        ? '1 picture'
+                        : `${activeRoom.change.pictureCount} pictures`}
+                    </span>
+                  )}
+                  {activeRoom.change.updatedAt && (
+                    <time
+                      dateTime={activeRoom.change.updatedAt}
+                      className="ml-auto text-[11px] text-slate-500"
+                    >
+                      {formatOutcomeTimestamp(activeRoom.change.updatedAt)}
+                    </time>
+                  )}
+                </div>
+                {activeRoom.change.instruction && (
+                  <div className="text-slate-200 break-words">
+                    “{activeRoom.change.instruction}”
+                  </div>
+                )}
+                {activeRoom.change.reason && (
+                  <div className="text-slate-400 break-words">
+                    {activeRoom.change.reason}
+                  </div>
+                )}
+              </div>
+            )}
           </section>
 
           {/* right: inspector */}
