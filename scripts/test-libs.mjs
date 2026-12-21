@@ -6,7 +6,8 @@ import { describeRule, describeScope, ruleToFields, fieldsToRule, keyFromDescrip
 import { roomNameMatches, runMathGate } from '../src/lib/rules.ts'
 import { sameElements, annotateMath, annotateVision } from '../src/lib/check-exceptions.ts'
 import { deterministicDimensionCheck } from '../src/lib/dimension-check.ts'
-import { DECISION_SOURCES, normaliseRole, suggestKind, suggestNeeds2d, suggestRole, suggestSheetGroup } from '../src/lib/vocab.ts'
+import { DECISION_SOURCES, isSiteSection, normaliseRole, suggestKind, suggestNeeds2d, suggestRole, suggestSheetGroup } from '../src/lib/vocab.ts'
+import { approvalAsked, approvalCheck, canvasLook } from '../src/lib/emit-approval-check.ts'
 import { SOURCE_MAP, buildContractV2, contractSha, validateContractV2 } from '../src/lib/emit-v2.ts'
 import { UNREVIEWED, addedEntrySource, addedFolderSource, adoptRoles, adoptUnreviewed, adoptedRoleSource, changedFolderSource, changedPaletteSource, changedRoleSource, changedTextSource, checkText, colourChannel, folderPath, listEntry, missingNumbers, numberSource, roleName, roleNames, ruleFolders, ruleLists, ruleNumbers, rulePalette, ruleRoles, ruleTexts, sameEntry, sameFolder } from '../src/lib/model-rules.ts'
 import { contentOfV1, contentOfV2, sameAsBeingWritten, sameAsEmitted } from '../src/lib/emit-same.ts'
@@ -1001,5 +1002,178 @@ eq('brief: a Draft 1 core set or Custom contract is titled for it and lists its 
 eq('brief: a Custom contract with a room names it', (() => { const b = pkgBrief({ ...pkgBase, process: 'custom', selected_sheet_cards: [], selected_builders: ['builder-interior-room-3d'], selected_rooms: ['101'], pinned_standards: [] }); return [b[0], b.some((l) => l === '- 101 101'), b.some((l) => l.includes('builder-interior-room-3d'))] })(), ['# Example — Custom Contract (BRIEF)', true, true])
 eq('brief: builders added to a playbook contract are listed under their own heading', [pkgBriefAdded[0], pkgBriefAdded.some((l) => l.startsWith('## Builders added to this contract')), pkgBriefAdded.some((l) => l.includes('builder-hybrid-framing-check')), pkgBriefAdded.some((l) => l.startsWith('## Package'))], ['# Example — D2 Intent Contract (BRIEF)', true, true, false])
 eq('emit-same: another package is another contract; the same package is the same', [sameAsEmitted({ ...EROW, intent_json: pkgBase }, { ...pkgBase, process: 'custom', selected_sheet_cards: ['a100'], selected_builders: [], selected_rooms: [], pinned_standards: [] }, E2next, null), sameAsEmitted({ ...EROW, intent_json: pkgD1 }, { ...pkgD1, project: { ...pkgD1.project, emitted_version: 9, emitted_at: 'later' } }, E2next, null), sameAsEmitted({ ...EROW, intent_json: pkgD1 }, { ...pkgD1, selected_builders: [] }, E2next, null)], [false, true, false])
+
+
+// ---- SITE (A100.2 Site Plan) vocabulary, emission & C4 approval gate (sitecanvas1-app) ----
+eq('site: isSiteSection detects SITE section code or site role', [
+  isSiteSection('SITE'),
+  isSiteSection(' site '),
+  isSiteSection('S1', 'site'),
+  isSiteSection('S1', ' SITE '),
+  isSiteSection('103', 'kitchen'),
+  isSiteSection('HOUSE', null),
+], [true, true, true, true, false, false])
+
+eq('site: suggestNeeds2d returns true for explicit SITE section code while preserving HOUSE and generic Site / Exterior', [
+  suggestNeeds2d('Site Plan (A100.2)', 'SITE'),
+  suggestNeeds2d('A100.2 — Site Plan', ' site '),
+  suggestNeeds2d('House-Level (global)', 'HOUSE'),
+  suggestNeeds2d('Site / Exterior', 'S1'),
+  suggestNeeds2d('Site / Exterior', 'B18'),
+], [true, true, false, false, false])
+
+{
+  const siteCanvasApproved = {
+    approved: true,
+    roomVersion: 'v4',
+    sheet_url: '/api/canvas/sheets/site_a100_2_v4.png',
+    spec: { driveway_width_ft: 16 },
+  }
+  const siteRoom = vRoom('rsite', 'SITE', 'Site Plan (A100.2)', {
+    role: 'site',
+    needs_2d: true,
+    level: null,
+    sheet_group: null,
+    model_state: null,
+    canvas: siteCanvasApproved,
+  })
+  const room114 = vRoom('r114', '114', 'Master Bath', {
+    role: 'primary-bath',
+    needs_2d: true,
+    level: 'Level 1',
+    sheet_group: 'primary bath',
+    model_state: { scanned_at: '2026-12-20T20:00:00Z' },
+    canvas: { approved: true, roomVersion: 'v2', sheet_url: '/api/canvas/sheets/114_v2.png', spec: {} },
+  })
+  const houseR = vRoom('rh', 'HOUSE', 'House-Level (global)')
+  const siteDecs = [
+    vDec('dsite', 'rsite', 'driveway', '16ft crushed granite loop', 'site.modify'),
+    vDec('dhouse_site', 'rh', 'fencing', 'Perimeter ranch fence', 'site.fence'),
+    vDec('d114', 'r114', 'vanity', '72in double vanity', 'plumbing.place'),
+  ]
+
+  // 1) SITE ticked alone & canvas-approved -> ok: true, valid, zero bogus noLevel/noGroup/scanned_at warnings
+  const siteOnly = buildContractV2({
+    ...base,
+    rooms: [siteRoom, room114, houseR],
+    decisions: siteDecs,
+    redlines: [],
+    opens: [],
+    images: [],
+    selectedRooms: ['SITE'],
+  })
+  eq('site v2: standalone SITE ticked & canvas-approved emits cleanly with zero interior warnings', [
+    siteOnly.ok,
+    validateContractV2(siteOnly.contract, KINDS),
+    siteOnly.warnings,
+    siteOnly.contract.selected_rooms,
+  ], [true, [], [], ['SITE']])
+
+  const emittedSite = siteOnly.contract.rooms.find((r) => r.section_code === 'SITE')
+  const unticked114 = siteOnly.contract.rooms.find((r) => r.section_code === '114')
+  eq('site v2: SITE room carries in_emission true, canvas.approved true, and keeps SITE work items while HOUSE site.* stays in contract.site', [
+    emittedSite.in_emission,
+    emittedSite.canvas?.approved,
+    emittedSite.work_items.map((w) => [w.kind, w.room, w.acceptance.includes('match locked sheet v4')]),
+    siteOnly.contract.site.work_items.map((w) => [w.kind, w.room]),
+    unticked114.in_emission,
+    unticked114.work_items.length,
+  ], [
+    true,
+    true,
+    [['site.modify', 'SITE', true]],
+    [['site.fence', 'HOUSE']],
+    false,
+    0,
+  ])
+
+  // 2) SITE + interior rooms all ticked -> still zero bogus SITE warnings; if interior rooms lack level/group, summary warning count is not skewed by SITE
+  const allWithLevels = buildContractV2({
+    ...base,
+    rooms: [siteRoom, room114, houseR],
+    decisions: siteDecs,
+    redlines: [],
+    opens: [],
+    images: [],
+    selectedRooms: ['114', 'SITE'],
+  })
+  eq('site v2: SITE + interior room with level/group emits with zero warnings', [
+    allWithLevels.ok,
+    allWithLevels.warnings,
+    allWithLevels.contract.selected_rooms,
+  ], [true, [], ['114', 'SITE']])
+
+  const ungroupedInterior = vRoom('r115', '115', 'Pantry', {
+    role: 'pantry',
+    needs_2d: true,
+    level: null,
+    sheet_group: null,
+    model_state: { scanned_at: '2026-12-20T20:00:00Z' },
+  })
+  const allWithoutInteriorLevels = buildContractV2({
+    ...base,
+    rooms: [siteRoom, ungroupedInterior, houseR],
+    decisions: [],
+    redlines: [],
+    opens: [],
+    images: [],
+  })
+  eq('site v2: SITE does not skew emittedRoomsCount for all-interior noLevel/noGroup summary warnings', allWithoutInteriorLevels.warnings, [
+    'No room carries a level, so floors and ceilings are compiled as one phase for the whole house.',
+    'No room has a sheet group yet, so the sheets are compiled as one phase and the interior sheets are not split by room group.',
+  ])
+
+  // 3) SITE unticked (selectedRooms: ['114']) -> SITE has in_emission: false, and unapproved SITE does NOT block approvalCheck when in_package: false
+  const siteUnticked = buildContractV2({
+    ...base,
+    rooms: [{ ...siteRoom, canvas: null }, room114, houseR],
+    decisions: siteDecs,
+    redlines: [],
+    opens: [],
+    images: [],
+    selectedRooms: ['114'],
+  })
+  eq('site v2: unticked SITE has in_emission false and selected_rooms excludes SITE', [
+    siteUnticked.ok,
+    validateContractV2(siteUnticked.contract, KINDS),
+    siteUnticked.contract.selected_rooms,
+    siteUnticked.contract.rooms.find((r) => r.section_code === 'SITE')?.in_emission,
+    siteUnticked.contract.rooms.find((r) => r.section_code === 'SITE')?.work_items.length,
+  ], [true, [], ['114'], false, 0])
+
+  const asked = approvalAsked({ key: 'd1_to_d2', title: 'Draft 1 to Draft 2' })
+  const look114Only = canvasLook({
+    project_id: 'p1',
+    rooms: [
+      { id: 'SITE', code: 'A100.2', name: 'A100.2 — Site Plan', status: 'draft' },
+      { id: '114', code: 'RM 114', name: 'Master Bath', status: 'approved' },
+    ],
+  }, 'p1')
+  const checkSiteUnticked = approvalCheck([
+    { section_code: 'SITE', name: 'Site Plan (A100.2)', needs_2d: true, review_state: 'confirmed', in_package: false },
+    { section_code: '114', name: 'Master Bath', needs_2d: true, review_state: '2d_approved', in_package: true },
+  ], asked, look114Only)
+  eq('site approval: unapproved SITE does NOT block approvalCheck when unticked (in_package: false)', [
+    checkSiteUnticked.ready,
+    checkSiteUnticked.waiting,
+  ], [true, []])
+
+  // 4) SITE ticked (selectedRooms: ['SITE']) without canvas approval -> approvalCheck refuses naming SITE
+  const checkSiteUnapprovedBoard = approvalCheck([
+    { section_code: 'SITE', name: 'Site Plan (A100.2)', needs_2d: true, review_state: 'confirmed', in_package: true },
+  ], asked, look114Only)
+  eq('site approval: ticked SITE without board+canvas approval refuses naming SITE', [
+    checkSiteUnapprovedBoard.ready,
+    checkSiteUnapprovedBoard.waiting.map((w) => [w.section_code, w.reason]),
+  ], [false, [['SITE', 'board']]])
+
+  const checkSiteUnapprovedCanvas = approvalCheck([
+    { section_code: 'SITE', name: 'Site Plan (A100.2)', needs_2d: true, review_state: '2d_approved', in_package: true },
+  ], asked, look114Only)
+  eq('site approval: ticked SITE agreed on board but draft on canvas refuses naming SITE', [
+    checkSiteUnapprovedCanvas.ready,
+    checkSiteUnapprovedCanvas.waiting.map((w) => [w.section_code, w.reason]),
+  ], [false, [['SITE', 'sheet_not_approved']]])
+}
 
 process.exit(fails ? 1 : 0)

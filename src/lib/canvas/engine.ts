@@ -70,8 +70,13 @@ export function engineHealth(): Promise<EngineResult<Record<string, unknown>>> {
 }
 
 /** GET /api/state — full StudioStateV16. Phase 1b: optional per-project scoping. */
-export function engineState(projectId?: string): Promise<EngineResult<Record<string, unknown>>> {
-  return engineFetch<Record<string, unknown>>(withProject('/api/state', projectId), { timeoutMs: 10000 })
+export function engineState(
+  projectId?: string,
+  opts?: { timeoutMs?: number },
+): Promise<EngineResult<Record<string, unknown>>> {
+  return engineFetch<Record<string, unknown>>(withProject('/api/state', projectId), {
+    timeoutMs: opts?.timeoutMs ?? 10000,
+  })
 }
 
 /** GET /intent_3stage_state_v1.json — 3-Stage Design Intent Studio state contract. */

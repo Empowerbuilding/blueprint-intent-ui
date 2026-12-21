@@ -10,7 +10,7 @@
 // Relative imports and erasable types only: scripts/test-libs.mjs imports this file directly.
 
 import { createHash } from 'node:crypto'
-import { CONTEXT_KIND, SHELL_KINDS, isHouseSection, normaliseRole, tidyName } from './vocab.ts'
+import { CONTEXT_KIND, SHELL_KINDS, isHouseSection, isSiteSection, normaliseRole, tidyName } from './vocab.ts'
 import { WORKER_MODEL_DEFAULT, housePack, packForRole, domainPackForRole, PROJECT_STANDARD_SLUGS, mepPackFor, mepTradeOfKind, MEP_TRADES, type PackRef, type MepTrade } from './context-pack.ts'
 import { tidyLayoutDetails } from './inspo-analysis.ts'
 
@@ -309,6 +309,7 @@ export function buildContractV2(input: {
   for (const r of input.rooms) {
     if (isHouseSection(r.section_code)) continue
     const inEmission = roomInEmission(r)
+    const isSite = isSiteSection(r.section_code, r.role)
     const label = 'Room ' + r.section_code + ' ' + r.name
     const role = normaliseRole(r.role)
     if (inEmission) {
@@ -318,10 +319,10 @@ export function buildContractV2(input: {
     }
     const mine = inEmission ? items.get(r.section_code) || [] : []
     const ms = (r.model_state || {}) as Record<string, unknown>
-    if (inEmission && ms.scanned_at == null) warnings.push(label + ': the model scan carries no scan time, so a stale scan cannot be detected')
+    if (inEmission && !isSite && ms.scanned_at == null) warnings.push(label + ': the model scan carries no scan time, so a stale scan cannot be detected')
     const level = tidyName(r.level) || tidyName(typeof ms.level === 'string' ? ms.level : '') || null
     const sheetGroup = tidyName(r.sheet_group) || null
-    if (inEmission) {
+    if (inEmission && !isSite) {
       if (!level) noLevel.push(label)
       if (r.sheet_group == null) noGroup.push(label)
     }
@@ -360,7 +361,7 @@ export function buildContractV2(input: {
     })
   }
   // level and sheet group are additive (SPEC A71): a room without one is emitted, and the list says what follows from it
-  const emittedRoomsCount = rooms.filter((r) => r.in_emission !== false).length
+  const emittedRoomsCount = rooms.filter((r) => r.in_emission !== false && !isSiteSection(r.section_code, r.role)).length
   if (emittedRoomsCount && noLevel.length === emittedRoomsCount) warnings.push('No room carries a level, so floors and ceilings are compiled as one phase for the whole house.')
   else for (const l of noLevel) warnings.push(l + ': no level, so its floors and ceilings are compiled apart from the rooms that have one')
   if (emittedRoomsCount && noGroup.length === emittedRoomsCount) warnings.push('No room has a sheet group yet, so the sheets are compiled as one phase and the interior sheets are not split by room group.')

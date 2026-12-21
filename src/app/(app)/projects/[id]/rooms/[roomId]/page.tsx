@@ -27,7 +27,7 @@ import { defaultsForRoom, loadDefaults } from '@/lib/defaults'
 import { INSPO_BUCKET, signedUrls } from '@/lib/storage'
 import { Pill } from '@/components/pill'
 import { PageHeader } from '@/components/page-header'
-import { canvasHref } from '@/lib/canvas/slim'
+import { canvasHref, findCanvasRoom } from '@/lib/canvas/slim'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ActionNotice } from '@/components/action-notice'
@@ -353,7 +353,7 @@ export default async function RoomPage({
         ? roomsArr.find((r) => /floor\s*plan|whole[-\s]?house/i.test(`${r.name} ${r.category}`)) ??
           roomsArr.find((r) => r.id === data.defaultRoomId) ??
           null
-        : roomsArr.find((r) => r.code === room.section_code) ?? null
+        : findCanvasRoom(roomsArr, room.section_code)
     } else {
       engineDown = true
     }

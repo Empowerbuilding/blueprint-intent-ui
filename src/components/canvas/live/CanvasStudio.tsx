@@ -23,6 +23,7 @@ import {
   type CanvasPlace,
 } from '@/lib/canvas/slim'
 import { Pill } from '@/components/pill'
+import { isSiteSection } from '@/lib/vocab'
 import { BuildingShellView, type BuildingShellViewProps } from '@/components/canvas/BuildingShellView'
 import {
   sheetSrc,
@@ -519,8 +520,8 @@ export function CanvasStudio({
   // Drawing Contract -> Room Studio: open the room with this number when the engine has it
   const onOpenRoom = useCallback(
     (code: string) => {
-      const key = code.trim().toLowerCase()
-      const room = state?.rooms.find((r) => String(r.code ?? '').trim().toLowerCase() === key)
+      const rooms = state?.rooms ?? []
+      const room = findCanvasRoom(rooms, code)
       if (room) setActiveRoomId(room.id)
       setMode('rooms')
     },
@@ -915,7 +916,7 @@ export function CanvasStudio({
     return m
   }, [drawRooms])
   const activeRoomPlan = activeRoom
-    ? drawRoomByCode.get(String(activeRoom.code ?? '').trim().toLowerCase()) ?? null
+    ? (drawRoomByCode.get(String(activeRoom.id ?? '').trim().toLowerCase()) ?? drawRoomByCode.get(String(activeRoom.code ?? '').trim().toLowerCase()) ?? null)
     : null
 
   // ---- render -------------------------------------------------------------
@@ -1161,7 +1162,10 @@ export function CanvasStudio({
                 </div>
                 {rooms.map((r) => {
                   const unmapped =
-                    knownRoomIds != null && knownRoomIds.length > 0 && !knownRoomIds.includes(r.id)
+                    knownRoomIds != null &&
+                    knownRoomIds.length > 0 &&
+                    !knownRoomIds.includes(r.id) &&
+                    !isSiteSection(r.id)
                   return (
                     <button
                       key={r.id}

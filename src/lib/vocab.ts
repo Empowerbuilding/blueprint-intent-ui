@@ -27,6 +27,10 @@ export const roleLabel = (r: string) => r.replace(/-/g, ' ')
 /** the board's house-level section: it is not a room and carries no role */
 export const isHouseSection = (sectionCode: string) => sectionCode.trim().toUpperCase() === 'HOUSE'
 
+/** the board's site-plan section (A100.2 Site Plan): not an interior room */
+export const isSiteSection = (sectionCode: string, role?: string | null): boolean =>
+  sectionCode.trim().toUpperCase() === 'SITE' || normaliseRole(role) === 'site'
+
 const ROLE_HINTS: [RegExp, RoomRole][] = [
   [/outdoor\s*kitchen|summer\s*kitchen/, 'outdoor-kitchen'],
   [/(master|primary|^m\.?)\s*(bath|ensuite)|wet\s*room/, 'primary-bath'],
@@ -88,6 +92,7 @@ export type ScanEvidence = {
 } | null | undefined
 
 export function suggestNeeds2d(roomName: string, sectionCode: string, scan?: ScanEvidence): boolean {
+  if (sectionCode.trim().toUpperCase() === 'SITE') return true
   if (scan && ((scan.casework || 0) > 0 || (scan.plumbing_fixtures || 0) > 0 || (scan.specialty_equipment || 0) > 0))
     return true
   if (NO_2D.test(roomName) || NO_2D.test(sectionCode)) return false
@@ -100,7 +105,8 @@ export const tidyName = (raw: string | null | undefined) => String(raw || '').re
  *  renames it to share a sheet with another room (Schwan: "mud pantry laundry"), or clears it for a room with no interior sheet. */
 export function suggestSheetGroup(role: string | null | undefined): string | null {
   const r = normaliseRole(role)
-  return r ? roleLabel(r) : null
+  if (!r || r === 'site') return null
+  return roleLabel(r)
 }
 
 /** Where a decision line comes from, as the app stores it (intent_decisions.source). These five are what the app itself

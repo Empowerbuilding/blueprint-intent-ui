@@ -127,7 +127,8 @@ export function deriveCardImpact(input: {
     ]
       .filter(Boolean)
       .join(' + ')
-    hit('interiors', { entity: 'Room ' + r.section_code + ' ' + r.name, detail })
+    const primaryCard = String(r.section_code || '').trim().toUpperCase() === 'SITE' ? 'site' : 'interiors'
+    hit(primaryCard, { entity: 'Room ' + r.section_code + ' ' + r.name, detail })
     // route by the kinds present in this room's lines (a changed shell-ish room dirties the chain)
     const kinds = new Set(r.lines.map((l) => l.kind || '').filter(Boolean))
     if (r.shell_changed || [...kinds].some((k) => /^structure\.|^surface\.wall/.test(k))) {

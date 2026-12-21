@@ -7,6 +7,7 @@ export const dynamic = 'force-dynamic'
 import { createClient } from '@/lib/supabase/server'
 import { engineRoomLock } from '@/lib/canvas/engine'
 import { snapshotMatrix } from '@/lib/canvas-matrix'
+import { isExplicitSiteCode, syncSiteRoomOnLock } from '@/lib/site-room'
 
 const STATUSES = ['frozen', 'updated', 'approved', 'draft'] as const
 type Status = (typeof STATUSES)[number]
@@ -64,11 +65,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     // 2026, second part): before, a lock the engine took but the board did not record was answered 200.
     // An update that matches no board row is not an error: the engine holds rooms that are not board rooms
     // (A400, the four-bath composite sheet), and their locks are answered 200 as before (second correction).
-    const { error: boardErr } = await supabase
-      .from('intent_rooms')
-      .update({ review_state: reviewState })
-      .eq('project_id', project)
-      .eq('section_code', id)
+    const { error: boardErr } = isExplicitSiteCode(id)
+      ? await syncSiteRoomOnLock(supabase, project, reviewState)
+      : await supabase
+          .from('intent_rooms')
+          .update({ review_state: reviewState })
+          .eq('project_id', project)
+          .eq('section_code', id)
     if (boardErr) {
       // The engine has taken the lock, so the canvas state is kept as after every lock.
       void snapshotMatrix(project)

@@ -7,6 +7,7 @@ export async function snapshotMatrix(projectId) {
 }
 export async function hydrateMatrix(projectId) {
   ;(globalThis.__codieMatrixReads || (globalThis.__codieMatrixReads = [])).push(projectId)
+  if (typeof globalThis.__codieMatrixFn === 'function') return globalThis.__codieMatrixFn(projectId)
   const saved = globalThis.__codieMatrix && globalThis.__codieMatrix[projectId]
   return saved && typeof saved === 'object' ? JSON.parse(JSON.stringify(saved)) : null
 }

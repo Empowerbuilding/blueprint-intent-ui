@@ -86,7 +86,7 @@ export function createFakeDb(seed = {}) {
           const key = String(q._upsert.onConflict || '').split(',').map((c) => c.trim()).filter(Boolean)
           for (const incoming of list(q._payload)) {
             const existing = key.length ? rows.find((row) => key.every((c) => row[c] === incoming[c])) : null
-            if (existing) { Object.assign(existing, clone(incoming)); out.push(existing) } else { rows.push(incoming); out.push(incoming) }
+            if (existing) { if (!q._upsert.ignoreDuplicates) { Object.assign(existing, clone(incoming)); out.push(existing) } } else { rows.push(incoming); out.push(incoming) }
           }
         } else if (q._op === 'delete') { out = rows.filter(hit); for (const row of out) rows.splice(rows.indexOf(row), 1) }
         for (const [col, dir] of [...q._order].reverse()) out.sort((a, b) => (a[col] > b[col] ? dir : a[col] < b[col] ? -dir : 0))

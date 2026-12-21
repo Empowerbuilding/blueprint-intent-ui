@@ -12,6 +12,7 @@ import type { ContractV2 } from '@/lib/emit-v2'
 import { Pill, REVIEW_STATE_TONE } from '@/components/pill'
 import { PageHeader } from '@/components/page-header'
 import { canvasHref } from '@/lib/canvas/slim'
+import { isExplicitSiteCode } from '@/lib/site-room'
 import { VisionPoller } from '@/components/vision-poller'
 import { ProgressTracker, NextStep } from '@/components/progress-tracker'
 import Link from 'next/link'
@@ -225,7 +226,10 @@ export default async function ProjectPage({
     : nonHouseBoardRooms.length
   const partialLastEmission = !!lastContract && emittedNonHouseCount < nonHouseBoardRooms.length
   const needs2d = (rooms || []).filter(
-    (r) => (r as { needs_2d?: boolean | null }).needs_2d === true && isInLastEmission(String(r.section_code)),
+    (r) =>
+      !isExplicitSiteCode(r.section_code) &&
+      (r as { needs_2d?: boolean | null }).needs_2d === true &&
+      isInLastEmission(String(r.section_code)),
   ).length
   const expectedOf = (c: SheetCard) => {
     const own = c.sheets.map((s) => s.split(' ')[0]).filter(Boolean)
