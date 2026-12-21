@@ -23,7 +23,7 @@ import {
   type CanvasPlace,
 } from '@/lib/canvas/slim'
 import { Pill } from '@/components/pill'
-import { isSiteSection } from '@/lib/vocab'
+import { isConceptSection, isSiteSection } from '@/lib/vocab'
 import { BuildingShellView, type BuildingShellViewProps } from '@/components/canvas/BuildingShellView'
 import {
   sheetSrc,
@@ -776,7 +776,7 @@ export function CanvasStudio({
     if (!activeRoom) return
     if (status === 'draft') {
       const okToUnlock = window.confirm(
-        `Unlock ${activeRoom.code} for editing? This lifts the freeze-lock on the approved sheet.`,
+        `Unlock ${activeRoom.code || activeRoom.id} for editing? This lifts the freeze-lock on the approved sheet.`,
       )
       if (!okToUnlock) return
     }
@@ -801,10 +801,10 @@ export function CanvasStudio({
           tone: 'green',
           text:
             status === 'approved'
-              ? `${updated.code} design approved (✓ locked).`
+              ? `${updated.code || updated.id} design approved (✓ locked).`
               : status === 'frozen'
-                ? `${updated.code} re-locked (frozen).`
-                : `${updated.code} unlocked — edits enabled.`,
+                ? `${updated.code || updated.id} re-locked (frozen).`
+                : `${updated.code || updated.id} unlocked — edits enabled.`,
         })
       } else {
         setNotice({ tone: 'red', text: json.error || `Lock change failed (${res.status})` })
@@ -998,9 +998,10 @@ export function CanvasStudio({
   const categories = useMemo(() => {
     const map = new Map<string, RoomCanvasEntry[]>()
     for (const r of state?.rooms ?? []) {
-      const list = map.get(r.category)
+      const cat = r.category || (isConceptSection(r.id) ? 'Concept' : 'Rooms')
+      const list = map.get(cat)
       if (list) list.push(r)
-      else map.set(r.category, [r])
+      else map.set(cat, [r])
     }
     return [...map.entries()]
   }, [state])
@@ -1263,7 +1264,8 @@ export function CanvasStudio({
                     knownRoomIds != null &&
                     knownRoomIds.length > 0 &&
                     !knownRoomIds.includes(r.id) &&
-                    !isSiteSection(r.id)
+                    !isSiteSection(r.id) &&
+                    !isConceptSection(r.id)
                   return (
                     <button
                       key={r.id}
@@ -1275,7 +1277,7 @@ export function CanvasStudio({
                       }`}
                     >
                       <span className="block text-xs font-semibold text-slate-200">
-                        {r.code}
+                        {r.code || r.id}
                         {r.status === 'frozen' && <span title="Freeze-locked — unlock to edit"> 🔒</span>}
                         {r.status === 'updated' && <span title="Updated since baseline"> ⟳</span>}
                         {r.status === 'approved' && <span title="Approved"> ✓</span>}
@@ -1302,7 +1304,7 @@ export function CanvasStudio({
           {/* center: stage — full-bleed, sheet dominates */}
           <section className="flex flex-col gap-2 min-w-0 lg:min-h-0">
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-semibold text-slate-200">{activeRoom?.code}</span>
+              <span className="font-semibold text-slate-200">{activeRoom?.code || activeRoom?.id}</span>
               <span className="text-slate-500 truncate flex-1 min-w-0">{activeRoom?.name}</span>
               {activeRoomPlan && (
                 <RoomContractBar contract={drawingContract.contract} room={activeRoomPlan} projectId={projectId} />

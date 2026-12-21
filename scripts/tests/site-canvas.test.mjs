@@ -228,7 +228,7 @@ test('site canvas page: does not overwrite an existing 2d_approved SITE row or s
       }
       const element = await ProjectCanvasPage({ params: Promise.resolve({ id: 'p1' }) })
       eq(element.props.roomIdByCode.SITE, 'site-1')
-      eq(globalThis.__codieMatrixReads || [], [])
+      eq(globalThis.__codieMatrixReads || [], ['p1'])
       const dbSite = db.rows('intent_rooms').find((r) => r.id === 'site-1')
       eq([dbSite?.name, dbSite?.review_state], ['Approved Site Plan', '2d_approved'])
 

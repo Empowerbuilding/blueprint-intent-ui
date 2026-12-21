@@ -6,6 +6,7 @@ import {
   CUSTOM,
   D1_BUILD,
   describeSelection,
+  isConceptCode,
   needsRooms,
   offersRoomMenu,
   packageMinimum,
@@ -99,6 +100,7 @@ type Props = {
 }
 
 const isHouse = (code: string) => code.toUpperCase() === 'HOUSE'
+const isConcept = (code: string) => isConceptCode(code)
 
 export function ContractPackage({
   projectId,
@@ -128,6 +130,8 @@ export function ContractPackage({
   const showRoomMenu = roomMenu ?? offersRoomMenu(processKey, board)
   const menuRooms = rooms.filter((r) => !isHouse(r.section_code))
   const houseRows = rooms.filter((r) => isHouse(r.section_code))
+  const conceptRows = rooms.filter((r) => isConcept(r.section_code))
+  const interiorPickerRooms = rooms.filter((r) => !isHouse(r.section_code) && !isConcept(r.section_code))
 
   const [pickedCards, setCards] = useState<string[]>(defaults?.selected_sheet_cards || [])
   const [pickedBuilders, setBuilders] = useState<string[]>(defaults?.selected_builders || [])
@@ -149,7 +153,9 @@ export function ContractPackage({
     setCards(nextCards)
     setBuilders(nextBuilders)
     // rooms only go with room-by-room work on card packages: unticking the last of it drops the rooms with it
-    if (!showRoomMenu && !needsRooms({ selected_sheet_cards: nextCards, selected_builders: nextBuilders })) setRooms([])
+    if (!showRoomMenu && !needsRooms({ selected_sheet_cards: nextCards, selected_builders: nextBuilders })) {
+      setRooms(pickedRooms.filter((r) => isConcept(r)))
+    }
   }
 
   // ---- the lock gates of a selection-driven or room-menu contract: its ticked rooms (and the house), the blocking
@@ -161,32 +167,43 @@ export function ContractPackage({
     (gateCounts?.houseBlocking || 0) +
     rooms.filter((r) => !isHouse(r.section_code) && pickedRooms.includes(r.section_code)).reduce((n, r) => n + r.blocking, 0)
 
-  const askedInMenu = canvasApproval?.asked
-    ? menuRooms.filter((r) => pickedRooms.includes(r.section_code) && r.needs_2d !== false)
+  const askedInMenu = canvasApproval
+    ? menuRooms.filter(
+        (r) =>
+          pickedRooms.includes(r.section_code) &&
+          r.needs_2d !== false &&
+          (canvasApproval.asked || isConcept(r.section_code)),
+      )
     : []
-  const waitingInMenu: WaitingRoom[] = canvasApproval?.asked
-    ? askedInMenu
-        .map((r) =>
-          r.waiting
-            ? r.waiting
-            : canvasApproval.problem || r.canvasApproved !== true
-              ? {
-                  section_code: r.section_code,
-                  name: r.name,
-                  review_state: r.review_state || 'not set',
-                  reason: (canvasApproval.problem ? 'not_looked' : 'board') as WaitingRoom['reason'],
-                  says: canvasApproval.problem
-                    ? 'its sheet on the canvas could not be looked at'
-                    : 'not approved on the canvas',
-                }
-              : null,
-        )
-        .filter((w): w is WaitingRoom => w !== null)
-    : []
+  const effectiveApprovalAsked = Boolean(canvasApproval && (canvasApproval.asked || askedInMenu.length > 0))
+  const waitingInMenu: WaitingRoom[] =
+    effectiveApprovalAsked && canvasApproval
+      ? askedInMenu
+          .map((r) =>
+            r.waiting
+              ? r.waiting
+              : canvasApproval.problem || r.canvasApproved !== true
+                ? {
+                    section_code: r.section_code,
+                    name: r.name,
+                    review_state: r.review_state || 'not set',
+                    reason: (canvasApproval.problem ? 'not_looked' : 'board') as WaitingRoom['reason'],
+                    says: canvasApproval.problem
+                      ? 'its sheet on the canvas could not be looked at'
+                      : 'not approved on the canvas',
+                  }
+                : null,
+          )
+          .filter((w): w is WaitingRoom => w !== null)
+      : []
   const liveApprovalCheck: ApprovalCheck | null = canvasApproval
     ? {
-        asked: canvasApproval.asked,
-        why: canvasApproval.why,
+        asked: effectiveApprovalAsked,
+        why: canvasApproval.asked
+          ? canvasApproval.why
+          : askedInMenu.length > 0
+            ? 'CONCEPT must be approved on the Designer Canvas before it is locked'
+            : canvasApproval.why,
         needed: askedInMenu.length,
         approved: askedInMenu.length - waitingInMenu.length,
         waiting: waitingInMenu,
@@ -272,7 +289,7 @@ export function ContractPackage({
     ? typedContractReasons([...(houseV2Errors || []), ...gatedRooms.flatMap((r) => r.v2Errors || [])])
     : []
   const liveApprovalRefusals =
-    showRoomMenu && liveApprovalCheck
+    (showRoomMenu || conceptRows.length > 0) && liveApprovalCheck
       ? approvalReasons(liveApprovalCheck, { pressed: false, canvasPath: canvasApproval?.canvasPath })
       : []
   const refusals = [
@@ -438,7 +455,7 @@ export function ContractPackage({
                         <span className="px-2 py-0.5 rounded bg-emerald-900/50 text-emerald-300 text-[11px]">
                           ✓ Canvas approved
                         </span>
-                      ) : canvasApproval?.asked === false ? (
+                      ) : canvasApproval?.asked === false && !isConcept(r.section_code) ? (
                         <span className="px-2 py-0.5 rounded bg-slate-800/80 text-slate-400 text-[11px]">
                           Canvas optional
                         </span>
@@ -499,6 +516,63 @@ export function ContractPackage({
               {minimum && <span data-package-minimum> {minimum}.</span>}
             </p>
           )}
+          {!showRoomMenu && conceptRows.length > 0 && (
+            <div className="space-y-1.5" data-concept-menu>
+              <h3 className="text-xs uppercase tracking-wide text-slate-500">Concept &amp; massing</h3>
+              <div className="space-y-1.5">
+                {conceptRows.map((r) => {
+                  const on = pickedRooms.includes(r.section_code)
+                  const no2d = r.needs_2d === false
+                  const approvedOnCanvas = !no2d && r.canvasApproved === true
+                  return (
+                    <label
+                      key={r.section_code}
+                      data-room-row={r.section_code}
+                      data-room-ticked={on ? 'true' : 'false'}
+                      className={
+                        'flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 rounded-lg border transition-all cursor-pointer ' +
+                        (on
+                          ? 'border-gold/50 bg-gold/5 text-white'
+                          : 'border-bh-border/60 hover:border-gold/40 text-slate-300')
+                      }
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={on}
+                          onChange={() => toggle('room', r.section_code)}
+                          className="h-4 w-4 shrink-0 accent-amber-400"
+                        />
+                        <span className="font-mono text-xs text-slate-300">{r.section_code}</span>
+                        <span className="text-sm font-medium truncate">{r.name}</span>
+                        {r.review_state === 'unreviewed' && (
+                          <span className="text-[11px] text-amber-400">unreviewed</span>
+                        )}
+                        {r.blocking > 0 && (
+                          <span className="text-[11px] text-red-400">{r.blocking} blocking</span>
+                        )}
+                      </span>
+                      <span className="flex items-center gap-2 shrink-0 text-xs" data-room-canvas-status>
+                        {no2d ? (
+                          <span className="px-2 py-0.5 rounded bg-slate-800/80 text-slate-400 text-[11px]">
+                            No 2D drawing
+                          </span>
+                        ) : approvedOnCanvas ? (
+                          <span className="px-2 py-0.5 rounded bg-emerald-900/50 text-emerald-300 text-[11px]">
+                            ✓ Canvas approved
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded bg-amber-950/70 text-amber-300 text-[11px]">
+                            Not approved on canvas
+                          </span>
+                        )}
+                      </span>
+                    </label>
+                  )
+                })}
+              </div>
+            </div>
+          )}
           {cards.length > 0 && (
             <div className="space-y-1.5">
               <h3 className="text-xs uppercase tracking-wide text-slate-500">Sheet / page cards</h3>
@@ -551,19 +625,32 @@ export function ContractPackage({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs uppercase tracking-wide text-slate-500">Rooms for the room-by-room work</h3>
                 <span className="flex gap-1.5">
-                  <button type="button" onClick={() => setRooms(rooms.map((r) => r.section_code))} className="text-[11px] text-gold-light hover:underline">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRooms([
+                        ...pickedRooms.filter((code) => isConcept(code)),
+                        ...interiorPickerRooms.map((r) => r.section_code),
+                      ])
+                    }
+                    className="text-[11px] text-gold-light hover:underline"
+                  >
                     All rooms
                   </button>
-                  <button type="button" onClick={() => setRooms([])} className="text-[11px] text-slate-500 hover:text-slate-300 hover:underline">
+                  <button
+                    type="button"
+                    onClick={() => setRooms(pickedRooms.filter((code) => isConcept(code)))}
+                    className="text-[11px] text-slate-500 hover:text-slate-300 hover:underline"
+                  >
                     Clear
                   </button>
                 </span>
               </div>
-              {rooms.length === 0 ? (
+              {interiorPickerRooms.length === 0 ? (
                 <p className="text-xs text-amber-300/80">This project has no rooms on its board yet, so room-by-room work has nothing to work on.</p>
               ) : (
                 <div className="flex flex-wrap gap-1.5">
-                  {rooms.map((r) => {
+                  {interiorPickerRooms.map((r) => {
                     const on = pickedRooms.includes(r.section_code)
                     return (
                       <button
@@ -584,7 +671,9 @@ export function ContractPackage({
               <p className="text-xs text-slate-600">Only these rooms are compiled room by room, and only they (with the house) have to be reviewed before the lock.</p>
             </div>
           ) : (
-            selectionDriven && <p className="text-xs text-slate-600">Rooms: none. Tick Interior Room Sheets or the Targeted 3D Room Builder to pick rooms.</p>
+            selectionDriven && conceptRows.length === 0 && (
+              <p className="text-xs text-slate-600">Rooms: none. Tick Interior Room Sheets or the Targeted 3D Room Builder to pick rooms.</p>
+            )
           )}
 
           <div className="text-sm">

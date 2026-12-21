@@ -21,6 +21,7 @@
 // scripts/test-libs.mjs imports this file directly.
 
 import { MEP_TRADE_DOC_SLUGS } from './context-pack.ts'
+import { isConceptSection } from './vocab.ts'
 
 export const D1_BUILD = 'd1_build'
 export const CUSTOM = 'custom'
@@ -33,6 +34,7 @@ export const BUILDER_PROCESSES: string[] = [...SELECTION_PROCESSES, 'd1_to_d2', 
 export const FRAME_PROCESSES: string[] = ['eng_frame']
 
 export const isHouseCode = (code: unknown): boolean => String(code ?? '').trim().toUpperCase() === 'HOUSE'
+export const isConceptCode = (code: unknown): boolean => isConceptSection(String(code ?? ''))
 
 export type SheetCardOption = {
   /** stable key, the value that goes into selected_sheet_cards */
@@ -407,7 +409,7 @@ export function defaultSelection(process: string | null | undefined, last: Contr
     process: String(process),
     selected_sheet_cards: cardsOffered ? (keep ? inOrder(keep.selected_sheet_cards, SHEET_CARDS.map((c) => c.key)) : process === D1_BUILD ? [...D1_CORE_CARDS] : []) : [],
     selected_builders: buildersOffered && keep ? inOrder(keep.selected_builders, BUILDERS.map((b) => b.key)) : [],
-    selected_rooms: cardsOffered && keep && process !== D1_BUILD ? [...keep.selected_rooms] : [],
+    selected_rooms: cardsOffered && keep ? (process === D1_BUILD ? keep.selected_rooms.filter((r) => isConceptCode(r)) : [...keep.selected_rooms]) : [],
   }
 }
 
@@ -496,16 +498,18 @@ export function resolveSelection(
   }
   if (errors.length) return { ok: false, errors }
 
-  // ---- a package has to hold something, and room-by-room work needs rooms ----
-  if (cardsOffered && !pickedCards.length && !pickedBuilders.length) {
+  // ---- a package has to hold something, and room-by-room work needs rooms (CONCEPT can be ticked on its own or beside cards) ----
+  const hasConcept = pickedRooms.some((r) => isConceptCode(r))
+  const nonConceptRooms = pickedRooms.filter((r) => !isConceptCode(r))
+  if (cardsOffered && !pickedCards.length && !pickedBuilders.length && !hasConcept) {
     errors.push(packageMinimum(process)!)
   }
   const byRooms = needsRooms({ selected_sheet_cards: pickedCards, selected_builders: pickedBuilders })
-  if (byRooms && !pickedRooms.length) {
+  if (byRooms && !nonConceptRooms.length) {
     const what = [...pickedCards.filter((k) => cardOf(k)?.needsRooms), ...pickedBuilders.filter((k) => builderOf(k)?.needsRooms)].map((k) => titleOf(cardOf(k) ? 'card' : 'builder', k))
     errors.push(`${what.join(' and ')} work${what.length === 1 ? 's' : ''} room by room: pick at least one room`)
   }
-  if (!byRooms && pickedRooms.length) {
+  if (!byRooms && nonConceptRooms.length) {
     errors.push(process === D1_BUILD ? 'The Draft 1 core set takes no rooms: untick the rooms' : 'Rooms go with the Interior Room Sheets card or the Targeted 3D Room Builder: pick one of them or untick the rooms')
   }
   if (errors.length) return { ok: false, errors }

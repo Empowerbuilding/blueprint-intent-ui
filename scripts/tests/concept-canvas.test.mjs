@@ -1,0 +1,766 @@
+// conceptwire1-app (20 December 2026): CONCEPT ("House Concept & Massing") emission,
+// lock route auto-upsert, ProjectCanvasPage + CanvasStudio handling, and Lock & Emit menu.
+import * as RealReact from 'react'
+import { pathToFileURL } from 'node:url'
+import { test, eq, ok, run } from '../test-support/runner.mjs'
+import { createFakeDb } from '../test-support/fake-db.mjs'
+import { selectDb } from '../test-support/current.mjs'
+import { emitSeed, houseRow, roomRow, ticked, setEnv, captureFetch } from '../test-support/seeds.mjs'
+import { standInFor } from '../test-support/own.mjs'
+
+globalThis.__conceptRealReact = RealReact
+const moduleUrl = (source) => 'data:text/javascript,' + encodeURIComponent(source)
+const reactWrapperSource = [
+  'const R = globalThis.__conceptRealReact',
+  'export default R',
+  'export const createElement = R.createElement',
+  'export const Fragment = R.Fragment',
+  'export const createContext = R.createContext',
+  'export const forwardRef = R.forwardRef',
+  'export const memo = R.memo',
+  'export const Children = R.Children',
+  'export const cloneElement = R.cloneElement',
+  'export const isValidElement = R.isValidElement',
+  'export function useState(init) {',
+  '  const d = globalThis.__conceptHookDriver',
+  '  if (!d) return R.useState(init)',
+  '  const idx = d.stateIdx++',
+  '  if (!(idx in d.states)) d.states[idx] = typeof init === "function" ? init() : init',
+  '  const set = (next) => { d.states[idx] = typeof next === "function" ? next(d.states[idx]) : next }',
+  '  return [d.states[idx], set]',
+  '}',
+  'export function useMemo(fn) { return globalThis.__conceptHookDriver ? fn() : R.useMemo(fn, []) }',
+  'export function useCallback(fn) { return globalThis.__conceptHookDriver ? fn : R.useCallback(fn, []) }',
+  'export function useRef(init) {',
+  '  const d = globalThis.__conceptHookDriver',
+  '  if (!d) return R.useRef(init)',
+  '  const idx = d.refIdx++',
+  '  if (!(idx in d.refs)) d.refs[idx] = { current: init }',
+  '  return d.refs[idx]',
+  '}',
+  'export function useEffect(fn, deps) {',
+  '  const d = globalThis.__conceptHookDriver',
+  '  if (!d) return R.useEffect(fn, deps)',
+  '  const idx = d.effectIdx++',
+  '  const prev = d.effectDeps[idx]',
+  '  const changed = !prev || !deps || deps.length !== prev.length || deps.some((v, i) => !Object.is(v, prev[i]))',
+  '  if (changed) { d.effectDeps[idx] = deps; d.pendingEffects.push({ idx, fn }) }',
+  '}',
+].join('\n')
+
+standInFor({
+  react: moduleUrl(reactWrapperSource),
+  'next/link': moduleUrl(
+    "export default function Link({ href, children, ...rest }) { return globalThis.__conceptRealReact.createElement('a', { href, ...rest }, children) }",
+  ),
+  'next/navigation': moduleUrl(
+    [
+      "const thrown = (kind, url) => { const e = new Error('NEXT_' + kind); e.redirect = url || null; e.kind = kind; return e }",
+      "export function redirect(url) { throw thrown('REDIRECT', url) }",
+      "export function permanentRedirect(url) { throw thrown('REDIRECT', url) }",
+      "export function notFound() { throw thrown('NOT_FOUND', null) }",
+      "export function useRouter() { return { push() {}, replace() {}, refresh() {} } }",
+      "export function usePathname() { return '/projects/p1/canvas' }",
+    ].join('; '),
+  ),
+})
+
+const { POST: lockRoom } = await import('@/app/api/canvas/rooms/[id]/lock/route')
+const { default: ProjectCanvasPage } = await import('@/app/(app)/projects/[id]/canvas/page')
+const { CanvasStudio } = await import('@/components/canvas/live/CanvasStudio')
+const { canvasHasConceptRoom, ensureConceptRoomIfPresent, resetSiteEngineReachability } = await import('@/lib/site-room')
+const { writeCanvasPlace } = await import('@/lib/canvas/slim')
+const { renderToStaticMarkup } = await import('react-dom/server')
+const { ContractPackage } = await import('@/components/contract-package')
+const { default: EmitPage } = await import('@/app/(app)/projects/[id]/emit/page')
+const { buildAndEmit } = await import('@/lib/emit-core')
+
+const postLock = (roomId, body) =>
+  lockRoom(
+    new Request('http://test.local/api/canvas/rooms/' + roomId + '/lock', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+    { params: Promise.resolve({ id: roomId }) },
+  )
+
+function patchNotFilter(db) {
+  const origFrom = db.client.from
+  db.client.from = (table) => {
+    const q = origFrom(table)
+    q.not = (col, op, val) => (op === 'is' ? q.neq(col, val) : q)
+    return q
+  }
+}
+
+async function withDb(seed, fn) {
+  const db = createFakeDb(seed)
+  patchNotFilter(db)
+  selectDb(db)
+  delete globalThis.__codieEngineCalls
+  delete globalThis.__codieEngineLock
+  delete globalThis.__codieMatrix
+  delete globalThis.__codieMatrixSnapshots
+  delete globalThis.__codieMatrixReads
+  try {
+    await fn(db)
+  } finally {
+    selectDb(null)
+    delete globalThis.__codieEngineCalls
+    delete globalThis.__codieEngineLock
+    delete globalThis.__codieMatrix
+    delete globalThis.__codieMatrixSnapshots
+    delete globalThis.__codieMatrixReads
+  }
+}
+const { validateContractV2 } = await import('@/lib/emit-v2')
+const { D1_CORE_CARDS: CORE_D1_CARDS } = await import('@/lib/contract-selection')
+
+async function runEmit(seed, selection) {
+  const db = createFakeDb(seed)
+  captureFetch()
+  const restore = setEnv({
+    PORTAL_URL: 'https://portal.test',
+    PORTAL_SUPABASE_SERVICE_KEY: 'portal-key',
+    INTENT_NOTIFY_CHANNEL: 'blueprint-mitch',
+  })
+  try {
+    const result = await buildAndEmit('p1', 'u1', { client: db.client, selection })
+    return { result, db }
+  } finally {
+    restore()
+  }
+}
+
+const conceptCanvasSheet = (status = 'approved') => ({
+  id: 'CONCEPT',
+  room: 'CONCEPT',
+  name: 'House Concept & Massing',
+  level: 'All Levels',
+  engine: 'concept_canvas_pack/1',
+  status,
+  roomVersion: 'v2',
+  sheetFile: 'prelock_p1_CONCEPT_sheet_v2.png',
+  editableSpec: { main_pitch: { label: 'Main Pitch', type: 'text', value: '8:12' } },
+})
+
+const conceptBoardRow = (overrides = {}) => ({
+  id: 'room-concept',
+  project_id: 'p1',
+  section_code: 'CONCEPT',
+  name: 'House Concept & Massing',
+  role: 'concept',
+  needs_2d: true,
+  review_state: '2d_approved',
+  sort_order: -2,
+  level: null,
+  sheet_group: null,
+  model_state: null,
+  ...overrides,
+})
+
+test('concept emit (d1_build): d1_build with core cards and CONCEPT ticked & approved emits valid contract with CONCEPT in selected_rooms', async () => {
+  globalThis.__codieMatrix = {
+    p1: { project_id: 'p1', version: 'v1', rooms: [conceptCanvasSheet('approved')] },
+  }
+  const seed = emitSeed({
+    process: 'd1_build',
+    rooms: [conceptBoardRow(), houseRow()],
+  })
+  try {
+    const { result, db } = await runEmit(seed, ticked(CORE_D1_CARDS, [], ['CONCEPT']))
+    eq([result.ok, result.written, result.version], [true, true, 1])
+    const row = db.rows('intent_emissions')[0]
+    const v1 = row.intent_json
+    const v2 = row.intent_v2_json
+    eq(validateContractV2(v2, [{ kind: 'sheet.annotate' }, { kind: 'context' }]), [])
+    eq([v1.process, v1.selected_rooms, v2.selected_rooms], ['d1_build', ['CONCEPT'], ['CONCEPT']])
+    const conceptOut = v2.rooms.find((r) => r.section_code === 'CONCEPT')
+    eq(
+      [
+        conceptOut?.section_code,
+        conceptOut?.in_emission,
+        conceptOut?.needs_2d,
+        conceptOut?.canvas?.approved,
+        conceptOut?.canvas?.roomVersion,
+        conceptOut?.canvas?.sheet_url,
+      ],
+      ['CONCEPT', true, true, true, 'v2', '/api/canvas/sheets/prelock_p1_CONCEPT_sheet_v2.png'],
+    )
+  } finally {
+    delete globalThis.__codieMatrix
+  }
+})
+
+test('concept emit (d1_build B0 standalone): d1_build with ONLY CONCEPT ticked emits valid contract even when interior rooms are untyped', async () => {
+  globalThis.__codieMatrix = {
+    p1: { project_id: 'p1', version: 'v1', rooms: [conceptCanvasSheet('approved')] },
+  }
+  const seed = emitSeed({
+    process: 'd1_build',
+    rooms: [conceptBoardRow(), houseRow(), roomRow(101, { role: null, needs_2d: null, review_state: 'unreviewed' })],
+  })
+  try {
+    const { result, db } = await runEmit(seed, ticked([], [], ['CONCEPT']))
+    eq([result.ok, result.written, result.version], [true, true, 1])
+    const v2 = db.rows('intent_emissions')[0].intent_v2_json
+    eq(validateContractV2(v2, [{ kind: 'sheet.annotate' }, { kind: 'context' }]), [])
+    eq(v2.selected_rooms, ['CONCEPT'])
+    eq(v2.rooms.find((r) => r.section_code === 'CONCEPT')?.in_emission, true)
+    eq(v2.rooms.find((r) => r.section_code === '101')?.in_emission, false)
+  } finally {
+    delete globalThis.__codieMatrix
+  }
+})
+
+test('concept emit (d1_build unticked): present & unapproved CONCEPT when unticked sets in_emission false, omits CONCEPT from selected_rooms, and does not block emit', async () => {
+  globalThis.__codieMatrix = {
+    p1: { project_id: 'p1', version: 'v1', rooms: [conceptCanvasSheet('draft')] },
+  }
+  const seed = emitSeed({
+    process: 'd1_build',
+    rooms: [conceptBoardRow({ review_state: 'unreviewed' }), houseRow(), roomRow(101)],
+  })
+  try {
+    const { result, db } = await runEmit(seed, ticked(CORE_D1_CARDS, [], []))
+    eq([result.ok, result.written, result.version], [true, true, 1])
+    const row = db.rows('intent_emissions')[0]
+    const v1 = row.intent_json
+    const v2 = row.intent_v2_json
+    eq(v1.selected_rooms, [])
+    eq(v2.selected_rooms.includes('CONCEPT'), false)
+    eq(v2.rooms.find((r) => r.section_code === 'CONCEPT')?.in_emission, false)
+  } finally {
+    delete globalThis.__codieMatrix
+  }
+})
+
+test('concept emit (d1_build unapproved refusal): CONCEPT ticked without approved canvas page refuses and names CONCEPT', async () => {
+  globalThis.__codieMatrix = {
+    p1: { project_id: 'p1', version: 'v1', rooms: [conceptCanvasSheet('draft')] },
+  }
+  const seed = emitSeed({
+    process: 'd1_build',
+    rooms: [conceptBoardRow({ review_state: '2d_approved' }), houseRow()],
+  })
+  try {
+    const { result, db } = await runEmit(seed, ticked(CORE_D1_CARDS, [], ['CONCEPT']))
+    eq(
+      [result.ok, db.rows('intent_emissions').length, (result.errors || []).join(' ').includes('CONCEPT House Concept & Massing')],
+      [false, 0, true],
+    )
+  } finally {
+    delete globalThis.__codieMatrix
+  }
+})
+
+
+// ---- Stage 3: Lock route auto-upsert & non-clobbering update for CONCEPT ----
+
+test('concept lock route: approving CONCEPT on a project with no CONCEPT row creates CONCEPT with role concept, needs_2d true, 2d_approved, sort_order just before SITE', () =>
+  withDb(
+    {
+      intent_projects: [{ id: 'p1', name: 'Synatschk' }, { id: 'p2', name: 'Other' }],
+      intent_rooms: [
+        { id: 'p1-site', project_id: 'p1', section_code: 'SITE', name: 'Site Plan (A100.2)', role: 'site', needs_2d: true, review_state: 'confirmed', sort_order: -1 },
+        houseRow(),
+        roomRow(114, { name: 'Master Bath' }),
+        { id: 'p2-house', project_id: 'p2', section_code: 'HOUSE', name: 'House-Level (global)', review_state: 'confirmed', sort_order: 0 },
+      ],
+    },
+    async (db) => {
+      const res = await postLock('CONCEPT', { status: 'approved', by: 'mitch@barnhaus', projectId: 'p1' })
+      eq(res.status, 200)
+      const p1Concept = db.rows('intent_rooms').find((r) => r.project_id === 'p1' && r.section_code === 'CONCEPT')
+      const p2Concept = db.rows('intent_rooms').find((r) => r.project_id === 'p2' && r.section_code === 'CONCEPT')
+      eq(
+        [p1Concept?.section_code, p1Concept?.name, p1Concept?.role, p1Concept?.needs_2d, p1Concept?.review_state, p1Concept?.sort_order, p2Concept],
+        ['CONCEPT', 'House Concept & Massing', 'concept', true, '2d_approved', -2, undefined],
+      )
+      eq(globalThis.__codieMatrixSnapshots, ['p1'])
+    },
+  ))
+
+test('concept lock route: freezing or unlocking CONCEPT when missing creates CONCEPT with review_state confirmed and sort_order before custom SITE sort_order', () =>
+  withDb(
+    {
+      intent_projects: [{ id: 'p1', name: 'Synatschk' }],
+      intent_rooms: [
+        { id: 'p1-site', project_id: 'p1', section_code: 'SITE', name: 'Site Plan', role: 'site', needs_2d: true, review_state: 'confirmed', sort_order: -5 },
+        houseRow(),
+      ],
+    },
+    async (db) => {
+      const res = await postLock('concept', { status: 'frozen', by: 'michael@barnhaus', projectId: 'p1' })
+      eq(res.status, 200)
+      const concept = db.rows('intent_rooms').find((r) => r.project_id === 'p1' && r.section_code === 'CONCEPT')
+      eq(
+        [concept?.section_code, concept?.name, concept?.role, concept?.needs_2d, concept?.review_state, concept?.sort_order],
+        ['CONCEPT', 'House Concept & Massing', 'concept', true, 'confirmed', -6],
+      )
+    },
+  ))
+
+test('concept lock route: locking/unlocking an existing CONCEPT row updates review_state without clobbering custom name or needs_2d', () =>
+  withDb(
+    {
+      intent_projects: [{ id: 'p1', name: 'Synatschk' }],
+      intent_rooms: [
+        houseRow(),
+        {
+          id: 'existing-concept',
+          project_id: 'p1',
+          section_code: 'CONCEPT',
+          name: 'Custom Ranch Massing',
+          role: 'concept',
+          needs_2d: false,
+          review_state: 'confirmed',
+          sort_order: -10,
+        },
+      ],
+    },
+    async (db) => {
+      const resApprove = await postLock('CONCEPT', { status: 'approved', by: 'mitch@barnhaus', projectId: 'p1' })
+      eq(resApprove.status, 200)
+      let rows = db.rows('intent_rooms').filter((r) => r.section_code === 'CONCEPT')
+      eq(rows.length, 1)
+      eq(
+        [rows[0].id, rows[0].name, rows[0].needs_2d, rows[0].review_state, rows[0].sort_order],
+        ['existing-concept', 'Custom Ranch Massing', false, '2d_approved', -10],
+      )
+
+      const resDraft = await postLock('CONCEPT', { status: 'draft', by: 'mitch@barnhaus', projectId: 'p1' })
+      eq(resDraft.status, 200)
+      rows = db.rows('intent_rooms').filter((r) => r.section_code === 'CONCEPT')
+      eq(
+        [rows[0].id, rows[0].name, rows[0].needs_2d, rows[0].review_state, rows[0].sort_order],
+        ['existing-concept', 'Custom Ranch Massing', false, 'confirmed', -10],
+      )
+    },
+  ))
+
+test('concept lock route: failed intent_rooms read never writes and never overwrites an existing CONCEPT row', () =>
+  withDb(
+    {
+      intent_projects: [{ id: 'p1', name: 'Synatschk' }],
+      intent_rooms: [
+        houseRow(),
+        {
+          id: 'existing-concept',
+          project_id: 'p1',
+          section_code: 'CONCEPT',
+          name: 'Custom Ranch Massing',
+          role: 'concept',
+          needs_2d: false,
+          review_state: '2d_approved',
+          sort_order: -10,
+        },
+      ],
+    },
+    async (db) => {
+      db.state.fail['intent_rooms:select'] = 'read failed'
+      const res = await postLock('CONCEPT', { status: 'draft', by: 'mitch@barnhaus', projectId: 'p1' })
+      const body = await res.json()
+      eq([res.status, body.ok, body.code, /read failed/.test(body.error)], [500, false, 'board_not_updated', true])
+      const writes = db.state.calls.filter((c) => c.table === 'intent_rooms' && c.op !== 'select')
+      eq(writes.length, 0)
+      const row = db.rows('intent_rooms').find((r) => r.section_code === 'CONCEPT')
+      eq([row?.name, row?.needs_2d, row?.review_state], ['Custom Ranch Massing', false, '2d_approved'])
+    },
+  ))
+
+
+// ---- Stage 4: Canvas page auto-seeding (600ms helper) + CanvasStudio never marks CONCEPT unmapped ----
+
+test('concept canvas helper: canvasHasConceptRoom detects exact CONCEPT id and enforces project_id scoping', () => {
+  const stateWithConcept = {
+    project_id: 'p1',
+    rooms: [{ id: 'CONCEPT', room: 'CONCEPT', name: 'House Concept & Massing', level: 'All Levels', engine: 'concept_canvas_pack/1' }],
+  }
+  eq(canvasHasConceptRoom(stateWithConcept, 'p1'), true)
+  eq(canvasHasConceptRoom(stateWithConcept, 'P1', { requireProjectMatch: true }), true)
+  eq(canvasHasConceptRoom(stateWithConcept, 'p2'), false)
+  eq(canvasHasConceptRoom({ rooms: [{ id: 'CONCEPT', room: 'CONCEPT' }] }, 'p1'), true)
+  eq(canvasHasConceptRoom({ rooms: [{ id: 'CONCEPT', room: 'CONCEPT' }] }, 'p1', { requireProjectMatch: true }), false)
+  eq(canvasHasConceptRoom({ rooms: [{ id: ' concept ', room: 'CONCEPT' }] }, 'p1'), false)
+  eq(canvasHasConceptRoom(null, 'p1'), false)
+})
+
+test('concept canvas page: auto-seeds CONCEPT row before SITE when project matrix holds CONCEPT, even if SITE already exists', () =>
+  withDb(
+    emitSeed({
+      rooms: [
+        { id: 'site-1', project_id: 'p1', section_code: 'SITE', name: 'Site Plan (A100.2)', role: 'site', needs_2d: true, review_state: '2d_approved', sort_order: -1 },
+        houseRow(),
+        roomRow(114, { name: 'Master Bath' }),
+      ],
+    }),
+    async (db) => {
+      globalThis.__codieMatrix = {
+        p1: {
+          project_id: 'p1',
+          rooms: [
+            { id: 'CONCEPT', room: 'CONCEPT', name: 'House Concept & Massing', level: 'All Levels', engine: 'concept_canvas_pack/1', status: 'draft' },
+            { id: 'SITE', code: 'A100.2', name: 'A100.2 — Site Plan', status: 'approved' },
+          ],
+        },
+      }
+      const element = await ProjectCanvasPage({ params: Promise.resolve({ id: 'p1' }) })
+      ok(element.props.knownRoomIds.includes('CONCEPT'), 'knownRoomIds includes CONCEPT')
+      ok(Boolean(element.props.roomIdByCode.CONCEPT), 'roomIdByCode maps CONCEPT to seeded room id')
+      const drawConcept = element.props.drawRooms.find((r) => r.code === 'CONCEPT')
+      eq([drawConcept?.name, drawConcept?.role, drawConcept?.needs_2d], ['House Concept & Massing', 'concept', true])
+
+      const dbConcept = db.rows('intent_rooms').find((r) => r.project_id === 'p1' && r.section_code === 'CONCEPT')
+      const dbSite = db.rows('intent_rooms').find((r) => r.project_id === 'p1' && r.section_code === 'SITE')
+      eq(
+        [dbConcept?.name, dbConcept?.role, dbConcept?.needs_2d, dbConcept?.review_state, dbConcept?.sort_order, dbSite?.review_state],
+        ['House Concept & Massing', 'concept', true, 'confirmed', -2, '2d_approved'],
+      )
+
+      // Subsequent load when BOTH CONCEPT and SITE exist makes zero matrix reads and zero writes
+      delete globalThis.__codieMatrixReads
+      const callsBefore = db.state.calls.filter((c) => c.table === 'intent_rooms' && c.op !== 'select').length
+      await ProjectCanvasPage({ params: Promise.resolve({ id: 'p1' }) })
+      eq(globalThis.__codieMatrixReads || [], [])
+      eq(db.state.calls.filter((c) => c.table === 'intent_rooms' && c.op !== 'select').length, callsBefore)
+    },
+  ))
+
+test('concept canvas page: seeds CONCEPT from live engine with 600ms timeout option and backs off 20s when offline', () =>
+  withDb(
+    emitSeed({ rooms: [houseRow(), roomRow(114, { name: 'Master Bath' })] }),
+    async (db) => {
+      resetSiteEngineReachability()
+      globalThis.__codieMatrix = null
+      const engineCalls = []
+      globalThis.__codieEngineState = async (pid, opts) => {
+        engineCalls.push([pid, opts])
+        return {
+          ok: true,
+          status: 200,
+          data: {
+            project_id: 'p1',
+            rooms: [{ id: 'CONCEPT', room: 'CONCEPT', name: 'House Concept & Massing', status: 'draft' }],
+          },
+        }
+      }
+      try {
+        const el = await ProjectCanvasPage({ params: Promise.resolve({ id: 'p1' }) })
+        eq(engineCalls, [['p1', { timeoutMs: 600 }]])
+        ok(Boolean(el.props.roomIdByCode.CONCEPT), 'CONCEPT seeded from live engine')
+        const row = db.rows('intent_rooms').find((r) => r.section_code === 'CONCEPT')
+        eq([row?.name, row?.role, row?.needs_2d, row?.sort_order], ['House Concept & Massing', 'concept', true, -2])
+      } finally {
+        delete globalThis.__codieEngineState
+        resetSiteEngineReachability()
+      }
+
+      // Foreign project matrix is rejected by ensureConceptRoomIfPresent
+      const p2Rows = await ensureConceptRoomIfPresent(
+        db.client,
+        'p2',
+        [],
+        { project_id: 'p1', rooms: [{ id: 'CONCEPT', room: 'CONCEPT' }] },
+      )
+      eq(p2Rows, [])
+    },
+  ))
+
+function findElements(node, pred, acc = []) {
+  if (!node || typeof node !== 'object') return acc
+  if (Array.isArray(node)) {
+    for (const c of node) findElements(c, pred, acc)
+    return acc
+  }
+  if (pred(node)) acc.push(node)
+  if (node.props && node.props.children !== undefined) {
+    findElements(node.props.children, pred, acc)
+  }
+  return acc
+}
+
+function textOf(node) {
+  if (node == null || typeof node === 'boolean') return ''
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(textOf).join('')
+  if (typeof node === 'object' && node.props) return textOf(node.props.children)
+  return ''
+}
+
+test('concept CanvasStudio: CONCEPT is never shown as unmapped even when absent from knownRoomIds and without code/category', async () => {
+  const memStore = new Map()
+  const fakeSessionStorage = {
+    getItem: (k) => (memStore.has(k) ? memStore.get(k) : null),
+    setItem: (k, v) => { memStore.set(k, String(v)) },
+    removeItem: (k) => { memStore.delete(k) },
+  }
+  writeCanvasPlace(fakeSessionStorage, 'p1', { mode: 'rooms', room: 'CONCEPT' })
+
+  const origWindow = globalThis.window
+  const origDocument = globalThis.document
+  const origSessionStorage = globalThis.sessionStorage
+  const origFetch = globalThis.fetch
+
+  const driver = { states: [], refs: [], effectDeps: [], pendingEffects: [], stateIdx: 0, refIdx: 0, effectIdx: 0 }
+  const renderStudio = (props) => {
+    driver.stateIdx = 0
+    driver.refIdx = 0
+    driver.effectIdx = 0
+    driver.pendingEffects = []
+    return CanvasStudio(props)
+  }
+  const cleanups = []
+  const flushEffects = () => {
+    for (const eff of driver.pendingEffects.splice(0)) {
+      const cleanup = eff.fn()
+      if (typeof cleanup === 'function') cleanups.push(cleanup)
+    }
+  }
+
+  globalThis.window = { location: { search: '', protocol: 'https:' }, addEventListener() {}, removeEventListener() {} }
+  globalThis.document = { cookie: '', addEventListener() {}, removeEventListener() {}, getElementById() { return null } }
+  globalThis.sessionStorage = fakeSessionStorage
+  globalThis.fetch = async (url) => {
+    const u = String(url)
+    if (u.startsWith('/api/canvas/state')) {
+      return new Response(
+        JSON.stringify({
+          project_id: 'p1',
+          defaultRoomId: 'CONCEPT',
+          rooms: [
+            {
+              id: 'CONCEPT',
+              room: 'CONCEPT',
+              name: 'House Concept & Massing',
+              level: 'All Levels',
+              engine: 'concept_canvas_pack/1',
+              roomVersion: 'v1',
+              status: 'draft',
+              sheetFile: 'prelock_p1_CONCEPT_sheet_v1.png',
+              editableSpec: {},
+            },
+            {
+              id: 'A999',
+              code: 'SHT A999',
+              name: 'SHT A999 — Mystery Sheet',
+              category: 'Sheets',
+              status: 'draft',
+              sheetFile: 'a999.png',
+              editableSpec: {},
+            },
+            {
+              id: '114',
+              code: 'RM 114',
+              name: 'RM 114 — Master Bath',
+              category: 'Bath',
+              status: 'approved',
+              sheetFile: 'rm114.png',
+              editableSpec: {},
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )
+    }
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }
+
+  const props = {
+    projectId: 'p1',
+    projectLabel: 'Synatschk',
+    knownRoomIds: ['HOUSE', '114'], // CONCEPT deliberately omitted to verify !isConceptSection(r.id) guard
+    roomIdByCode: { CONCEPT: 'room-concept', '114': 'room-114' },
+    drawRooms: [
+      { code: 'CONCEPT', name: 'House Concept & Massing', role: 'concept', needs_2d: true },
+      { code: '114', name: 'Master Bath', role: 'primary-bath', needs_2d: true },
+    ],
+  }
+
+  globalThis.__conceptHookDriver = driver
+  try {
+    renderStudio(props)
+    flushEffects()
+    await new Promise((r) => setTimeout(r, 20))
+    const tree = renderStudio(props)
+    flushEffects()
+
+    const navButtons = findElements(tree, (el) => el.type === 'button' && (el.key === 'CONCEPT' || el.key === 'A999'))
+    const conceptBtn = navButtons.find((b) => b.key === 'CONCEPT')
+    const unmappedBtn = navButtons.find((b) => b.key === 'A999')
+    ok(Boolean(conceptBtn), 'CONCEPT button rendered in room navigator')
+    ok(Boolean(unmappedBtn), 'A999 button rendered in room navigator')
+    eq(textOf(conceptBtn).includes('CONCEPT'), true)
+    eq(textOf(conceptBtn).includes('⚠'), false)
+    eq(textOf(unmappedBtn).includes('⚠'), true)
+  } finally {
+    for (const fn of cleanups) { try { fn() } catch {} }
+    delete globalThis.__conceptHookDriver
+    globalThis.window = origWindow
+    globalThis.document = origDocument
+    globalThis.sessionStorage = origSessionStorage
+    globalThis.fetch = origFetch
+  }
+})
+
+
+// ---- Stage 5: Lock & Emit menu lists CONCEPT and allows ticking on 0 to Draft 1 (d1_build) and other processes ----
+
+test('concept Lock & Emit menu: ContractPackage lists and ticks CONCEPT on d1_build (0 to Draft 1), custom, d1_to_d2, and d2_to_d3', () => {
+  const noop = async () => {}
+  const roomsWithApprovedConcept = [
+    { section_code: 'CONCEPT', name: 'House Concept & Massing', review_state: '2d_approved', blocking: 0, needs_2d: true, canvasApproved: true, waiting: null, v2Errors: [] },
+    { section_code: 'HOUSE', name: 'House-Level (global)', review_state: 'confirmed', blocking: 0, needs_2d: null, canvasApproved: false, waiting: null, v2Errors: [] },
+    { section_code: '101', name: 'Great Room', review_state: 'confirmed', blocking: 0, needs_2d: true, canvasApproved: false, waiting: null, v2Errors: [] },
+  ]
+
+  // 1) 0 to Draft 1 (d1_build) with CONCEPT ticked & canvas-approved -> listed, posts hidden room=CONCEPT, ready to lock!
+  const htmlD1Ticked = renderToStaticMarkup(
+    RealReact.createElement(ContractPackage, {
+      projectId: 'p1',
+      processKey: 'd1_build',
+      processTitle: '0 to Draft 1',
+      emit: noop,
+      switchProcess: noop,
+      cards: [{ key: 'a100', title: 'Cover Sheet', sheets: ['A100'], note: '', standards: [{ slug: 'page-a100', version: 1 }] }],
+      builders: [],
+      defaults: { process: 'd1_build', selected_sheet_cards: ['a100'], selected_builders: [], selected_rooms: ['CONCEPT'] },
+      rooms: roomsWithApprovedConcept,
+      gatesPass: true,
+      gateCounts: { houseBlocking: 0, totalBlocking: 0, unassignedImages: 0 },
+      current: null,
+      nextVersion: 1,
+      gates: null,
+      quickApprove: null,
+      warnings: null,
+      footer: null,
+      refusals: [],
+      canvasApproval: { asked: false, why: 'the process 0 to Draft 1 does not ask for it', problem: null, canvasPath: '/projects/p1/canvas' },
+    }),
+  )
+  ok(htmlD1Ticked.includes('data-concept-menu'), 'd1_build renders CONCEPT picker section')
+  eq(htmlD1Ticked.includes('data-room-menu'), false)
+  ok(htmlD1Ticked.includes('data-room-row="CONCEPT" data-room-ticked="true"'), 'CONCEPT row rendered as ticked on d1_build')
+  ok(htmlD1Ticked.includes('House Concept &amp; Massing') && htmlD1Ticked.includes('✓ Canvas approved'), 'CONCEPT row shows title and canvas approval')
+  eq([...htmlD1Ticked.matchAll(/name="room" value="([^"]+)"/g)].map((m) => m[1]), ['CONCEPT'])
+  ok(!htmlD1Ticked.includes('data-refusals'), 'approved CONCEPT on d1_build has zero refusals')
+  ok(htmlD1Ticked.includes('>Lock &amp; Emit contract v1<'), 'Lock & Emit button enabled on d1_build with CONCEPT ticked')
+
+  // 2) 0 to Draft 1 (d1_build) with unapproved CONCEPT ticked -> disables Lock & Emit and names CONCEPT
+  const roomsWithUnapprovedConcept = [
+    {
+      section_code: 'CONCEPT',
+      name: 'House Concept & Massing',
+      review_state: '2d_approved',
+      blocking: 0,
+      needs_2d: true,
+      canvasApproved: false,
+      waiting: { section_code: 'CONCEPT', name: 'House Concept & Massing', review_state: '2d_approved', reason: 'sheet_not_approved', says: 'agreed on the board, but the canvas shows its sheet as "draft", not as approved' },
+      v2Errors: [],
+    },
+    roomsWithApprovedConcept[1],
+  ]
+  const htmlD1UnapprovedTicked = renderToStaticMarkup(
+    RealReact.createElement(ContractPackage, {
+      projectId: 'p1',
+      processKey: 'd1_build',
+      processTitle: '0 to Draft 1',
+      emit: noop,
+      switchProcess: noop,
+      cards: [{ key: 'a100', title: 'Cover Sheet', sheets: ['A100'], note: '', standards: [{ slug: 'page-a100', version: 1 }] }],
+      builders: [],
+      defaults: { process: 'd1_build', selected_sheet_cards: ['a100'], selected_builders: [], selected_rooms: ['CONCEPT'] },
+      rooms: roomsWithUnapprovedConcept,
+      gatesPass: true,
+      gateCounts: { houseBlocking: 0, totalBlocking: 0, unassignedImages: 0 },
+      current: null,
+      nextVersion: 1,
+      gates: null,
+      quickApprove: null,
+      warnings: null,
+      footer: null,
+      refusals: [],
+      canvasApproval: { asked: false, why: 'the process 0 to Draft 1 does not ask for it', problem: null, canvasPath: '/projects/p1/canvas' },
+    }),
+  )
+  ok(htmlD1UnapprovedTicked.includes('data-refusals') && htmlD1UnapprovedTicked.includes('CONCEPT House Concept &amp; Massing'), 'unapproved ticked CONCEPT on d1_build shows refusal naming CONCEPT')
+
+  // 3) Custom Contract & d1_to_d2 & d2_to_d3 also list CONCEPT and allow ticking it
+  const htmlCustom = renderToStaticMarkup(
+    RealReact.createElement(ContractPackage, {
+      projectId: 'p1',
+      processKey: 'custom',
+      processTitle: 'Custom Contract',
+      emit: noop,
+      switchProcess: noop,
+      cards: [],
+      builders: [{ key: 'builder-set-qa-packager', title: 'Set QA', note: '', standards: [] }],
+      defaults: { process: 'custom', selected_sheet_cards: [], selected_builders: [], selected_rooms: ['CONCEPT'] },
+      rooms: roomsWithApprovedConcept,
+      gatesPass: true,
+      gateCounts: { houseBlocking: 0, totalBlocking: 0, unassignedImages: 0 },
+      current: null,
+      nextVersion: 1,
+      gates: null,
+      quickApprove: null,
+      warnings: null,
+      footer: null,
+      refusals: [],
+      canvasApproval: { asked: false, why: '', problem: null, canvasPath: '/projects/p1/canvas' },
+    }),
+  )
+  ok(htmlCustom.includes('data-room-row="CONCEPT" data-room-ticked="true"'), 'CONCEPT listed and ticked on custom')
+  ok(htmlCustom.includes('>Lock &amp; Emit contract v1<'), 'standalone CONCEPT enabled on custom')
+
+  const htmlD2D3 = renderToStaticMarkup(
+    RealReact.createElement(ContractPackage, {
+      projectId: 'p1',
+      processKey: 'd2_to_d3',
+      processTitle: 'Draft 2 to Draft 3',
+      emit: noop,
+      switchProcess: noop,
+      cards: [],
+      builders: [],
+      defaults: { process: 'd2_to_d3', selected_sheet_cards: [], selected_builders: [], selected_rooms: ['CONCEPT', '101'] },
+      rooms: roomsWithUnapprovedConcept.concat([roomsWithApprovedConcept[2]]),
+      gatesPass: true,
+      gateCounts: { houseBlocking: 0, totalBlocking: 0, unassignedImages: 0 },
+      current: null,
+      nextVersion: 1,
+      gates: null,
+      quickApprove: null,
+      warnings: null,
+      footer: null,
+      refusals: [],
+      roomMenu: true,
+      board: 'rooms',
+      canvasApproval: { asked: false, why: '', problem: null, canvasPath: '/projects/p1/canvas' },
+    }),
+  )
+  ok(htmlD2D3.includes('data-room-menu') && htmlD2D3.includes('data-room-row="CONCEPT" data-room-ticked="true"'), 'CONCEPT listed and ticked in room-menu processes')
+  ok(htmlD2D3.includes('Not approved on canvas'), 'CONCEPT shows Not approved on canvas rather than Canvas optional on d2_to_d3')
+})
+
+test('concept EmitPage SSR (d1_build): loads CONCEPT row with live canvas approval state and renders CONCEPT checkbox on Lock & Emit page', () =>
+  withDb(
+    emitSeed({
+      process: 'd1_build',
+      rooms: [conceptBoardRow(), houseRow(), roomRow(101)],
+    }),
+    async () => {
+      globalThis.__codieMatrix = {
+        p1: { project_id: 'p1', version: 'v1', rooms: [conceptCanvasSheet('approved')] },
+      }
+      const el = await EmitPage({
+        params: Promise.resolve({ id: 'p1' }),
+        searchParams: Promise.resolve({}),
+      })
+      const html = renderToStaticMarkup(el)
+      ok(html.includes('data-concept-menu'), 'EmitPage renders CONCEPT menu on d1_build')
+      ok(html.includes('data-room-row="CONCEPT" data-room-ticked="false"'), 'CONCEPT row starts unticked on fresh d1_build')
+      ok(html.includes('✓ Canvas approved'), 'EmitPage hydrates saved canvas state for CONCEPT on d1_build')
+    },
+  ))
+
+await run()

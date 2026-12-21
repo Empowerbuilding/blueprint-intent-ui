@@ -23,6 +23,7 @@ import {
   BUILDERS,
   D1_BUILD,
   cardsAllowed,
+  isConceptCode,
   needsRooms,
   defaultRoomMenuSelection,
   emittedRoomCodes,
@@ -98,8 +99,18 @@ export default async function EmitPage({
     proc.board,
   )
   const startRooms = (selectionDriven || roomMenu) && defaults ? new Set(defaults.selected_rooms) : null
+  const conceptOnlyDefault =
+    selectionDriven &&
+    !!defaults &&
+    !defaults.selected_sheet_cards.length &&
+    !defaults.selected_builders.length &&
+    defaults.selected_rooms.length > 0
   const roomInStartingEmission = (code: string) =>
-    isHouseSection(code) || !startRooms || (selectionDriven && !!defaults && !needsRooms(defaults)) || startRooms.has(code)
+    isHouseSection(code) ||
+    !startRooms ||
+    (selectionDriven && isConceptCode(code)
+      ? startRooms.has(code)
+      : (selectionDriven && !!defaults && !needsRooms(defaults) && !conceptOnlyDefault) || startRooms.has(code))
 
   // the typed contract (v2): what would be written if the contract were emitted now, or what is missing
   const [{ data: v2Rooms }, { data: v2Decisions }, { data: v2Opens }, { data: v2Redlines }, { data: v2Images }] = await Promise.all([
@@ -246,13 +257,15 @@ export default async function EmitPage({
     in_package: startRooms ? startRooms.has(String(r.section_code)) : true,
   }))
   const approvalAsks = approvalAsked({ key: proc.key, title: proc.title }, proc)
-  const anyRoomAsked = approvalAsks.asked && allApprovalRooms.some(roomAsked)
+  const hasConceptOnBoard = allApprovalRooms.some((r) => isConceptCode(r.section_code))
+  const anyRoomAsked = allApprovalRooms.some((r) => roomAsked(r) && (approvalAsks.asked || isConceptCode(r.section_code)))
   const savedCanvasState = anyRoomAsked ? await hydrateMatrix(id).catch(() => null) : null
-  const approvalLooks = approvalAsks.asked && approvalRooms.some(roomAsked)
+  const approvalLooks = approvalRooms.some((r) => roomAsked(r) && (approvalAsks.asked || isConceptCode(r.section_code)))
   const approval = approvalCheck(approvalRooms, approvalAsks, approvalLooks ? canvasLook(savedCanvasState, id) : null)
-  const allRoomsApproval = roomMenu
-    ? approvalCheck(allApprovalRooms, approvalAsks, anyRoomAsked ? canvasLook(savedCanvasState, id) : null)
-    : approval
+  const allRoomsApproval =
+    roomMenu || hasConceptOnBoard
+      ? approvalCheck(allApprovalRooms, approvalAsks, anyRoomAsked ? canvasLook(savedCanvasState, id) : null)
+      : approval
   const approvalRefusals = approvalReasons(approval, { pressed: false, canvasPath: canvasPath(id) })
 
   const v2RoomMap = new Map(
@@ -264,7 +277,7 @@ export default async function EmitPage({
     const needs2d = v2RoomMap.get(code)?.needs_2d ?? null
     const house = isHouseSection(code)
     const waiting = waitingByCode.get(code) || null
-    const canvasApproved = !house && needs2d !== false && approvalAsks.asked ? !allRoomsApproval.problem && !waiting : false
+    const canvasApproved = !house && needs2d !== false && (approvalAsks.asked || isConceptCode(code)) ? !allRoomsApproval.problem && !waiting : false
     return {
       section_code: code,
       name: String(r.name || ''),
@@ -440,9 +453,12 @@ export default async function EmitPage({
   const notLive = processNotLiveReason(proc.status, proc.title)
   const noPack = notLive ? null : processWithoutPackReason(proc)
   const processRefusals = [...(notLive ? [notLive] : []), ...(noPack ? [noPack] : [])]
+  const liveCanvasGate = roomMenu || (selectionDriven && hasConceptOnBoard)
   const serverRefusals = roomMenu
     ? processRefusals
-    : [...processRefusals, ...typedContractReasons(v2.errors), ...approvalRefusals]
+    : liveCanvasGate
+      ? [...processRefusals, ...typedContractReasons(v2.errors)]
+      : [...processRefusals, ...typedContractReasons(v2.errors), ...approvalRefusals]
 
   // The process, as it runs since 17 December 2026: board, canvas review, lock, build. No step after the lock waits
   // for a person. Drawn by src/components/emit-process-steps.tsx from the same check the server refuses on.
@@ -540,7 +556,7 @@ export default async function EmitPage({
           roomMenu={roomMenu}
           board={proc.board}
           canvasApproval={
-            roomMenu
+            liveCanvasGate
               ? {
                   asked: approvalAsks.asked,
                   why: approvalAsks.why,

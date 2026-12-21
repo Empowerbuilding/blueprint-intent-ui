@@ -47,6 +47,7 @@ export type ApprovalAsked = { asked: boolean; why: string }
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const isHouse = (code: string) => code.trim().toUpperCase() === 'HOUSE'
+const isConcept = (code: string) => code.trim().toUpperCase() === 'CONCEPT'
 const clean = (s: unknown) => String(s ?? '').replace(/\s+/g, ' ').trim()
 
 /** the key of a process as the list is read by: without blanks round it and in lower case ("D1_TO_D2" is d1_to_d2) */
@@ -143,7 +144,13 @@ export function whyWaiting(room: { section_code: string; review_state?: string |
  *  error and never a pass: every asked room then waits and "problem" says what could not be looked at. With no asked room
  *  (the process does not ask, or no room needs 2D) there is nothing to look for: ready, no problem. */
 export function approvalCheck(rooms: ApprovalRoom[], asked: ApprovalAsked, look?: CanvasLook | null): ApprovalCheck {
-  const need = asked.asked ? rooms.filter(roomAsked) : []
+  const need = rooms.filter((r) => roomAsked(r) && (asked.asked || isConcept(String(r.section_code ?? ''))))
+  const effectiveAsked = asked.asked || need.length > 0
+  const effectiveWhy = asked.asked
+    ? asked.why
+    : need.length > 0
+      ? 'CONCEPT must be approved on the Designer Canvas before it is locked'
+      : asked.why
   const seen: CanvasLook = look || { ok: false, problem: 'The saved canvas state of this project was not looked at.', project: 'not checked', entries: new Map() }
   const waiting: WaitingRoom[] = []
   for (const r of need) {
@@ -151,7 +158,7 @@ export function approvalCheck(rooms: ApprovalRoom[], asked: ApprovalAsked, look?
     if (why) waiting.push({ section_code: String(r.section_code), name: clean(r.name), review_state: clean(r.review_state) || 'not set', reason: why.reason, says: why.says })
   }
   const problem = need.length && !seen.ok ? seen.problem : null
-  return { asked: asked.asked, why: asked.why, needed: need.length, approved: need.length - waiting.length, waiting, problem, ready: waiting.length === 0 && !problem }
+  return { asked: effectiveAsked, why: effectiveWhy, needed: need.length, approved: need.length - waiting.length, waiting, problem, ready: waiting.length === 0 && !problem }
 }
 
 /** "106 Kitchen (reviewed, not approved)" · "107 Pantry (agreed on the board, but the canvas holds no sheet of it)" */

@@ -11,7 +11,7 @@ import { createClient } from '@/lib/supabase/server'
 import { CanvasStudio } from '@/components/canvas/live/CanvasStudio'
 import { intentRoomStatus } from '@/lib/canvas/shell-types'
 import { buildRoomIdByCode } from '@/lib/canvas/slim'
-import { ensureSiteRoomIfPresent } from '@/lib/site-room'
+import { ensureCanvasBoardRoomsIfPresent } from '@/lib/site-room'
 
 export default async function ProjectCanvasPage({
   params,
@@ -38,7 +38,7 @@ export default async function ProjectCanvasPage({
     .eq('project_id', id)
   const roomRows = roomsError
     ? initialRoomRows
-    : await ensureSiteRoomIfPresent(supabase, id, initialRoomRows ?? [])
+    : await ensureCanvasBoardRoomsIfPresent(supabase, id, initialRoomRows ?? [])
   const roomIdByCode = buildRoomIdByCode(roomRows ?? [])
   const knownRoomIds = (roomRows ?? [])
     .map((r) => String(r.section_code ?? '').trim())

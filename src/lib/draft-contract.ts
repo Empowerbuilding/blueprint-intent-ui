@@ -17,7 +17,7 @@ import { buildV2 } from '@/lib/emit-core'
 import { contractSha, V2_SCHEMA, type ContractV2, type V2Room } from '@/lib/emit-v2'
 import { hydrateMatrix } from '@/lib/canvas-matrix'
 import { loadProcesses, processOf } from '@/lib/processes'
-import { isHouseCode, needsRooms, offersCards, offersRoomMenu, resolveRoomMenuSelection, selectionFromContract } from '@/lib/contract-selection'
+import { isConceptCode, isHouseCode, needsRooms, offersCards, offersRoomMenu, resolveRoomMenuSelection, selectionFromContract } from '@/lib/contract-selection'
 import { isHouseSection } from '@/lib/vocab'
 import { approvalAsked, approvalCheck, canvasLook, canvasProjection, roomAsked, stateProject, whyWaiting, type ApprovalCheck, type CanvasRecord } from '@/lib/emit-approval-check'
 
@@ -95,8 +95,15 @@ export async function buildDraft(supabase: Db, projectId: string, now: () => Dat
     if (resolved.ok && resolved.selection) {
       const picked = new Set(resolved.selection.selected_rooms)
       inPackage = (code: string) => isHouseCode(code) || picked.has(code)
-      if (offersRoomMenu(proc.key, proc.board) || needsRooms(resolved.selection)) {
+      const conceptOnly =
+        offersCards(proc.key) &&
+        !resolved.selection.selected_sheet_cards.length &&
+        !resolved.selection.selected_builders.length &&
+        resolved.selection.selected_rooms.length > 0
+      if (offersRoomMenu(proc.key, proc.board) || needsRooms(resolved.selection) || conceptOnly) {
         inEmission = (code: string) => isHouseCode(code) || picked.has(code)
+      } else if (offersCards(proc.key)) {
+        inEmission = (code: string) => (isConceptCode(code) ? picked.has(code) : true)
       }
     }
   }
@@ -153,7 +160,7 @@ export async function buildDraft(supabase: Db, projectId: string, now: () => Dat
           role: row && row.role ? String(row.role) : null,
           needs_2d: r.needs_2d === true || r.needs_2d === false ? r.needs_2d : null,
           review_state: r.review_state,
-          asked: asked.asked && roomAsked(r),
+          asked: (asked.asked || isConceptCode(r.section_code)) && roomAsked(r),
           // (C4) approved on the board AND on the canvas, by the gate's own decision (whyWaiting)
           approved: whyWaiting(r, look) === null,
           canvas: canvasOf(r.section_code),

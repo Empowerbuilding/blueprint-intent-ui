@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 import { createClient } from '@/lib/supabase/server'
 import { engineRoomLock } from '@/lib/canvas/engine'
 import { snapshotMatrix } from '@/lib/canvas-matrix'
-import { isExplicitSiteCode, syncSiteRoomOnLock } from '@/lib/site-room'
+import { isExplicitConceptCode, isExplicitSiteCode, syncConceptRoomOnLock, syncSiteRoomOnLock } from '@/lib/site-room'
 
 const STATUSES = ['frozen', 'updated', 'approved', 'draft'] as const
 type Status = (typeof STATUSES)[number]
@@ -67,7 +67,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     // (A400, the four-bath composite sheet), and their locks are answered 200 as before (second correction).
     const { error: boardErr } = isExplicitSiteCode(id)
       ? await syncSiteRoomOnLock(supabase, project, reviewState)
-      : await supabase
+      : isExplicitConceptCode(id)
+        ? await syncConceptRoomOnLock(supabase, project, reviewState)
+        : await supabase
           .from('intent_rooms')
           .update({ review_state: reviewState })
           .eq('project_id', project)

@@ -228,6 +228,7 @@ test('fix2 case 3: engine answers normally with SITE for this project — row is
         rooms: [
           { id: '114', code: 'RM 114', status: 'approved' },
           { id: 'SITE', code: 'A100.2', name: 'A100.2 — Site Plan', status: 'draft' },
+          { id: 'CONCEPT', room: 'CONCEPT', name: 'House Concept & Massing', status: 'draft' },
         ],
       }),
     )

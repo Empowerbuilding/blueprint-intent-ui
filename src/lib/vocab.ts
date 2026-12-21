@@ -10,7 +10,7 @@ export const ROOM_ROLES = [
   'primary-bedroom', 'bedroom', 'primary-bath', 'bath', 'closet', 'wic', 'sauna',
   'mud', 'laundry', 'mech', 'storage', 'safe',
   'garage', 'workshop', 'gym', 'adu',
-  'patio', 'porch', 'outdoor-kitchen', 'pool', 'site',
+  'patio', 'porch', 'outdoor-kitchen', 'pool', 'site', 'concept',
 ] as const
 export type RoomRole = (typeof ROOM_ROLES)[number]
 /** other spellings that mean a role in the list */
@@ -30,6 +30,10 @@ export const isHouseSection = (sectionCode: string) => sectionCode.trim().toUppe
 /** the board's site-plan section (A100.2 Site Plan): not an interior room */
 export const isSiteSection = (sectionCode: string, role?: string | null): boolean =>
   sectionCode.trim().toUpperCase() === 'SITE' || normaliseRole(role) === 'site'
+
+/** the board's house-concept section (House Concept & Massing): not an interior room */
+export const isConceptSection = (sectionCode: string, role?: string | null): boolean =>
+  sectionCode.trim().toUpperCase() === 'CONCEPT' || normaliseRole(role) === 'concept'
 
 const ROLE_HINTS: [RegExp, RoomRole][] = [
   [/outdoor\s*kitchen|summer\s*kitchen/, 'outdoor-kitchen'],
@@ -92,7 +96,8 @@ export type ScanEvidence = {
 } | null | undefined
 
 export function suggestNeeds2d(roomName: string, sectionCode: string, scan?: ScanEvidence): boolean {
-  if (sectionCode.trim().toUpperCase() === 'SITE') return true
+  const code = sectionCode.trim().toUpperCase()
+  if (code === 'SITE' || code === 'CONCEPT') return true
   if (scan && ((scan.casework || 0) > 0 || (scan.plumbing_fixtures || 0) > 0 || (scan.specialty_equipment || 0) > 0))
     return true
   if (NO_2D.test(roomName) || NO_2D.test(sectionCode)) return false
@@ -105,7 +110,7 @@ export const tidyName = (raw: string | null | undefined) => String(raw || '').re
  *  renames it to share a sheet with another room (Schwan: "mud pantry laundry"), or clears it for a room with no interior sheet. */
 export function suggestSheetGroup(role: string | null | undefined): string | null {
   const r = normaliseRole(role)
-  if (!r || r === 'site') return null
+  if (!r || r === 'site' || r === 'concept') return null
   return roleLabel(r)
 }
 

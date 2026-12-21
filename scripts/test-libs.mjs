@@ -6,7 +6,7 @@ import { describeRule, describeScope, ruleToFields, fieldsToRule, keyFromDescrip
 import { roomNameMatches, runMathGate } from '../src/lib/rules.ts'
 import { sameElements, annotateMath, annotateVision } from '../src/lib/check-exceptions.ts'
 import { deterministicDimensionCheck } from '../src/lib/dimension-check.ts'
-import { DECISION_SOURCES, isSiteSection, normaliseRole, suggestKind, suggestNeeds2d, suggestRole, suggestSheetGroup } from '../src/lib/vocab.ts'
+import { DECISION_SOURCES, ROOM_ROLES, isConceptSection, isSiteSection, normaliseRole, suggestKind, suggestNeeds2d, suggestRole, suggestSheetGroup } from '../src/lib/vocab.ts'
 import { approvalAsked, approvalCheck, canvasLook } from '../src/lib/emit-approval-check.ts'
 import { SOURCE_MAP, buildContractV2, contractSha, validateContractV2 } from '../src/lib/emit-v2.ts'
 import { UNREVIEWED, addedEntrySource, addedFolderSource, adoptRoles, adoptUnreviewed, adoptedRoleSource, changedFolderSource, changedPaletteSource, changedRoleSource, changedTextSource, checkText, colourChannel, folderPath, listEntry, missingNumbers, numberSource, roleName, roleNames, ruleFolders, ruleLists, ruleNumbers, rulePalette, ruleRoles, ruleTexts, sameEntry, sameFolder } from '../src/lib/model-rules.ts'
@@ -1256,6 +1256,182 @@ eq('site: suggestNeeds2d returns true for explicit SITE section code while prese
         ['cards.site.context_pack entries must carry a slug'],
       ])
   }
+}
+
+// ---- CONCEPT (House Concept & Massing) vocabulary (conceptwire1-app) ----
+eq('concept: concept is in ROOM_ROLES and normalises cleanly with null sheet-group suggestion', [
+  ROOM_ROLES.includes('concept'),
+  normaliseRole('concept'),
+  normaliseRole(' CONCEPT '),
+  suggestSheetGroup('concept'),
+  suggestSheetGroup(' CONCEPT '),
+], [true, 'concept', 'concept', null, null])
+
+eq('concept: isConceptSection detects CONCEPT section code or concept role', [
+  isConceptSection('CONCEPT'),
+  isConceptSection(' concept '),
+  isConceptSection('C1', 'concept'),
+  isConceptSection('C1', ' CONCEPT '),
+  isConceptSection('103', 'kitchen'),
+  isConceptSection('SITE', 'site'),
+  isConceptSection('HOUSE', null),
+], [true, true, true, true, false, false, false])
+
+eq('concept: suggestNeeds2d returns true for CONCEPT even when name starts with House', [
+  suggestNeeds2d('House Concept & Massing', 'CONCEPT'),
+  suggestNeeds2d('Concept Sheet', ' concept '),
+  suggestNeeds2d('House-Level (global)', 'HOUSE'),
+  suggestNeeds2d('Site / Exterior', 'S1'),
+], [true, true, false, false])
+
+// ---- CONCEPT (House Concept & Massing) emission & approval gate (conceptwire1-app) ----
+{
+  const conceptCanvasApproved = {
+    approved: true,
+    roomVersion: 'v2',
+    sheet_url: '/api/canvas/sheets/prelock_p1_CONCEPT_sheet_v2.png',
+    spec: { roof_pitch: '8:12' },
+  }
+  const conceptRoom = vRoom('rconcept', 'CONCEPT', 'House Concept & Massing', {
+    role: 'concept',
+    needs_2d: true,
+    level: null,
+    sheet_group: null,
+    model_state: null,
+    canvas: conceptCanvasApproved,
+  })
+  const room114 = vRoom('r114', '114', 'Master Bath', {
+    role: 'primary-bath',
+    needs_2d: true,
+    level: 'Level 1',
+    sheet_group: 'primary bath',
+    model_state: { scanned_at: '2026-12-20T20:00:00Z' },
+    canvas: { approved: true, roomVersion: 'v2', sheet_url: '/api/canvas/sheets/114_v2.png', spec: {} },
+  })
+  const houseR = vRoom('rh', 'HOUSE', 'House-Level (global)')
+  const conceptDecs = [
+    vDec('dconcept', 'rconcept', 'massing', 'Two-storey gable main volume with lower garage wing', 'structure.modify'),
+    vDec('d114', 'r114', 'vanity', '72in double vanity', 'plumbing.place'),
+  ]
+
+  // 1) CONCEPT ticked and approved on the canvas: valid, zero interior warnings, in_emission true, canvas.approved true, selected_rooms holds CONCEPT, work items keep room: "CONCEPT"
+  const conceptOnly = buildContractV2({
+    ...base,
+    rooms: [conceptRoom, room114, houseR],
+    decisions: conceptDecs,
+    redlines: [],
+    opens: [],
+    images: [],
+    selectedRooms: ['CONCEPT'],
+  })
+  eq('concept v2: standalone CONCEPT ticked & canvas-approved emits cleanly with zero interior warnings', [
+    conceptOnly.ok,
+    validateContractV2(conceptOnly.contract, KINDS),
+    conceptOnly.warnings,
+    conceptOnly.contract.selected_rooms,
+  ], [true, [], [], ['CONCEPT']])
+
+  const emittedConcept = conceptOnly.contract.rooms.find((r) => r.section_code === 'CONCEPT')
+  const unticked114 = conceptOnly.contract.rooms.find((r) => r.section_code === '114')
+  eq('concept v2: CONCEPT room carries in_emission true, canvas.approved true, and work items keep room CONCEPT', [
+    emittedConcept.in_emission,
+    emittedConcept.canvas?.approved,
+    emittedConcept.work_items.map((w) => [w.kind, w.room, w.acceptance.includes('match locked sheet v2')]),
+    unticked114.in_emission,
+    unticked114.work_items.length,
+  ], [
+    true,
+    true,
+    [['structure.modify', 'CONCEPT', true]],
+    false,
+    0,
+  ])
+
+  // Warning counts stay right for the other rooms (CONCEPT does not skew emittedRoomsCount)
+  const ungroupedInterior = vRoom('r115', '115', 'Pantry', {
+    role: 'pantry',
+    needs_2d: true,
+    level: null,
+    sheet_group: null,
+    model_state: { scanned_at: '2026-12-20T20:00:00Z' },
+  })
+  const conceptPlusUngrouped = buildContractV2({
+    ...base,
+    rooms: [conceptRoom, ungroupedInterior, houseR],
+    decisions: [],
+    redlines: [],
+    opens: [],
+    images: [],
+  })
+  eq('concept v2: CONCEPT does not skew emittedRoomsCount for interior noLevel/noGroup summary warnings', conceptPlusUngrouped.warnings, [
+    'No room carries a level, so floors and ceilings are compiled as one phase for the whole house.',
+    'No room has a sheet group yet, so the sheets are compiled as one phase and the interior sheets are not split by room group.',
+  ])
+
+  // 2) CONCEPT present and not ticked: in_emission false, selected_rooms without it, unapproved page does not block
+  const conceptUnticked = buildContractV2({
+    ...base,
+    rooms: [{ ...conceptRoom, canvas: null }, room114, houseR],
+    decisions: conceptDecs,
+    redlines: [],
+    opens: [],
+    images: [],
+    selectedRooms: ['114'],
+  })
+  eq('concept v2: unticked CONCEPT has in_emission false and selected_rooms excludes CONCEPT', [
+    conceptUnticked.ok,
+    validateContractV2(conceptUnticked.contract, KINDS),
+    conceptUnticked.contract.selected_rooms,
+    conceptUnticked.contract.rooms.find((r) => r.section_code === 'CONCEPT')?.in_emission,
+    conceptUnticked.contract.rooms.find((r) => r.section_code === 'CONCEPT')?.work_items.length,
+  ], [true, [], ['114'], false, 0])
+
+  const lookDraftConcept = canvasLook({
+    project_id: 'p1',
+    rooms: [
+      { id: 'CONCEPT', room: 'CONCEPT', name: 'House Concept & Massing', status: 'draft' },
+      { id: '114', code: 'RM 114', name: 'Master Bath', status: 'approved' },
+    ],
+  }, 'p1')
+  const checkConceptUntickedD1D2 = approvalCheck([
+    { section_code: 'CONCEPT', name: 'House Concept & Massing', needs_2d: true, review_state: 'confirmed', in_package: false },
+    { section_code: '114', name: 'Master Bath', needs_2d: true, review_state: '2d_approved', in_package: true },
+  ], approvalAsked({ key: 'd1_to_d2', title: 'Draft 1 to Draft 2' }), lookDraftConcept)
+  const checkConceptUntickedD1 = approvalCheck([
+    { section_code: 'CONCEPT', name: 'House Concept & Massing', needs_2d: true, review_state: 'confirmed', in_package: false },
+  ], approvalAsked({ key: 'd1_build', title: '0 to Draft 1' }), lookDraftConcept)
+  eq('concept approval: unapproved CONCEPT does NOT block emit when unticked (in_package: false)', [
+    checkConceptUntickedD1D2.ready,
+    checkConceptUntickedD1D2.waiting,
+    checkConceptUntickedD1.ready,
+    checkConceptUntickedD1.waiting,
+  ], [true, [], true, []])
+
+  // 3) CONCEPT ticked without an approved page: approval check refuses and names CONCEPT (both d1_to_d2 and d1_build)
+  const checkConceptUnapprovedBoard = approvalCheck([
+    { section_code: 'CONCEPT', name: 'House Concept & Massing', needs_2d: true, review_state: 'confirmed', in_package: true },
+  ], approvalAsked({ key: 'd1_build', title: '0 to Draft 1' }), lookDraftConcept)
+  const checkConceptUnapprovedCanvas = approvalCheck([
+    { section_code: 'CONCEPT', name: 'House Concept & Massing', needs_2d: true, review_state: '2d_approved', in_package: true },
+  ], approvalAsked({ key: 'd1_build', title: '0 to Draft 1' }), lookDraftConcept)
+  eq('concept approval: ticked CONCEPT without board or canvas approval refuses naming CONCEPT even on d1_build', [
+    checkConceptUnapprovedBoard.ready,
+    checkConceptUnapprovedBoard.waiting.map((w) => [w.section_code, w.reason]),
+    checkConceptUnapprovedCanvas.ready,
+    checkConceptUnapprovedCanvas.waiting.map((w) => [w.section_code, w.reason]),
+  ], [false, [['CONCEPT', 'board']], false, [['CONCEPT', 'sheet_not_approved']]])
+
+  // 4) Selection with d1_build and CONCEPT ticked is valid (with core cards or standalone B0), while interior rooms still rejected
+  const knownWithConcept = { rooms: ['CONCEPT', '101', 'HOUSE'], last: null }
+  eq('concept select: d1_build accepts CONCEPT ticked alongside core cards or standalone, while still refusing interior rooms', [
+    resolveSelection(D1_BUILD, { cards: D1_CORE_CARDS, builders: [], rooms: ['CONCEPT'] }, knownWithConcept),
+    resolveSelection(D1_BUILD, { cards: [], builders: [], rooms: ['CONCEPT'] }, knownWithConcept),
+    resolveSelection(D1_BUILD, { cards: ['a100'], builders: [], rooms: ['CONCEPT', '101'] }, knownWithConcept),
+  ], [
+    { ok: true, selection: { process: 'd1_build', selected_sheet_cards: D1_CORE_CARDS, selected_builders: [], selected_rooms: ['CONCEPT'] } },
+    { ok: true, selection: { process: 'd1_build', selected_sheet_cards: [], selected_builders: [], selected_rooms: ['CONCEPT'] } },
+    { ok: false, errors: ['The Draft 1 core set takes no rooms: untick the rooms'] },
+  ])
 }
 
 process.exit(fails ? 1 : 0)

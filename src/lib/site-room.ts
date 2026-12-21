@@ -1,8 +1,9 @@
-// Helpers for the A100.2 Site Plan ("SITE") board row when backed by the Designer Canvas.
-// Existing Revit-scanned projects start with interior rooms + HOUSE in intent_rooms and no SITE row.
-// When the Designer Canvas holds entry "SITE" (or locks/approves it), these helpers ensure the
-// project has its SITE row ({ section_code: 'SITE', name: 'Site Plan (A100.2)', role: 'site',
-// needs_2d: true, sort_order: -1 }) without clobbering an existing SITE row's fields or approval.
+// Helpers for the A100.2 Site Plan ("SITE") and House Concept & Massing ("CONCEPT") board rows
+// when backed by the Designer Canvas.
+// Existing Revit-scanned projects start with interior rooms + HOUSE in intent_rooms and no SITE/CONCEPT row.
+// When the Designer Canvas holds entry "SITE" or "CONCEPT" (or locks/approves it), these helpers ensure the
+// project has its board row without clobbering an existing row's fields or approval, and without waiting
+// past 600 ms on a slow or offline canvas engine.
 
 import { hydrateMatrix } from '@/lib/canvas-matrix'
 import { engineState } from '@/lib/canvas/engine'
@@ -12,6 +13,10 @@ import type { createClient } from '@/lib/supabase/server'
 export const SITE_SECTION_CODE = 'SITE'
 export const SITE_DEFAULT_NAME = 'Site Plan (A100.2)'
 export const SITE_SORT_ORDER = -1
+
+export const CONCEPT_SECTION_CODE = 'CONCEPT'
+export const CONCEPT_DEFAULT_NAME = 'House Concept & Massing'
+export const CONCEPT_SORT_ORDER = SITE_SORT_ORDER - 1
 
 const SITE_ENGINE_SEED_TIMEOUT_MS = 600
 const SITE_ENGINE_OFFLINE_COOLDOWN_MS = 20_000
@@ -31,18 +36,18 @@ export type CanvasBoardRoomRow = {
   needs_2d: boolean | null
   shell_changed: boolean | null
   role: string | null
+  sort_order?: number | null
 }
 
 export const isExplicitSiteCode = (code: unknown): boolean =>
   String(code ?? '').trim().toUpperCase() === SITE_SECTION_CODE
 
-/**
- * True when a canvas state / matrix contains an entry whose id is exact "SITE".
- * Project id comparison is case-insensitive. When requireProjectMatch is true (live engine reads),
- * the state must carry a non-empty project_id matching projectId; unscoped or foreign states return false.
- */
-export function canvasHasSiteRoom(
+export const isExplicitConceptCode = (code: unknown): boolean =>
+  String(code ?? '').trim().toUpperCase() === CONCEPT_SECTION_CODE
+
+function canvasHasExactRoom(
   state: unknown,
+  sectionCode: string,
   projectId?: string,
   opts?: { requireProjectMatch?: boolean },
 ): boolean {
@@ -61,12 +66,38 @@ export function canvasHasSiteRoom(
       !!entry &&
       typeof entry === 'object' &&
       !Array.isArray(entry) &&
-      (entry as { id?: unknown }).id === SITE_SECTION_CODE,
+      (entry as { id?: unknown }).id === sectionCode,
   )
 }
 
 /**
+ * True when a canvas state / matrix contains an entry whose id is exact "SITE".
+ * Project id comparison is case-insensitive. When requireProjectMatch is true (live engine reads),
+ * the state must carry a non-empty project_id matching projectId; unscoped or foreign states return false.
+ */
+export function canvasHasSiteRoom(
+  state: unknown,
+  projectId?: string,
+  opts?: { requireProjectMatch?: boolean },
+): boolean {
+  return canvasHasExactRoom(state, SITE_SECTION_CODE, projectId, opts)
+}
+
+/**
+ * True when a canvas state / matrix contains an entry whose id is exact "CONCEPT".
+ * Same project-id scoping rules as canvasHasSiteRoom.
+ */
+export function canvasHasConceptRoom(
+  state: unknown,
+  projectId?: string,
+  opts?: { requireProjectMatch?: boolean },
+): boolean {
+  return canvasHasExactRoom(state, CONCEPT_SECTION_CODE, projectId, opts)
+}
+
+/**
  * Synchronize SITE on POST /api/canvas/rooms/[id]/lock:
+ * - Never writes or overwrites if reading intent_rooms fails.
  * - If the project already has a SITE row, update only review_state (preserving existing name and needs_2d).
  * - If missing, upsert the default SITE row with onConflict: 'project_id,section_code'.
  */
@@ -79,9 +110,11 @@ export async function syncSiteRoomOnLock(
     .from('intent_rooms')
     .select('id, section_code')
     .eq('project_id', projectId)
-  if (readErr) return { error: readErr }
+  if (readErr || !Array.isArray(existingRows)) {
+    return { error: readErr || { message: 'failed to read intent_rooms' } }
+  }
 
-  const existing = (existingRows ?? []).find((r) => isExplicitSiteCode(r?.section_code))
+  const existing = existingRows.find((r) => isExplicitSiteCode(r?.section_code))
   if (existing) {
     const { error } = await supabase
       .from('intent_rooms')
@@ -109,67 +142,87 @@ export async function syncSiteRoomOnLock(
 }
 
 /**
- * On /projects/[id]/canvas load (when the initial intent_rooms read succeeded):
- * If intent_rooms has no SITE row yet, look at the saved canvas copy first, and if it has no entry
- * with id "SITE", ask the live canvas engine (requiring exact non-empty project_id match, case-insensitive).
- * Uses an insert-only write (ignoreDuplicates: true) so an existing SITE row is never overwritten;
- * if a row appeared concurrently between read and write, re-reads and returns that existing row.
+ * Synchronize CONCEPT on POST /api/canvas/rooms/[id]/lock:
+ * - Never writes or overwrites if reading intent_rooms fails.
+ * - If the project already has a CONCEPT row, update only review_state (preserving existing name and needs_2d).
+ * - If missing, upsert the default CONCEPT row with sort_order just before SITE.
  */
-export async function ensureSiteRoomIfPresent<T extends CanvasBoardRoomRow>(
+export async function syncConceptRoomOnLock(
   supabase: SupabaseClient,
   projectId: string,
-  roomRows: T[],
-  matrixOverride?: unknown,
-): Promise<T[]> {
-  const pid = String(projectId ?? '').trim()
-  if (!pid || roomRows.some((r) => isExplicitSiteCode(r?.section_code))) return roomRows
-
-  let hasSite = false
-  try {
-    const matrix = matrixOverride !== undefined ? matrixOverride : await hydrateMatrix(pid)
-    hasSite = canvasHasSiteRoom(matrix, pid)
-  } catch {
-    hasSite = false
+  reviewState: '2d_approved' | 'confirmed',
+): Promise<{ error: { message: string } | null }> {
+  const { data: existingRows, error: readErr } = await supabase
+    .from('intent_rooms')
+    .select('id, section_code, sort_order')
+    .eq('project_id', projectId)
+  if (readErr || !Array.isArray(existingRows)) {
+    return { error: readErr || { message: 'failed to read intent_rooms' } }
   }
 
-  if (!hasSite && Date.now() >= engineUnreachableUntil) {
-    try {
-      const live = await engineState(pid, { timeoutMs: SITE_ENGINE_SEED_TIMEOUT_MS })
-      if (live.ok) {
-        engineUnreachableUntil = 0
-        if (canvasHasSiteRoom(live.data, pid, { requireProjectMatch: true })) {
-          hasSite = true
-        }
-      } else {
-        engineUnreachableUntil = Date.now() + SITE_ENGINE_OFFLINE_COOLDOWN_MS
-      }
-    } catch {
-      engineUnreachableUntil = Date.now() + SITE_ENGINE_OFFLINE_COOLDOWN_MS
-      hasSite = false
-    }
+  const existing = existingRows.find((r) => isExplicitConceptCode(r?.section_code))
+  if (existing) {
+    const { error } = await supabase
+      .from('intent_rooms')
+      .update({ review_state: reviewState })
+      .eq('project_id', projectId)
+      .eq('section_code', String(existing.section_code))
+    return { error }
   }
 
-  if (!hasSite) return roomRows
+  const siteRow = existingRows.find((r) => isExplicitSiteCode(r?.section_code))
+  const sortOrder =
+    siteRow && typeof (siteRow as { sort_order?: unknown }).sort_order === 'number'
+      ? (siteRow as { sort_order: number }).sort_order - 1
+      : CONCEPT_SORT_ORDER
 
+  const { error } = await supabase
+    .from('intent_rooms')
+    .upsert(
+      {
+        project_id: projectId,
+        section_code: CONCEPT_SECTION_CODE,
+        name: CONCEPT_DEFAULT_NAME,
+        role: 'concept',
+        needs_2d: true,
+        review_state: reviewState,
+        sort_order: sortOrder,
+      },
+      { onConflict: 'project_id,section_code' },
+    )
+  return { error }
+}
+
+async function insertBoardRoomOnce<T extends CanvasBoardRoomRow>(
+  supabase: SupabaseClient,
+  pid: string,
+  spec: {
+    section_code: string
+    name: string
+    role: 'site' | 'concept'
+    sort_order: number
+    matchCode: (code: unknown) => boolean
+  },
+): Promise<T | null> {
   try {
     const { data: inserted, error } = await supabase
       .from('intent_rooms')
       .upsert(
         {
           project_id: pid,
-          section_code: SITE_SECTION_CODE,
-          name: SITE_DEFAULT_NAME,
-          role: 'site',
+          section_code: spec.section_code,
+          name: spec.name,
+          role: spec.role,
           needs_2d: true,
           review_state: 'confirmed',
-          sort_order: SITE_SORT_ORDER,
+          sort_order: spec.sort_order,
         },
         { onConflict: 'project_id,section_code', ignoreDuplicates: true },
       )
       .select('id, section_code, name, review_state, needs_2d, shell_changed, role')
       .maybeSingle()
     if (!error && inserted) {
-      return [inserted as T, ...roomRows]
+      return inserted as T
     }
     if (!error) {
       const { data: existingRows, error: existingErr } = await supabase
@@ -177,14 +230,113 @@ export async function ensureSiteRoomIfPresent<T extends CanvasBoardRoomRow>(
         .select('id, section_code, name, review_state, needs_2d, shell_changed, role')
         .eq('project_id', pid)
       const existing = !existingErr
-        ? (existingRows ?? []).find((r) => isExplicitSiteCode(r?.section_code))
+        ? (existingRows ?? []).find((r) => spec.matchCode(r?.section_code))
         : null
       if (existing) {
-        return [existing as T, ...roomRows]
+        return existing as T
       }
     }
   } catch {
     // Fail-open on page render so a transient DB error never breaks the canvas view.
   }
-  return roomRows
+  return null
+}
+
+async function ensureSpecialCanvasRooms<T extends CanvasBoardRoomRow>(
+  supabase: SupabaseClient,
+  projectId: string,
+  roomRows: T[],
+  targets: { site: boolean; concept: boolean },
+  matrixOverride?: unknown,
+): Promise<T[]> {
+  const pid = String(projectId ?? '').trim()
+  const needSite = targets.site && !roomRows.some((r) => isExplicitSiteCode(r?.section_code))
+  const needConcept = targets.concept && !roomRows.some((r) => isExplicitConceptCode(r?.section_code))
+  if (!pid || (!needSite && !needConcept)) return roomRows
+
+  let hasSite = false
+  let hasConcept = false
+  try {
+    const matrix = matrixOverride !== undefined ? matrixOverride : await hydrateMatrix(pid)
+    if (needSite) hasSite = canvasHasSiteRoom(matrix, pid)
+    if (needConcept) hasConcept = canvasHasConceptRoom(matrix, pid)
+  } catch {
+    hasSite = false
+    hasConcept = false
+  }
+
+  const stillLooking = (needSite && !hasSite) || (needConcept && !hasConcept)
+  if (stillLooking && Date.now() >= engineUnreachableUntil) {
+    try {
+      const live = await engineState(pid, { timeoutMs: SITE_ENGINE_SEED_TIMEOUT_MS })
+      if (live.ok) {
+        engineUnreachableUntil = 0
+        if (needSite && !hasSite && canvasHasSiteRoom(live.data, pid, { requireProjectMatch: true })) {
+          hasSite = true
+        }
+        if (needConcept && !hasConcept && canvasHasConceptRoom(live.data, pid, { requireProjectMatch: true })) {
+          hasConcept = true
+        }
+      } else {
+        engineUnreachableUntil = Date.now() + SITE_ENGINE_OFFLINE_COOLDOWN_MS
+      }
+    } catch {
+      engineUnreachableUntil = Date.now() + SITE_ENGINE_OFFLINE_COOLDOWN_MS
+    }
+  }
+
+  let out = roomRows
+  if (needSite && hasSite) {
+    const siteRow = await insertBoardRoomOnce<T>(supabase, pid, {
+      section_code: SITE_SECTION_CODE,
+      name: SITE_DEFAULT_NAME,
+      role: 'site',
+      sort_order: SITE_SORT_ORDER,
+      matchCode: isExplicitSiteCode,
+    })
+    if (siteRow) out = [siteRow, ...out]
+  }
+  if (needConcept && hasConcept) {
+    const siteInOut = out.find((r) => isExplicitSiteCode(r?.section_code))
+    const sortOrder =
+      siteInOut && typeof siteInOut.sort_order === 'number'
+        ? siteInOut.sort_order - 1
+        : CONCEPT_SORT_ORDER
+    const conceptRow = await insertBoardRoomOnce<T>(supabase, pid, {
+      section_code: CONCEPT_SECTION_CODE,
+      name: CONCEPT_DEFAULT_NAME,
+      role: 'concept',
+      sort_order: sortOrder,
+      matchCode: isExplicitConceptCode,
+    })
+    if (conceptRow) out = [conceptRow, ...out]
+  }
+  return out
+}
+
+export async function ensureSiteRoomIfPresent<T extends CanvasBoardRoomRow>(
+  supabase: SupabaseClient,
+  projectId: string,
+  roomRows: T[],
+  matrixOverride?: unknown,
+): Promise<T[]> {
+  return ensureSpecialCanvasRooms(supabase, projectId, roomRows, { site: true, concept: false }, matrixOverride)
+}
+
+export async function ensureConceptRoomIfPresent<T extends CanvasBoardRoomRow>(
+  supabase: SupabaseClient,
+  projectId: string,
+  roomRows: T[],
+  matrixOverride?: unknown,
+): Promise<T[]> {
+  return ensureSpecialCanvasRooms(supabase, projectId, roomRows, { site: false, concept: true }, matrixOverride)
+}
+
+export async function ensureCanvasBoardRoomsIfPresent<T extends CanvasBoardRoomRow>(
+  supabase: SupabaseClient,
+  projectId: string,
+  roomRows: T[],
+  matrixOverride?: unknown,
+): Promise<T[]> {
+  return ensureSpecialCanvasRooms(supabase, projectId, roomRows, { site: true, concept: true }, matrixOverride)
 }

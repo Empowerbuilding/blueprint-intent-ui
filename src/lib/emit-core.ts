@@ -13,6 +13,7 @@ import { hydrateMatrix } from '@/lib/canvas-matrix'
 import { loadProcesses, processOf } from '@/lib/processes'
 import { notifyChannelForProject, postNotice } from '@/lib/notify'
 import {
+  isConceptCode,
   isHouseCode,
   needsRooms,
   offersCards,
@@ -191,7 +192,13 @@ export async function buildAndEmit(
   if (nothingBuilt.length) return { ok: false, errors: nothingBuiltReasons(nothingBuilt), nothingBuilt }
   const selectionDriven = !!selection && offersCards(selection.process)
   const roomMenu = !!selection && offersRoomMenu(selection.process, proc.board)
-  const roomFiltered = (selectionDriven && !!selection && needsRooms(selection)) || roomMenu
+  const conceptOnlyPackage =
+    selectionDriven &&
+    !!selection &&
+    !selection.selected_sheet_cards.length &&
+    !selection.selected_builders.length &&
+    selection.selected_rooms.length > 0
+  const roomFiltered = (selectionDriven && !!selection && (needsRooms(selection) || conceptOnlyPackage)) || roomMenu
   // read intent_standards once for the whole emit: verify every per-card table document exists in the
   // library, verify any selection-pinned standards exist, and pass the live rows to buildV2 so every
   // pack of the typed contract (cards, house, rooms, trades) carries its live version.
@@ -243,6 +250,9 @@ export async function buildAndEmit(
   }
   const roomInEmission = (sectionCode: string): boolean => {
     if (isHouseCode(sectionCode)) return true
+    if (selectionDriven && isConceptCode(sectionCode)) {
+      return !!selection && selection.selected_rooms.includes(sectionCode)
+    }
     if (!roomFiltered) return true
     return !!selection && selection.selected_rooms.includes(sectionCode)
   }
@@ -267,7 +277,7 @@ export async function buildAndEmit(
   // one room is asked. No saved state, a foreign copy or a state that cannot be read is an error, never a pass (canvasLook).
   const approvalRooms = (rooms || []).map((r) => ({ section_code: String(r.section_code), name: String(r.name || ''), needs_2d: r.needs_2d ?? null, review_state: r.review_state ?? null, in_package: inPackage(r.id) }))
   const approvalAsks = approvalAsked({ key: proc.key, title: proc.title }, proc)
-  const looked = approvalAsks.asked && approvalRooms.some(roomAsked)
+  const looked = approvalRooms.some((r) => roomAsked(r) && (approvalAsks.asked || isConceptCode(r.section_code)))
   let canvasState = looked ? await hydrateMatrix(projectId).catch(() => null) : null
   const approval = approvalCheck(approvalRooms, approvalAsks, looked ? canvasLook(canvasState, projectId) : null)
   gateErrors.push(...approvalReasons(approval, { canvasPath: canvasPath(projectId) }))
