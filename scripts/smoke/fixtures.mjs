@@ -265,6 +265,7 @@ const db = {
     { id: 'dh2', default_id: 'def-off', topic: 'pot filler', action: 'turned_off', old_value: 'none unless asked for', new_value: 'none unless asked for', old_scope: 'house', new_scope: 'house', note: null, changed_by: 'user-mitch', changed_by_email: 'mitch@barnhaus.test', changed_at: t(650) },
   ],
   // lessons: Blueprint proposes, only the two approvers decide
+  intent_project_site_info: [],
   intent_approvers: [
     { user_id: 'user-mitch', email: 'mitch@barnhaus.test', name: 'Mitch', added_at: t(5000) },
     { user_id: 'user-michael', email: 'michael@barnhaus.test', name: 'Michael', added_at: t(5000) },

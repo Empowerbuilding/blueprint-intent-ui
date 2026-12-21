@@ -18,6 +18,8 @@ import { ProgressTracker, NextStep } from '@/components/progress-tracker'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ActionNotice } from '@/components/action-notice'
+import { loadProjectSiteInfo } from '@/lib/site-info'
+import { SiteInfoCard } from '@/components/site-info-card'
 
 // PROJECT — where it stands (derived, never set by hand), the one next step,
 // then the room board. Delete lives at the bottom behind a typed confirmation.
@@ -148,6 +150,7 @@ export default async function ProjectPage({
     .not('house_shell', 'is', null)
     .maybeSingle()
   const hasBuildingShell = !!shellRow
+  const siteInfo = await loadProjectSiteInfo(supabase, id)
   const cardImpact = deriveCardImpact({
     last: lastContract,
     rooms: (detailRoomRows || []).map((r) => ({
@@ -391,6 +394,8 @@ export default async function ProjectPage({
             </div>
           )}
         </section>
+
+        <SiteInfoCard projectId={id} initial={siteInfo} />
 
         {/* run phases — live from the runner (POST /api/run-status): what the run is actually doing */}
         {runPhases.length > 0 && (
