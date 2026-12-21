@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { buildBriefMd, type Contract, type ContractDecision, type ContractRoom } from '@/lib/emit'
 import { buildContractV2, type ContractV2, type KindRow, type ModelRuleRow } from '@/lib/emit-v2'
+import { SHEET_CARD_DOC_SLUGS } from './context-pack.ts'
 import { loadDefaults } from '@/lib/defaults'
 import { sameAsBeingWritten, sameAsEmitted, type EmittedRow } from '@/lib/emit-same'
 import { emitNotice } from '@/lib/emit-notice'
@@ -57,7 +58,19 @@ type Row = Record<string, any>
 /** Builds contract v2 from the rows v1 was just built from. Never throws: a problem here must not touch v1. */
 export async function buildV2(
   supabase: Awaited<ReturnType<typeof createClient>>,
-  args: { projectId: string; name: string; client: string | null; version: number; emittedAt: string; rooms: Row[]; activeDecisions: Row[]; opens: Row[]; redlines: Row[]; images: Row[] },
+  args: {
+    projectId: string
+    name: string
+    client: string | null
+    version: number
+    emittedAt: string
+    rooms: Row[]
+    activeDecisions: Row[]
+    opens: Row[]
+    redlines: Row[]
+    images: Row[]
+    standards?: { slug: string; title?: string | null; version?: number | null }[]
+  },
 ): Promise<V2Summary> {
   const none = (errors: string[]): V2Summary => ({ ok: false, errors, warnings: [], work_items: 0, stored: false, contract: null })
   try {
@@ -80,6 +93,7 @@ export async function buildV2(
       kinds: kinds as KindRow[],
       modelRules: (rules || []) as ModelRuleRow[],
       defaultTopics: defaults.map((d) => d.topic),
+      standards: args.standards,
     })
     if (!built.ok) return { ok: false, errors: built.errors, warnings: built.warnings, work_items: 0, stored: false, contract: null }
     return { ok: true, errors: [], warnings: built.warnings, work_items: built.work_items, stored: false, contract: built.contract }
@@ -178,22 +192,35 @@ export async function buildAndEmit(
   const selectionDriven = !!selection && offersCards(selection.process)
   const roomMenu = !!selection && offersRoomMenu(selection.process, proc.board)
   const roomFiltered = (selectionDriven && !!selection && needsRooms(selection)) || roomMenu
+  // read intent_standards once for the whole emit: verify every per-card table document exists in the
+  // library, verify any selection-pinned standards exist, and pass the live rows to buildV2 so every
+  // pack of the typed contract (cards, house, rooms, trades) carries its live version.
+  type LiveStandardRow = { slug: string; title?: string | null; version: number | null; active: boolean | null }
+  const { data: stdRows, error: stdErr } = await supabase
+    .from('intent_standards')
+    .select('slug, title, version, active')
+  if (stdErr) return { ok: false, errors: ['The pinned standards could not be read: ' + stdErr.message] }
+  const liveStandards = ((stdRows || []) as LiveStandardRow[]).filter(
+    (s) => !!s && typeof s.slug === 'string' && s.active === true && Number.isInteger(s.version) && (s.version as number) >= 1,
+  )
+  const live = new Map(liveStandards.map((s) => [s.slug, s]))
+  const cardPackMissing: string[] = []
+  for (const [cardKey, cardSlugs] of Object.entries(SHEET_CARD_DOC_SLUGS)) {
+    for (const slug of cardSlugs) {
+      if (!live.has(slug)) {
+        cardPackMissing.push(`Card ${cardKey} names a document that is not in the library: ${slug}`)
+      }
+    }
+  }
+  if (cardPackMissing.length) return { ok: false, errors: cardPackMissing }
+
   // every standard the package pins, at the version live now. A pin that cannot be resolved is refused
   // here: the runner hard-stops on a missing pin, so a contract never leaves with one.
   let pinned: PinnedStandard[] = []
   if (selection) {
     const slugs = pinnedSlugs(selection)
     if (slugs.length) {
-      const { data: stdRows, error: stdErr } = await supabase
-        .from('intent_standards')
-        .select('slug, version, active')
-        .in('slug', slugs)
-      if (stdErr) return { ok: false, errors: ['The pinned standards could not be read: ' + stdErr.message] }
-      const live = new Map(((stdRows || []) as { slug: string; version: number | null; active: boolean | null }[]).map((s) => [s.slug, s]))
-      const missing = slugs.filter((slug) => {
-        const s = live.get(slug)
-        return !s || s.active !== true || !Number.isInteger(s.version) || (s.version as number) < 1
-      })
+      const missing = slugs.filter((slug) => !live.has(slug))
       if (missing.length) {
         return {
           ok: false,
@@ -203,7 +230,7 @@ export async function buildAndEmit(
           ],
         }
       }
-      pinned = slugs.map((slug) => ({ slug, version: (live.get(slug)!.version as number) }))
+      pinned = slugs.map((slug) => ({ slug, version: live.get(slug)!.version as number }))
     }
   }
   // the lock gates of a selection-driven contract look at its package: the picked rooms, the house rows
@@ -379,6 +406,7 @@ export async function buildAndEmit(
     opens: opens || [],
     redlines: redlines || [],
     images: images || [],
+    standards: liveStandards,
   })
 
   // ---- REFUSALS: the typed contract ----

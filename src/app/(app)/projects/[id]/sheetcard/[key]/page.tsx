@@ -7,7 +7,7 @@ import { deriveSheetFacts, deriveSheetClaims, orderCards, sheetCards, cardsForSh
 import { deriveCardImpact, cardAcceptsKind, cardsForLine } from '@/lib/change-orders'
 import { isRoomInEmission } from '@/lib/contract-selection'
 import { signedUrls, INSPO_BUCKET } from '@/lib/storage'
-import { WORKER_MODEL_DEFAULT, PROJECT_STANDARD_SLUGS, MEP_TRADE_DOC_SLUGS, MEP_TRADES, type MepTrade } from '@/lib/context-pack'
+import { WORKER_MODEL_DEFAULT, PROJECT_STANDARD_SLUGS, MEP_TRADE_DOC_SLUGS, MEP_TRADES, SHEET_CARD_DOC_SLUGS, sheetCardPackFor, type MepTrade } from '@/lib/context-pack'
 import { DOMAIN_DOC_SLUGS } from '@/lib/learnings'
 import { PageHeader } from '@/components/page-header'
 import { canvasHref } from '@/lib/canvas/slim'
@@ -26,17 +26,8 @@ import { ActionNotice } from '@/components/action-notice'
 // theirs in the library; the exterior family's taught standards attach the moment Blueprint
 // pushes them (existence-gated — the card says what's pending, never silently omits). The MEP
 // trade cards carry their pinned trade docs (2026-12-08) — ONLY their own trade's, never another's.
-const EXTERIOR_FAMILY = ['elevations', 'sections', 'details', 'materials', 'energy', 'roof', 'site', 'plans', 'dimensions']
 const isMepTrade = (key: string): key is MepTrade => MEP_TRADES.includes(key as MepTrade)
-const domainDocSlugsFor = (key: string): string[] =>
-  key === 'interiors'
-    ? DOMAIN_DOC_SLUGS.interiors
-    : EXTERIOR_FAMILY.includes(key)
-      ? DOMAIN_DOC_SLUGS.exterior
-      : isMepTrade(key)
-        ? MEP_TRADE_DOC_SLUGS[key]
-        : []
-const EXTERIOR_PENDING = ['exterior-elevations-cuts-details', 'details-standard', 'deubner-master-procedures']
+const isTableCard = (key: string): boolean => Object.prototype.hasOwnProperty.call(SHEET_CARD_DOC_SLUGS, key)
 
 // 'A107.1–A107.7' (the range form cards list their sheets in) → the individual sheet numbers
 // the sheet-note picker offers.
@@ -222,7 +213,12 @@ export default async function SheetCardPage({
   const sheetOptions = expandSheets(card.sheets)
 
   // ---- the pack: global standards + domain docs, resolved live ----
-  const domainRefs = domainDocSlugsFor(card.key)
+  const domainRefs: string[] =
+    card.key === 'interiors'
+      ? DOMAIN_DOC_SLUGS.interiors
+      : isMepTrade(card.key)
+        ? MEP_TRADE_DOC_SLUGS[card.key]
+        : sheetCardPackFor(card.key).map((p) => p.slug)
   const packSlugs: string[] = [...PROJECT_STANDARD_SLUGS, ...domainRefs]
   const { data: packRows } = await supabase
     .from('intent_standards')
@@ -508,35 +504,26 @@ export default async function SheetCardPage({
                 )
               })}
             </ul>
-            <div className="text-[11px] uppercase tracking-wide text-slate-600 pt-2">Domain layer — {card.key === 'interiors' ? 'all interior workers' : EXTERIOR_FAMILY.includes(card.key) ? 'exterior family' : isMepTrade(card.key) ? 'this trade only — never another trade\'s docs' : 'this family'}</div>
+            <div className="text-[11px] uppercase tracking-wide text-slate-600 pt-2">Domain layer — {card.key === 'interiors' ? 'all interior workers' : isTableCard(card.key) ? 'this card' : isMepTrade(card.key) ? 'this trade only — never another trade\'s docs' : 'this family'}</div>
             {domainRefs.length ? (
-              <>
-                <ul className="divide-y divide-bh-border">
-                  {domainRefs.map((slug) => {
-                    const doc = packBySlug.get(slug) as { title?: string | null; version?: number | null } | undefined
-                    return (
-                      <li key={slug} className="py-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm">
-                        <span className="text-slate-200 text-xs font-medium flex-1 min-w-[180px]">{doc?.title || slug}</span>
-                        {slug.startsWith('learnings-') ? (
-                          doc?.version != null ? <span className="text-[11px] text-gold-light/80">learnings v{doc.version}</span> : <span className="text-[11px] text-slate-600">not compiled yet — Learnings tab</span>
-                        ) : doc?.version != null ? (
-                          <span className="text-[11px] text-gold-light/80">v{doc.version}</span>
-                        ) : (
-                          <span className="text-[11px] text-amber-500/80">pending push</span>
-                        )}
-                        <span className="text-[11px] text-slate-700 font-mono">{slug}</span>
-                      </li>
-                    )
-                  })}
-                </ul>
-                {EXTERIOR_FAMILY.includes(card.key) && EXTERIOR_PENDING.some((s) => !packBySlug.get(s)) && (
-                  <p className="text-xs text-slate-500">
-                    The taught Deubner exterior standards flagged <span className="text-amber-500/80">pending push</span> live in Blueprint&apos;s workspace
-                    until he pushes them here (POST /api/standards). Standing rule from tonight: standards LIVE in the app — his workspace is a source,
-                    never the home. They attach automatically the moment they land.
-                  </p>
-                )}
-              </>
+              <ul className="divide-y divide-bh-border">
+                {domainRefs.map((slug) => {
+                  const doc = packBySlug.get(slug) as { title?: string | null; version?: number | null } | undefined
+                  return (
+                    <li key={slug} className="py-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm">
+                      <span className="text-slate-200 text-xs font-medium flex-1 min-w-[180px]">{doc?.title || slug}</span>
+                      {slug.startsWith('learnings-') ? (
+                        doc?.version != null ? <span className="text-[11px] text-gold-light/80">learnings v{doc.version}</span> : <span className="text-[11px] text-slate-600">not compiled yet — Learnings tab</span>
+                      ) : doc?.version != null ? (
+                        <span className="text-[11px] text-gold-light/80">v{doc.version}</span>
+                      ) : (
+                        <span className="text-[11px] text-amber-500/80">pending push</span>
+                      )}
+                      <span className="text-[11px] text-slate-700 font-mono">{slug}</span>
+                    </li>
+                  )
+                })}
+              </ul>
             ) : (
               <p className="text-xs text-slate-500">No domain documents for this family yet — the global layer plus the runner&apos;s per-page manifest apply.</p>
             )}

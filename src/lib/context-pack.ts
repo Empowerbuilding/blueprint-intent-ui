@@ -115,3 +115,28 @@ export function mepTradeOfKind(kind: string | null | undefined): MepTrade | null
 export function mepPackFor(trade: MepTrade): PackRef[] {
   return [...PROJECT_STANDARD_SLUGS, ...MEP_TRADE_DOC_SLUGS[trade]].map((slug) => ({ slug }))
 }
+
+// ---- per-card standards table (2026-12-20, cardpack1-app): every non-interior,
+// non-trade, non-buildSpecs sheet card carries its own standards, procedures and
+// page files explicitly rather than sharing one exterior family list. No learnings-*
+// slug belongs here (lessons travel via the lessons ledger). ----
+
+export const SHEET_CARD_DOC_SLUGS: Record<string, string[]> = {
+  site: ['site-plan-standard', 'page-a100-2', 'page-a100-3', 'procedure-revit-bridge-sloped-site-grading-and-schwan-plan'],
+  plans: ['page-a101', 'modeling-discipline'],
+  dimensions: ['dimension-plan-standard', 'page-a102'],
+  roof: ['page-a103'],
+  elevations: ['exterior-elevations-cuts-details', 'page-a104', 'page-a105', 'page-a106', 'page-a106-2'],
+  sections: ['exterior-elevations-cuts-details', 'page-a106-1', 'page-a106-4'],
+  details: ['details-standard', 'exterior-elevations-cuts-details', 'page-a106-3', 'page-a106-6', 'page-a106-7', 'page-a106-8'],
+  materials: ['page-a105-1', 'exterior-elevations-cuts-details'],
+  energy: ['page-a106-5', 'details-standard'],
+  cover: ['enscape-rendering-pipeline', 'render-tool-prompt-library', 'page-a100', 'page-a100-1', 'page-a107-exterior-3d'],
+  generalNotes: ['page-a100-4'],
+}
+
+/** the context pack of card-specific documents for a sheet card in SHEET_CARD_DOC_SLUGS; [] for cards not in the table */
+export function sheetCardPackFor(key: string): PackRef[] {
+  if (!Object.prototype.hasOwnProperty.call(SHEET_CARD_DOC_SLUGS, key)) return []
+  return SHEET_CARD_DOC_SLUGS[key].map((slug) => ({ slug }))
+}

@@ -11,7 +11,7 @@
 
 import { createHash } from 'node:crypto'
 import { CONTEXT_KIND, SHELL_KINDS, isHouseSection, isSiteSection, normaliseRole, tidyName } from './vocab.ts'
-import { WORKER_MODEL_DEFAULT, housePack, packForRole, domainPackForRole, PROJECT_STANDARD_SLUGS, mepPackFor, mepTradeOfKind, MEP_TRADES, type PackRef, type MepTrade } from './context-pack.ts'
+import { WORKER_MODEL_DEFAULT, housePack, packForRole, domainPackForRole, PROJECT_STANDARD_SLUGS, mepPackFor, mepTradeOfKind, MEP_TRADES, SHEET_CARD_DOC_SLUGS, sheetCardPackFor, type PackRef, type MepTrade } from './context-pack.ts'
 import { tidyLayoutDetails } from './inspo-analysis.ts'
 
 export const V2_SCHEMA = 'intent-contract/2.1'
@@ -122,9 +122,14 @@ export type ContractV2 = {
    *  blackboxed inside house or bundled together: each trade compiles as its own isolated
    *  single-trade worker with its own pinned trade standards. Older contracts do not carry it. */
   mep?: Record<MepTrade, V2MepBlock>
+  /** additive (2026-12-20, cardpack1-app): per-card standards packs for every card of SHEET_CARD_DOC_SLUGS.
+   *  Older contracts do not carry it. */
+  cards?: Record<string, V2CardBlock>
 }
 /** one isolated single-trade worker's block: its work items + its pinned trade pack */
 export type V2MepBlock = { work_items: WorkItem[]; context_pack?: PackRef[] }
+/** one sheet card's pinned standards pack */
+export type V2CardBlock = { context_pack: PackRef[] }
 /** the confirmed per-project spec block (round 3, item 1): instance data, never a standards doc.
  *  Compiled from structured decision rows (topic prefix 'specs.') only — never run notes. */
 export type V2BuildSpecs = {
@@ -289,7 +294,12 @@ export function buildContractV2(input: {
   const refine = (refs: PackRef[]): PackRef[] =>
     refs.map((p) => {
       const s = stdBySlug.get(p.slug)
-      return s ? { slug: p.slug, title: s.title || undefined, version: s.version ?? undefined } : p
+      if (!s) return p
+      return {
+        slug: p.slug,
+        ...(s.title ? { title: s.title } : {}),
+        ...(s.version != null ? { version: s.version } : {}),
+      }
     })
 
   // ---- build specs (additive, round 3): the anchor block compiled from structured rows only ----
@@ -353,7 +363,7 @@ export function buildContractV2(input: {
         // the compiled learnings doc joins only when it exists in the live standards rows —
         // a missing doc must never 404 a runner (progressive activation: compile it, next emit attaches it)
         const learnings = d.optional.filter((s) => stdBySlug.has(s)).map((s) => ({ slug: s }))
-        return [...d.refs, ...learnings]
+        return refine([...d.refs, ...learnings])
       })(),
       inspo: input.images
         .filter((i) => !!i.room_id && roomById.get(i.room_id)?.section_code === r.section_code)
@@ -411,6 +421,14 @@ export function buildContractV2(input: {
         },
       ]),
     ) as Record<MepTrade, V2MepBlock>,
+    cards: Object.fromEntries(
+      Object.keys(SHEET_CARD_DOC_SLUGS).map((key) => [
+        key,
+        {
+          context_pack: refine(sheetCardPackFor(key)),
+        },
+      ]),
+    ) as Record<string, V2CardBlock>,
   }
   void houseRow
   contract.sha256_intent = contractSha(contract)
@@ -540,6 +558,28 @@ export function validateContractV2(contract: unknown, kinds: { kind: string }[])
       if (bs.fields && typeof bs.fields === 'object' && !Array.isArray(bs.fields)) {
         for (const [k, v] of Object.entries(bs.fields)) {
           if (!k.trim() || typeof v !== 'string' || !v.trim()) out.push('house.build_specs.fields entries must be non-empty texts')
+        }
+      }
+    }
+  }
+  // additive (2026-12-20): per-card standards packs. Old contracts do not carry them.
+  if (c.cards !== undefined) {
+    if (!c.cards || typeof c.cards !== 'object' || Array.isArray(c.cards)) out.push('cards must be an object')
+    else {
+      for (const [k, b] of Object.entries(c.cards as Record<string, unknown>)) {
+        if (!b || typeof b !== 'object' || Array.isArray(b)) {
+          out.push('cards.' + k + ' must be an object')
+          continue
+        }
+        const cp = (b as { context_pack?: unknown }).context_pack
+        if (!Array.isArray(cp)) out.push('cards.' + k + '.context_pack must be a list')
+        else {
+          for (const ref of cp) {
+            const slug = (ref as { slug?: unknown } | null)?.slug
+            if (!ref || typeof ref !== 'object' || Array.isArray(ref) || typeof slug !== 'string' || !slug.trim()) {
+              out.push('cards.' + k + '.context_pack entries must carry a slug')
+            }
+          }
         }
       }
     }

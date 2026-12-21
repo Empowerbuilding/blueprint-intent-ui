@@ -7,6 +7,26 @@ export const STANDARDS = [
   standard('dimension-plan-standard', 1), standard('page-a103', 6), standard('page-a105', 11), standard('page-a106', 12),
   standard('exterior-elevations-cuts-details', 15), standard('page-a100-2', 6), standard('site-plan-standard', 7), standard('d1-to-d2-runbook', 8),
   standard('views-first-interior-pipeline', 1),
+  // per-card table documents (SHEET_CARD_DOC_SLUGS)
+  standard('page-a100-3', 2), standard('procedure-revit-bridge-sloped-site-grading-and-schwan-plan', 3),
+  standard('modeling-discipline', 4),
+  standard('page-a104', 9), standard('page-a106-2', 2),
+  standard('page-a106-1', 3), standard('page-a106-4', 4),
+  standard('details-standard', 5), standard('page-a106-3', 2), standard('page-a106-6', 2), standard('page-a106-7', 2), standard('page-a106-8', 2),
+  standard('page-a105-1', 2),
+  standard('page-a106-5', 2),
+  standard('render-tool-prompt-library', 3), standard('page-a100-1', 2), standard('page-a107-exterior-3d', 2),
+  standard('page-a100-4', 2),
+  // global, house, room, interior-domain and MEP trade packs
+  standard('design-build-standard', 10), standard('d2-graphic-standard', 8), standard('detailed-2d-drawings', 6),
+  standard('d2-playbook', 4), standard('component-library', 5), standard('library-index', 3),
+  standard('room-kitchens', 6), standard('room-pantries', 2), standard('room-bars', 2), standard('room-bathrooms', 4),
+  standard('room-closets', 3), standard('room-laundry', 2), standard('room-mudrooms', 2), standard('room-great-room-fireplace', 3),
+  standard('interior-design-preplan', 3), standard('procedure-revit-bridge-live-casework-wall-build', 2),
+  standard('procedure-revit-bridge-live-kitchen-build', 2), standard('procedure-revit-bridge-room-interior-sheet', 2),
+  standard('electrical-plan-standard', 6), standard('lighting-standard', 7), standard('page-a108-1', 8),
+  standard('plumbing-plan-standard', 4), standard('page-a109-1', 5),
+  standard('hvac-plan-standard', 3), standard('page-a110-1', 4), standard('architectural-mep-coordination', 2),
 ]
 
 // The pack record of each process that offers builders, as the app holds it (intent_processes.pack_version, pack_keys;

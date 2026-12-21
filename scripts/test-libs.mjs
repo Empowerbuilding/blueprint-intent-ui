@@ -16,7 +16,7 @@ import { sheetCards, orderCards, deriveSheetFacts, cardsForSheetToken, cardsForS
 import { ROOM_TYPE_PLANS, bindingForRoom, buildDrawPlan, contractEngines, engineInfo, engineList, readDrawingContract, resolvePlan } from '../src/lib/canvas/drawing-contract.ts'
 import { deriveCardImpact, cardAcceptsKind, cardsForLine } from '../src/lib/change-orders.ts'
 import { domainOfLesson, compileDomainDoc, learningsSlug } from '../src/lib/learnings.ts'
-import { domainOfRole, domainPackForRole as domainPackOfRole } from '../src/lib/context-pack.ts'
+import { SHEET_CARD_DOC_SLUGS, sheetCardPackFor, domainOfRole, domainPackForRole as domainPackOfRole } from '../src/lib/context-pack.ts'
 import { BUILDERS, CUSTOM, D1_BUILD, D1_CORE_CARDS, SHEET_CARDS, cardsAllowed, defaultSelection, describeSelection, gateRoomIds, needsRooms, offersBuilders, offersCards, pinnedSlugs, resolveSelection, selectionFromContract } from '../src/lib/contract-selection.ts'
 import { buildBriefMd } from '../src/lib/emit.ts'
 import { normalizeLevel, normalizeShell, levelGeometry, intentRoomStatus, formatFtIn, roomNumberMatches, roomSpanLabel, classifyOpening, openingKindLabel, openingWidthFt, openingModelAngle, openingOrientation, isGlassPanelWall, wallThicknessFt } from '../src/lib/canvas/shell-types.ts'
@@ -1174,6 +1174,88 @@ eq('site: suggestNeeds2d returns true for explicit SITE section code while prese
     checkSiteUnapprovedCanvas.ready,
     checkSiteUnapprovedCanvas.waiting.map((w) => [w.section_code, w.reason]),
   ], [false, [['SITE', 'sheet_not_approved']]])
+}
+
+// ---- per-card standards table (2026-12-20, cardpack1-app) ----
+{
+  const coreKeys = new Set(sheetCards({ twoStory: false, glassWall: false, balcony: false }).map((c) => c.key))
+  const tableKeys = Object.keys(SHEET_CARD_DOC_SLUGS)
+  eq('cardpack: every key of SHEET_CARD_DOC_SLUGS is a key of CORE',
+    [tableKeys.length, tableKeys.filter((k) => !coreKeys.has(k))],
+    [11, []])
+  const learningsSlugs = Object.values(SHEET_CARD_DOC_SLUGS).flat().filter((s) => s.startsWith('learnings-'))
+  eq('cardpack: no learnings- slug appears in SHEET_CARD_DOC_SLUGS',
+    learningsSlugs,
+    [])
+  eq('cardpack: sheetCardPackFor(site) returns the four site documents in table order',
+    sheetCardPackFor('site'),
+    [
+      { slug: 'site-plan-standard' },
+      { slug: 'page-a100-2' },
+      { slug: 'page-a100-3' },
+      { slug: 'procedure-revit-bridge-sloped-site-grading-and-schwan-plan' },
+    ])
+  eq('cardpack: sheetCardPackFor returns an empty list for interiors and unknown keys',
+    [sheetCardPackFor('interiors'), sheetCardPackFor('buildSpecs'), sheetCardPackFor('electrical'), sheetCardPackFor('unknown-card'), sheetCardPackFor('__proto__')],
+    [[], [], [], [], []])
+  // Stage 3: cards block on ContractV2 + validator
+  {
+    const unpinned = buildContractV2(base)
+    const tableKeys = Object.keys(SHEET_CARD_DOC_SLUGS)
+    eq('cardpack v2: without standards rows every cards entry carries slug references only',
+      [
+        unpinned.ok && Object.keys(unpinned.contract.cards || {}).sort(),
+        unpinned.ok && Object.values(unpinned.contract.cards || {}).flatMap((b) => b.context_pack).every((ref) => Object.keys(ref).length === 1 && typeof ref.slug === 'string'),
+        unpinned.ok && unpinned.contract.cards.site.context_pack,
+      ],
+      [
+        [...tableKeys].sort(),
+        true,
+        [
+          { slug: 'site-plan-standard' },
+          { slug: 'page-a100-2' },
+          { slug: 'page-a100-3' },
+          { slug: 'procedure-revit-bridge-sloped-site-grading-and-schwan-plan' },
+        ],
+      ])
+
+    const allCardSlugs = [...new Set(Object.values(SHEET_CARD_DOC_SLUGS).flat())]
+    const stdRows = allCardSlugs.map((slug, idx) => ({ slug, title: 'Title ' + slug, version: idx + 2 }))
+    const pinned = buildContractV2({ ...base, standards: stdRows })
+    const allCardRefs = pinned.ok ? Object.values(pinned.contract.cards || {}).flatMap((b) => b.context_pack) : []
+    eq('cardpack v2: with standards rows every cards entry carries title and version, and passes validator after JSON round-trip',
+      [
+        allCardRefs.length > 0 && allCardRefs.every((ref) => typeof ref.version === 'number' && ref.version >= 2 && ref.title === 'Title ' + ref.slug),
+        validateContractV2(JSON.parse(JSON.stringify(pinned.contract)), KINDS),
+      ],
+      [true, []])
+
+    const withoutCards = JSON.parse(JSON.stringify(unpinned.contract))
+    delete withoutCards.cards
+    const badNotObj = JSON.parse(JSON.stringify(unpinned.contract))
+    badNotObj.cards = []
+    const badEntry = JSON.parse(JSON.stringify(unpinned.contract))
+    badEntry.cards.site = 'wrong'
+    const badList = JSON.parse(JSON.stringify(unpinned.contract))
+    badList.cards.site = { context_pack: 'not-a-list' }
+    const badRef = JSON.parse(JSON.stringify(unpinned.contract))
+    badRef.cards.site.context_pack = [{ title: 'missing-slug' }]
+    eq('cardpack v2: validator accepts a contract without cards and rejects malformed cards entries',
+      [
+        validateContractV2({ ...withoutCards, sha256_intent: contractSha(withoutCards) }, KINDS),
+        validateContractV2({ ...badNotObj, sha256_intent: contractSha(badNotObj) }, KINDS),
+        validateContractV2({ ...badEntry, sha256_intent: contractSha(badEntry) }, KINDS),
+        validateContractV2({ ...badList, sha256_intent: contractSha(badList) }, KINDS),
+        validateContractV2({ ...badRef, sha256_intent: contractSha(badRef) }, KINDS),
+      ],
+      [
+        [],
+        ['cards must be an object'],
+        ['cards.site must be an object'],
+        ['cards.site.context_pack must be a list'],
+        ['cards.site.context_pack entries must carry a slug'],
+      ])
+  }
 }
 
 process.exit(fails ? 1 : 0)
