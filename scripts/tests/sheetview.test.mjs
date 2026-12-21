@@ -1,6 +1,6 @@
-// Job sheetview1 (20 December 2026):
+// Job sheetview1 (20 December 2026, with Part B correction):
 // A. A sheet opens fitted to the stage panel, re-fits on room/sheet change, and reset / Full Sheet restore the fitted view while wheel zoom and drag pan keep working.
-// B. The bottom-left Whole House Plan mini-map card is not rendered when its room has no page drawn the new way, and is rendered when its room has a page.
+// B. The bottom-left Whole House Plan mini-map is not rendered when the project has no room matching the whole-house / floor-plan pattern (defaultRoomId fallback only) or when the whole-house room's sheet is an undrawn placeholder; it is rendered when a real whole-house sheet exists.
 import { createElement } from 'react'
 import { test, eq, ok, run } from '../test-support/runner.mjs'
 import { standInFor } from '../test-support/own.mjs'
@@ -64,7 +64,9 @@ standInFor({
 const {
   CanvasStudio,
   computeFittedSheetZoom,
+  isWholeHouseRoom,
   hasDrawnRoomPage,
+  pickHouseMinimapRoom,
   shouldShowHouseMinimap,
 } = await import('@/components/canvas/live/CanvasStudio')
 
@@ -131,35 +133,41 @@ test('sheetview1 pure: computeFittedSheetZoom scales an overflowing sheet so bot
   eq(Math.round(zWide * 100), 60)
   ok(1113 * zWide <= 700 && 742 * zWide <= 900, 'horizontally constrained sheet fits inside stage')
 
-  // Small sheet that already fits inside the panel never upscales past 100%
   eq(computeFittedSheetZoom({ stageWidth: 1400, stageHeight: 900, sheetWidth: 800, sheetHeight: 500 }), 1)
-  // Missing / zero dimensions return null
   eq(computeFittedSheetZoom({ stageWidth: 0, stageHeight: 600, sheetWidth: 1000, sheetHeight: 700 }), null)
 })
 
-test('sheetview1 pure: hasDrawnRoomPage and shouldShowHouseMinimap reject rooms with no page drawn the new way', () => {
-  const drawn = makeRoom('104', 'RM 104')
-  const v0Version = makeRoom('118', 'RM 118', { roomVersion: 'v0', sheetFile: 'prelock_p1_118_sheet_v2.png' })
-  const v0File = makeRoom('118', 'RM 118', { roomVersion: 'v1', sheetFile: 'prelock_p1_118_sheet_v0.png' })
-  const covered = makeRoom('118', 'RM 118', { prelock: { covered: { why: 'old page hidden' } } })
-  const emptyFile = makeRoom('118', 'RM 118', { sheetFile: '   ' })
+test('sheetview1 pure: mini-map requires a real whole-house/floor-plan room AND a drawn non-placeholder sheet', () => {
+  const drawnInterior = makeRoom('104', 'RM 104')
+  const drawnFallbackMud = makeRoom('118', 'RM 118', { name: 'Room 118 — Mud Hall', category: 'Service & Utility Core' })
+  const wholeHouseV0Version = makeRoom('A101', 'A101', { name: 'Whole House Floor Plan', roomVersion: 'v0', sheetFile: 'a101_v2.png' })
+  const wholeHouseV0File = makeRoom('A101', 'A101', { name: 'Whole House Floor Plan', roomVersion: 'v1', sheetFile: 'prelock_p1_A101_sheet_v0.png' })
+  const wholeHouseCovered = makeRoom('A101', 'A101', { category: 'Whole-House', prelock: { covered: { why: 'old page hidden' } } })
+  const wholeHouseDrawn = makeRoom('A101', 'A101', { name: 'Whole House Floor Plan', sheetFile: 'a101_v1.png', roomVersion: 'v1' })
 
-  eq(hasDrawnRoomPage(drawn), true)
-  eq(hasDrawnRoomPage(v0Version), false)
-  eq(hasDrawnRoomPage(v0File), false)
-  eq(hasDrawnRoomPage(covered), false)
-  eq(hasDrawnRoomPage(emptyFile), false)
-  eq(hasDrawnRoomPage(null), false)
+  eq(isWholeHouseRoom(drawnFallbackMud), false)
+  eq(isWholeHouseRoom(wholeHouseDrawn), true)
+  eq(isWholeHouseRoom(wholeHouseCovered), true)
 
-  // Card hidden when houseRoom has no page drawn the new way
-  eq(shouldShowHouseMinimap({ shellLanding: false, houseRoom: v0File, activeRoom: drawn }), false)
-  eq(shouldShowHouseMinimap({ shellLanding: false, houseRoom: covered, activeRoom: drawn }), false)
-  // Card shown when houseRoom has a page and differs from activeRoom (and no Building Shell landing)
-  const houseWithPage = makeRoom('A101', 'A101', { name: 'Whole House Floor Plan', sheetFile: 'a101_v1.png', roomVersion: 'v1' })
-  eq(shouldShowHouseMinimap({ shellLanding: false, houseRoom: houseWithPage, activeRoom: drawn }), true)
-  // Still hidden on houseRoom itself or when shellLanding is true
-  eq(shouldShowHouseMinimap({ shellLanding: false, houseRoom: houseWithPage, activeRoom: houseWithPage }), false)
-  eq(shouldShowHouseMinimap({ shellLanding: true, houseRoom: houseWithPage, activeRoom: drawn }), false)
+  eq(hasDrawnRoomPage(drawnInterior), true)
+  eq(hasDrawnRoomPage(wholeHouseV0Version), false)
+  eq(hasDrawnRoomPage(wholeHouseV0File), false)
+  eq(hasDrawnRoomPage(wholeHouseCovered), false)
+
+  // No whole-house room -> null even when interior rooms are drawn
+  eq(pickHouseMinimapRoom([drawnFallbackMud, drawnInterior]), null)
+  // Whole-house room exists, but its sheet is an undrawn placeholder -> null
+  eq(pickHouseMinimapRoom([wholeHouseV0File, drawnInterior]), null)
+  eq(pickHouseMinimapRoom([wholeHouseCovered, drawnInterior]), null)
+  // Real whole-house room with a drawn sheet -> selected
+  eq(pickHouseMinimapRoom([wholeHouseDrawn, drawnInterior])?.id, 'A101')
+
+  // Even if handed a non-whole-house fallback room directly, shouldShowHouseMinimap refuses it
+  eq(shouldShowHouseMinimap({ shellLanding: false, houseRoom: drawnFallbackMud, activeRoom: drawnInterior }), false)
+  eq(shouldShowHouseMinimap({ shellLanding: false, houseRoom: wholeHouseV0File, activeRoom: drawnInterior }), false)
+  eq(shouldShowHouseMinimap({ shellLanding: false, houseRoom: wholeHouseDrawn, activeRoom: drawnInterior }), true)
+  eq(shouldShowHouseMinimap({ shellLanding: false, houseRoom: wholeHouseDrawn, activeRoom: wholeHouseDrawn }), false)
+  eq(shouldShowHouseMinimap({ shellLanding: true, houseRoom: wholeHouseDrawn, activeRoom: drawnInterior }), false)
 })
 
 async function withMountedStudio({ rooms, defaultRoomId, search = '?room=104', stageSize = { w: 1248, h: 625 }, imgSizes = {} }, fn) {
@@ -196,11 +204,11 @@ async function withMountedStudio({ rooms, defaultRoomId, search = '?room=104', s
       imgDom.naturalWidth = dims.natW
       imgDom.naturalHeight = dims.natH
       imgDom.complete = true
-      mainImgs[0].ref.current = imgDom
+      mainImgs[0].props.ref.current = imgDom
     }
     const stageDivs = findElements(tree, (el) => el.type === 'div' && el.props?.ref && el.props?.onPointerDown)
     if (stageDivs[0]) {
-      stageDivs[0].ref.current = stageDom
+      stageDivs[0].props.ref.current = stageDom
     }
   }
 
@@ -315,7 +323,6 @@ test('sheetview1 studio: first view opens fitted (not 100%), sheet change fits a
   ]
   const imgSizes = {
     '104_sheet_v2': { clientW: 1113, clientH: 742, natW: 6336, natH: 4224 },
-    // taller layout height on 106 so its fitted percentage differs (625 / 900 * 0.96 = 67%)
     '106_sheet_v2': { clientW: 1200, clientH: 900, natW: 6336, natH: 4752 },
   }
 
@@ -331,15 +338,9 @@ test('sheetview1 studio: first view opens fitted (not 100%), sheet change fits a
       return wrappers[0]?.props.style.transform ?? null
     }
 
-    // 1. Opens fitted to panel (81%, not 100%)
     eq(getZoomReadout(tree), '81%')
     ok(getTransform(tree)?.startsWith('translate(0px, 0px) scale(0.808'), `expected fitted scale, got ${getTransform(tree)}`)
 
-    // 2. Bottom-left Whole House Plan mini-map is NOT rendered when defaultRoomId (118) has no page drawn the new way
-    const minimaps = findElements(tree, (el) => el.type === 'button' && el.props?.title === 'Back to the whole-house floor plan')
-    eq(minimaps.length, 0)
-
-    // 3. Wheel zoom works after initial fit
     ok(wheelListeners.size > 0, 'wheel listener attached to stage')
     for (const onWheel of wheelListeners) {
       onWheel({ deltaY: -120, preventDefault() {} })
@@ -347,7 +348,6 @@ test('sheetview1 studio: first view opens fitted (not 100%), sheet change fits a
     tree = render()
     eq(getZoomReadout(tree), '93%')
 
-    // 4. Drag pan works after initial fit
     const stageEl = findElements(tree, (el) => el.type === 'div' && el.props?.onPointerDown)[0]
     stageEl.props.onPointerDown({ button: 0, clientX: 400, clientY: 300, pointerId: 1, target: {}, currentTarget: { setPointerCapture() {} } })
     stageEl.props.onPointerMove({ clientX: 460, clientY: 335 })
@@ -355,14 +355,12 @@ test('sheetview1 studio: first view opens fitted (not 100%), sheet change fits a
     tree = render()
     ok(getTransform(tree)?.startsWith('translate(60px, 35px)'), `expected panned transform, got ${getTransform(tree)}`)
 
-    // 5. Clicking reset brings back the fitted view (81% and pan 0, 0)
     const resetBtn = findElements(tree, (el) => el.type === 'button' && textOf(el).trim() === 'reset')[0]
     resetBtn.props.onClick()
     tree = render()
     eq(getZoomReadout(tree), '81%')
     ok(getTransform(tree)?.startsWith('translate(0px, 0px) scale(0.808'), `reset brings back fitted view, got ${getTransform(tree)}`)
 
-    // 6. Sub-view chip zooms in, and Full Sheet restores fitted view (not 100%)
     const viewChip = findElements(tree, (el) => el.type === 'button' && textOf(el).includes('104 ENLARGED PLAN'))[0]
     viewChip.props.onClick()
     tree = render()
@@ -373,12 +371,10 @@ test('sheetview1 studio: first view opens fitted (not 100%), sheet change fits a
     eq(getZoomReadout(tree), '81%')
     ok(getTransform(tree)?.startsWith('translate(0px, 0px) scale(0.808'), 'Full Sheet brings back fitted view')
 
-    // 7. Switching to another room (RM 106) fits the new sheet automatically
     const rm106Btn = findElements(tree, (el) => el.type === 'button' && textOf(el).includes('RM 106'))[0]
     rm106Btn.props.onClick()
     tree = render()
     flush()
-    // Fire img onLoad for the newly loaded RM 106 sheet as a browser does
     const mainImg = findElements(tree, (el) => el.type === 'img' && el.props?.ref)[0]
     mainImg.props.onLoad({ currentTarget: imgDom })
     tree = render()
@@ -387,7 +383,37 @@ test('sheetview1 studio: first view opens fitted (not 100%), sheet change fits a
   })
 })
 
-test('sheetview1 studio: bottom-left Whole House Plan mini-map keeps rendering when houseRoom has a drawn page', async () => {
+test('sheetview1 studio B1: mini-map is NOT rendered when project has no whole-house/floor-plan room (defaultRoomId fallback only, even if drawn)', async () => {
+  const rooms = [
+    makeRoom('118', 'RM 118', { name: 'Room 118 — Mud Hall', category: 'Service & Utility Core', roomVersion: 'v2', sheetFile: 'prelock_p1_118_sheet_v2.png' }),
+    makeRoom('104', 'RM 104'),
+  ]
+  await withMountedStudio({ rooms, defaultRoomId: '118', search: '?room=104' }, async ({ settle }) => {
+    const tree = await settle()
+    const minimaps = findElements(tree, (el) => el.type === 'button' && el.props?.title === 'Back to the whole-house floor plan')
+    eq(minimaps.length, 0)
+  })
+})
+
+test('sheetview1 studio B2: mini-map is NOT rendered when whole-house room has an undrawn placeholder sheet', async () => {
+  const rooms = [
+    makeRoom('A101', 'A101', {
+      name: 'Whole House Floor Plan',
+      category: 'Whole-House',
+      roomVersion: 'v0',
+      sheetFile: 'prelock_p1_A101_sheet_v0.png',
+      prelock: { covered: { why: 'old page hidden' } },
+    }),
+    makeRoom('104', 'RM 104'),
+  ]
+  await withMountedStudio({ rooms, defaultRoomId: 'A101', search: '?room=104' }, async ({ settle }) => {
+    const tree = await settle()
+    const minimaps = findElements(tree, (el) => el.type === 'button' && el.props?.title === 'Back to the whole-house floor plan')
+    eq(minimaps.length, 0)
+  })
+})
+
+test('sheetview1 studio B3: mini-map IS rendered when a real whole-house sheet exists (regardless of whether viewed room has a page)', async () => {
   const rooms = [
     makeRoom('A101', 'A101', {
       name: 'Whole House Floor Plan',
@@ -396,8 +422,17 @@ test('sheetview1 studio: bottom-left Whole House Plan mini-map keeps rendering w
       sheetFile: 's26_whole_house_plan_v1.png',
     }),
     makeRoom('104', 'RM 104'),
+    makeRoom('109', 'RM 109', {
+      roomVersion: 'v0',
+      sheetFile: 'prelock_p1_109_sheet_v0.png',
+    }),
   ]
   await withMountedStudio({ rooms, defaultRoomId: 'A101', search: '?room=104' }, async ({ settle }) => {
+    const tree = await settle()
+    const minimaps = findElements(tree, (el) => el.type === 'button' && el.props?.title === 'Back to the whole-house floor plan')
+    eq(minimaps.length, 1)
+  })
+  await withMountedStudio({ rooms, defaultRoomId: 'A101', search: '?room=109' }, async ({ settle }) => {
     const tree = await settle()
     const minimaps = findElements(tree, (el) => el.type === 'button' && el.props?.title === 'Back to the whole-house floor plan')
     eq(minimaps.length, 1)

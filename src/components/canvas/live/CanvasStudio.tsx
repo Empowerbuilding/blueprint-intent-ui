@@ -264,6 +264,11 @@ export function computeFittedSheetZoom(opts: {
   return Math.min(1, Math.max(0.25, raw))
 }
 
+export function isWholeHouseRoom(room: RoomCanvasEntry | null | undefined): boolean {
+  if (!room) return false
+  return /floor\s*plan|whole[-\s]?house/i.test(`${room.name ?? ''} ${room.category ?? ''}`)
+}
+
 export function hasDrawnRoomPage(room: RoomCanvasEntry | null | undefined): boolean {
   if (!room) return false
   const file = typeof room.sheetFile === 'string' ? room.sheetFile.trim() : ''
@@ -275,6 +280,13 @@ export function hasDrawnRoomPage(room: RoomCanvasEntry | null | undefined): bool
   return true
 }
 
+export function pickHouseMinimapRoom(
+  rooms: readonly RoomCanvasEntry[] | null | undefined,
+): RoomCanvasEntry | null {
+  if (!Array.isArray(rooms)) return null
+  return rooms.find((r) => isWholeHouseRoom(r) && hasDrawnRoomPage(r)) ?? null
+}
+
 export function shouldShowHouseMinimap(opts: {
   shellLanding: boolean
   houseRoom: RoomCanvasEntry | null | undefined
@@ -283,7 +295,7 @@ export function shouldShowHouseMinimap(opts: {
   const { shellLanding, houseRoom, activeRoom } = opts
   if (shellLanding || !houseRoom || !activeRoom) return false
   if (houseRoom.id === activeRoom.id) return false
-  return hasDrawnRoomPage(houseRoom)
+  return isWholeHouseRoom(houseRoom) && hasDrawnRoomPage(houseRoom)
 }
 // ---- End sheetview1 helpers ----
 
@@ -817,10 +829,7 @@ export function CanvasStudio({
   // The whole-house floor plan sheet — pinned as a persistent mini-map so it's
   // "always there" (Michael 2026-11-29), one click away from any room.
   const houseRoom = useMemo(
-    () =>
-      state?.rooms.find((r) => /floor\s*plan|whole[-\s]?house/i.test(`${r.name} ${r.category}`)) ??
-      state?.rooms.find((r) => r.id === state?.defaultRoomId) ??
-      null,
+    () => pickHouseMinimapRoom(state?.rooms),
     [state],
   )
 
