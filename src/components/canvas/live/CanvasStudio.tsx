@@ -238,6 +238,55 @@ function readFileAsPictureInput(file: File): Promise<CanvasPictureInput> {
 }
 // ---- End Order 2 change box helpers ----
 
+// ---- Sheet fit & mini-map helpers (job sheetview1) ----
+
+export function computeFittedSheetZoom(opts: {
+  stageWidth: number
+  stageHeight: number
+  sheetWidth: number
+  sheetHeight: number
+  margin?: number
+}): number | null {
+  const { stageWidth, stageHeight, sheetWidth, sheetHeight, margin = 0.96 } = opts
+  if (
+    !Number.isFinite(stageWidth) ||
+    !Number.isFinite(stageHeight) ||
+    !Number.isFinite(sheetWidth) ||
+    !Number.isFinite(sheetHeight) ||
+    stageWidth <= 0 ||
+    stageHeight <= 0 ||
+    sheetWidth <= 0 ||
+    sheetHeight <= 0
+  ) {
+    return null
+  }
+  const raw = Math.min(stageWidth / sheetWidth, stageHeight / sheetHeight) * margin
+  return Math.min(1, Math.max(0.25, raw))
+}
+
+export function hasDrawnRoomPage(room: RoomCanvasEntry | null | undefined): boolean {
+  if (!room) return false
+  const file = typeof room.sheetFile === 'string' ? room.sheetFile.trim() : ''
+  if (!file) return false
+  if (/^v0$/i.test(String(room.roomVersion ?? '').trim())) return false
+  if (/_sheet_v0\.png(?:[?#]|$)/i.test(file)) return false
+  const raw = room as RoomCanvasEntry & { covered?: unknown; prelock?: { covered?: unknown } }
+  if (raw.covered || raw.prelock?.covered) return false
+  return true
+}
+
+export function shouldShowHouseMinimap(opts: {
+  shellLanding: boolean
+  houseRoom: RoomCanvasEntry | null | undefined
+  activeRoom: RoomCanvasEntry | null | undefined
+}): boolean {
+  const { shellLanding, houseRoom, activeRoom } = opts
+  if (shellLanding || !houseRoom || !activeRoom) return false
+  if (houseRoom.id === activeRoom.id) return false
+  return hasDrawnRoomPage(houseRoom)
+}
+// ---- End sheetview1 helpers ----
+
 const INSPECTOR_TABS: Array<{ key: InspectorTab; label: string }> = [
   { key: 'spec', label: 'Spec Controls' },
   { key: 'transcripts', label: 'Transcripts' },
@@ -357,6 +406,7 @@ export function CanvasStudio({
   const dragRef = useRef<{ x: number; y: number; panX: number; panY: number; armed: boolean } | null>(null)
   const pictureInputRef = useRef<HTMLInputElement | null>(null)
   const lastRoomIdRef = useRef<string | null>(null)
+  const fittedViewRef = useRef(true)
 
   // ---- data loading -------------------------------------------------------
 
@@ -528,6 +578,27 @@ export function CanvasStudio({
     [state],
   )
 
+  const fitFullSheet = useCallback(() => {
+    fittedViewRef.current = true
+    setViewId(null)
+    setPan({ x: 0, y: 0 })
+    const img = imgRef.current
+    const stage = stageRef.current
+    if (!img || !stage) return
+    const loaded = img.complete === undefined ? true : img.complete && img.naturalWidth > 0
+    if (!loaded) {
+      setZoom((z) => (z > 1 ? 1 : z))
+      return
+    }
+    const z = computeFittedSheetZoom({
+      stageWidth: stage.clientWidth,
+      stageHeight: stage.clientHeight,
+      sheetWidth: img.clientWidth,
+      sheetHeight: img.clientHeight,
+    })
+    if (z != null) setZoom(z)
+  }, [])
+
   // Reset the editing surface whenever the working room (or its committed spec) changes
   useEffect(() => {
     setSpecDraft(
@@ -535,12 +606,10 @@ export function CanvasStudio({
         Object.entries(activeRoom?.editableSpec ?? {}).map(([k, f]) => [k, f.value]),
       ),
     )
-    setZoom(1)
-    setPan({ x: 0, y: 0 })
     setSelectedEl(null)
-    setViewId(null)
     setSheetNat(null)
     setFocusSpecKey(null)
+    fitFullSheet()
     const nextRoomId = activeRoom?.id ?? null
     if (lastRoomIdRef.current !== nextRoomId) {
       lastRoomIdRef.current = nextRoomId
@@ -549,7 +618,7 @@ export function CanvasStudio({
       setPictures([])
       if (pictureInputRef.current) pictureInputRef.current.value = ''
     }
-  }, [activeRoom])
+  }, [activeRoom, fitFullSheet])
 
   // ---- freeze lock --------------------------------------------------------
   // Contract v2/v2.1: the ENGINE is the lock authority — status "frozen" or "approved" = locked,
@@ -792,10 +861,28 @@ export function CanvasStudio({
   // ---- stage interaction --------------------------------------------------
 
   useEffect(() => {
+    if (phase !== 'ready' || mode !== 'rooms') return
+    fittedViewRef.current = true
+    fitFullSheet()
+  }, [phase, mode, activeRoom?.id, activeRoom?.sheetFile, fitFullSheet])
+
+  useEffect(() => {
+    const stage = stageRef.current
+    if (phase !== 'ready' || mode !== 'rooms' || !stage || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => {
+      if (fittedViewRef.current) fitFullSheet()
+    })
+    ro.observe(stage)
+    if (imgRef.current) ro.observe(imgRef.current)
+    return () => ro.disconnect()
+  }, [phase, mode, activeRoom?.id, activeRoom?.sheetFile, fitFullSheet])
+
+  useEffect(() => {
     const el = stageRef.current
     if (!el) return
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
+      fittedViewRef.current = false
       setZoom((z) => Math.min(6, Math.max(0.25, z * (e.deltaY < 0 ? 1.15 : 1 / 1.15))))
     }
     el.addEventListener('wheel', onWheel, { passive: false })
@@ -830,6 +917,7 @@ export function CanvasStudio({
       if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) < 4) return
       d.armed = true
     }
+    fittedViewRef.current = false
     setPan({ x: d.panX + (e.clientX - d.x), y: d.panY + (e.clientY - d.y) })
   }
   function onPointerUp() {
@@ -879,6 +967,7 @@ export function CanvasStudio({
     const z = Math.min(stageW / boxW, stageH / boxH) * 0.96
     const dx = (box.x + box.w / 2) * sx - dispW / 2
     const dy = (box.y + box.h / 2) * sy - dispH / 2
+    fittedViewRef.current = false
     setZoom(Math.min(6, Math.max(0.25, z)))
     setPan({ x: -dx * z, y: -dy * z })
     setViewId(view.id)
@@ -1233,12 +1322,28 @@ export function CanvasStudio({
                 </button>
               )}
               <div className="flex items-center gap-1">
-                <button className="btn-secondary-sm" onClick={() => setZoom((z) => Math.max(0.25, z / 1.25))}>−</button>
-                <span className="text-slate-500 tabular-nums w-10 text-center">{Math.round(zoom * 100)}%</span>
-                <button className="btn-secondary-sm" onClick={() => setZoom((z) => Math.min(6, z * 1.25))}>+</button>
                 <button
                   className="btn-secondary-sm"
-                  onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }) }}
+                  onClick={() => {
+                    fittedViewRef.current = false
+                    setZoom((z) => Math.max(0.25, z / 1.25))
+                  }}
+                >
+                  −
+                </button>
+                <span className="text-slate-500 tabular-nums w-10 text-center">{Math.round(zoom * 100)}%</span>
+                <button
+                  className="btn-secondary-sm"
+                  onClick={() => {
+                    fittedViewRef.current = false
+                    setZoom((z) => Math.min(6, z * 1.25))
+                  }}
+                >
+                  +
+                </button>
+                <button
+                  className="btn-secondary-sm"
+                  onClick={fitFullSheet}
                 >
                   reset
                 </button>
@@ -1258,11 +1363,7 @@ export function CanvasStudio({
               <div className="flex flex-wrap gap-1.5">
                 <button
                   className={`btn-secondary-sm ${viewId == null ? 'border-gold text-gold-light' : ''}`}
-                  onClick={() => {
-                    setViewId(null)
-                    setZoom(1)
-                    setPan({ x: 0, y: 0 })
-                  }}
+                  onClick={fitFullSheet}
                 >
                   Full Sheet
                 </button>
@@ -1316,6 +1417,7 @@ export function CanvasStudio({
                           ? { w: img.naturalWidth, h: img.naturalHeight }
                           : null,
                       )
+                      if (fittedViewRef.current) fitFullSheet()
                     }}
                   />
                   {showHotspots && (!showVectors || !roomVectors) && (
@@ -1403,7 +1505,7 @@ export function CanvasStudio({
                   ← Building Shell
                 </button>
               )}
-              {!shellLanding && houseRoom && activeRoom && houseRoom.id !== activeRoom.id && (
+              {shouldShowHouseMinimap({ shellLanding, houseRoom, activeRoom }) && houseRoom && (
                 <button
                   onClick={() => setActiveRoomId(houseRoom.id)}
                   onPointerDown={(e) => e.stopPropagation()}
