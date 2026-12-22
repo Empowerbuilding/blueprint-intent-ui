@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, type FormEvent } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { ProjectSiteInfoView, SiteDocSlot, SiteDocView } from '@/lib/site-info'
 
@@ -180,9 +181,18 @@ export function SiteInfoCard({
             </span>
           )}
         </div>
-        <span className="text-xs text-slate-500">
-          Private to this project · for the A100.2 site plan
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-slate-500">
+            Private to this project · for the A100.2 site plan
+          </span>
+          <Link
+            href={`/projects/${encodeURIComponent(projectId)}/canvas?room=SITE&edit=1`}
+            className="btn-secondary-sm"
+            data-testid="site-info-open-editor"
+          >
+            Edit Site Plan on Map
+          </Link>
+        </div>
       </div>
 
       {/* 1. Lot address */}

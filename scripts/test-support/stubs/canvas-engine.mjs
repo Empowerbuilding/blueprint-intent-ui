@@ -14,3 +14,17 @@ export async function engineState(...args) {
   if (typeof reply === 'function') return reply(...args)
   return { ok: false, status: 504, code: 'engine_unavailable', error: 'engine unreachable' }
 }
+
+export async function engineSiteEditorGet(...args) {
+  ;(globalThis.__codieEngineSiteGetCalls || (globalThis.__codieEngineSiteGetCalls = [])).push(args)
+  const reply = globalThis.__codieEngineSiteGet
+  if (typeof reply === 'function') return reply(...args)
+  return { ok: false, status: 504, code: 'engine_unavailable', error: 'engine unreachable' }
+}
+
+export async function engineSiteEditorSave(...args) {
+  ;(globalThis.__codieEngineSiteSaveCalls || (globalThis.__codieEngineSiteSaveCalls = [])).push(args)
+  const reply = globalThis.__codieEngineSiteSave
+  if (typeof reply === 'function') return reply(...args)
+  return { ok: false, status: 504, code: 'engine_unavailable', error: 'engine unreachable' }
+}

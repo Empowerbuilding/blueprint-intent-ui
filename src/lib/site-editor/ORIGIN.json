@@ -1,0 +1,33 @@
+{
+  "copied_on_utc": "2026-12-22",
+  "source_container": "blueprint-openclaw",
+  "source_dir": "/home/node/.openclaw/workspace/projects/site_planner_catalog/app",
+  "decision_ref": "Mitch decision in tony-anthony, 2026-12-22 11:16 AM CT (siteeditdesign1)",
+  "source_files": {
+    "static/app_state.js": {
+      "sha256": "9e49de341a0cf38a71d345fdf25da6211b92ae141f28c25eef147cc295b4e360",
+      "bytes": 155861,
+      "copied_into": "src/lib/site-editor/studio_state.js"
+    },
+    "static/site_map.js": {
+      "sha256": "a5b14cca3d2d780176f009431559bb03c0ec747341229f9eaf618f871cab3437",
+      "bytes": 171614,
+      "copied_into": "src/lib/site-editor/site_map.js"
+    },
+    "static/site_civil.js": {
+      "sha256": "0f58ce15684e1ce78b5e6268eb344cc8119d3e029f762ca13e4d09ffa1860185",
+      "bytes": 328417,
+      "copied_into": "src/lib/site-editor/site_civil.js"
+    },
+    "static/styles.css": {
+      "sha256": "4311df46f046441a522fdb12013f66c9d93f5b149f67f52180634f17d48b7ca6",
+      "bytes": 142041,
+      "copied_into": "src/components/canvas/site-editor/site-editor.css"
+    },
+    "static/index.html": {
+      "sha256": "54af3a0d8edb2d0352a38280c39ded237fd588235c9c20f13c9a25c89dc5d410",
+      "bytes": 127463,
+      "copied_into": "src/components/canvas/site-editor/SiteCivilDock.tsx"
+    }
+  }
+}

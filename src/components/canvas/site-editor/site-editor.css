@@ -1,0 +1,271 @@
+/*
+ * Design Intent Owned Copy — Scoped Site Editor Styles (.intent-site-editor)
+ * Copied on 2026-12-22 from static/styles.css (sha256: 4311df46f046441a522fdb12013f66c9d93f5b149f67f52180634f17d48b7ca6).
+ * Strictly scoped under .intent-site-editor so global app styles remain untouched.
+ * See src/lib/site-editor/ORIGIN.json.
+ */
+
+.intent-site-editor .mapboxgl-map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.intent-site-editor .intent-marker-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 12;
+}
+
+.intent-site-editor .intent-overlay-pin {
+  position: absolute;
+  pointer-events: auto;
+  transform: translate(-50%, -50%);
+}
+
+/* Civil Site Map Markers & Badges */
+.intent-site-editor .civil-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  background: rgba(18, 22, 28, 0.94);
+  border: 1.5px solid #daa520;
+  border-radius: 5px;
+  color: #f3f4f6;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.intent-site-editor .civil-marker:active,
+.intent-site-editor .civil-marker.is-dragging {
+  cursor: grabbing;
+  z-index: 25;
+}
+
+.intent-site-editor .civil-marker-well {
+  border-color: #5cc8ff;
+}
+.intent-site-editor .civil-marker-well .cm-tag {
+  color: #5cc8ff;
+}
+
+.intent-site-editor .civil-marker-septic {
+  border-color: #44d19d;
+}
+.intent-site-editor .civil-marker-septic .cm-tag {
+  color: #44d19d;
+}
+
+.intent-site-editor .civil-marker-gate {
+  border-color: #facc15;
+}
+.intent-site-editor .civil-marker-gate .cm-tag {
+  color: #facc15;
+}
+
+.intent-site-editor .civil-marker-drive-end {
+  border-color: #5cc8ff;
+}
+.intent-site-editor .civil-marker-drive-end .cm-tag {
+  color: #5cc8ff;
+}
+
+.intent-site-editor .civil-marker-curve {
+  width: 15px;
+  height: 15px;
+  background: #daa520;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 0 8px rgba(218, 165, 32, 0.85);
+  cursor: grab;
+  touch-action: none;
+}
+
+.intent-site-editor .civil-marker-power {
+  border-color: #ffd24a;
+}
+.intent-site-editor .civil-marker-power .cm-tag {
+  color: #ffd24a;
+}
+
+.intent-site-editor .civil-marker-power-meter {
+  border-color: #f0cf88;
+}
+.intent-site-editor .civil-marker-power-meter .cm-tag {
+  color: #f0cf88;
+}
+
+.intent-site-editor .civil-marker-water {
+  border-color: #38bdf8;
+}
+.intent-site-editor .civil-marker-water .cm-tag {
+  color: #38bdf8;
+}
+
+.intent-site-editor .civil-marker-sewer {
+  border-color: #34d399;
+}
+.intent-site-editor .civil-marker-sewer .cm-tag {
+  color: #34d399;
+}
+
+.intent-site-editor .civil-marker-gas {
+  border-color: #fbbf24;
+}
+.intent-site-editor .civil-marker-gas .cm-tag {
+  color: #fbbf24;
+}
+
+.intent-site-editor .cm-sep-badge {
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 700;
+}
+.intent-site-editor .cm-sep-badge.clear {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+}
+.intent-site-editor .cm-sep-badge.warn {
+  background: rgba(239, 68, 68, 0.28);
+  color: #fca5a5;
+}
+
+/* Exterior Wall-Snapping Utility Stubs (WTR IN, CLEANOUT, GAS IN) */
+.intent-site-editor .civil-marker-stub {
+  min-height: 22px;
+  padding: 2px 7px 2px 5px;
+  gap: 4px;
+  border-radius: 999px;
+  font-size: 9px;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  background: rgba(13, 17, 23, 0.95);
+}
+.intent-site-editor .civil-marker-stub::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9);
+}
+.intent-site-editor .civil-marker-stub .cm-tag {
+  color: inherit;
+}
+.intent-site-editor .civil-marker-water-stub {
+  border-color: #38bdf8;
+  color: #38bdf8;
+}
+.intent-site-editor .civil-marker-sewer-stub {
+  border-color: #34d399;
+  color: #34d399;
+}
+.intent-site-editor .civil-marker-gas-stub {
+  border-color: #fbbf24;
+  color: #fbbf24;
+}
+.intent-site-editor .civil-marker-stub.is-custom {
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.55), 0 4px 10px rgba(0, 0, 0, 0.5);
+}
+
+/* Electric Run & Driveway Bend Handles */
+.intent-site-editor .power-bend-handle {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: #ffd24a;
+  border: 2px solid #111111;
+  box-shadow: 0 0 0 2px rgba(255, 210, 74, 0.35), 0 2px 6px rgba(0, 0, 0, 0.6);
+  cursor: grab;
+  touch-action: none;
+}
+
+.intent-site-editor .power-handle-mid,
+.intent-site-editor .driveway-handle-mid {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #5cc8ff;
+  border: 1.5px solid #0b0e14;
+  color: #0b0e14;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 13px;
+  text-align: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+  cursor: copy;
+  opacity: 0.94;
+  user-select: none;
+  touch-action: none;
+}
+
+.intent-site-editor .driveway-bend-handle {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #daa520;
+  border: 2px solid #ffffff;
+  color: #111111;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 0 0 2px rgba(218, 165, 32, 0.35), 0 2px 7px rgba(0, 0, 0, 0.65);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+/* Floating Draw / Edit HUD */
+.intent-site-editor .civil-draw-hud {
+  position: absolute;
+  top: 56px;
+  left: 12px;
+  z-index: 20;
+  max-width: min(560px, calc(100% - 24px));
+  background: rgba(20, 22, 26, 0.96);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 210, 74, 0.62);
+  border-radius: 10px;
+  padding: 8px 11px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.62);
+}
+
+/* Map Legend */
+.intent-site-editor .map-legend {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  z-index: 15;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(14, 18, 25, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 10.5px;
+  color: #cbd5e1;
+}
+
+.intent-site-editor .map-legend .swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 4px;
+  vertical-align: -1px;
+}

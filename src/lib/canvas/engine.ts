@@ -6,12 +6,13 @@
 
 import type { CanvasPictureInput } from './types'
 
-const ENGINE_URL = (process.env.CANVAS_ENGINE_URL || 'http://127.0.0.1:8787').replace(/\/+$/, '')
-const ENGINE_SECRET = process.env.CANVAS_ENGINE_SECRET || ''
+const getEngineUrl = (): string => (process.env.CANVAS_ENGINE_URL || 'http://127.0.0.1:8787').replace(/\/+$/, '')
+const getEngineSecret = (): string => process.env.CANVAS_ENGINE_SECRET || ''
 
 function engineHeaders(extra?: Record<string, string>): Record<string, string> {
   const headers: Record<string, string> = { ...extra }
-  if (ENGINE_SECRET) headers['x-canvas-secret'] = ENGINE_SECRET
+  const secret = getEngineSecret()
+  if (secret) headers['x-canvas-secret'] = secret
   return headers
 }
 
@@ -31,7 +32,7 @@ async function engineFetch<T>(
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const res = await fetch(`${ENGINE_URL}${path}`, {
+    const res = await fetch(`${getEngineUrl()}${path}`, {
       method,
       headers: engineHeaders(body !== undefined ? { 'content-type': 'application/json' } : undefined),
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -202,7 +203,7 @@ export async function engineViewCrop(
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 20000)
   try {
-    const res = await fetch(`${ENGINE_URL}/api/views/${path}`, {
+    const res = await fetch(`${getEngineUrl()}/api/views/${path}`, {
       headers: engineHeaders(),
       signal: controller.signal,
       cache: 'no-store',
@@ -248,7 +249,7 @@ export async function engineSheet(
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 20000)
   try {
-    const res = await fetch(`${ENGINE_URL}/sheets/${guarded}`, {
+    const res = await fetch(`${getEngineUrl()}/sheets/${guarded}`, {
       headers: engineHeaders(),
       signal: controller.signal,
       cache: 'no-store',
@@ -268,4 +269,36 @@ export async function engineSheet(
   } finally {
     clearTimeout(timer)
   }
+}
+
+
+/** GET /api/site-editor?project_id=<id> — bootstrap project lot, topo, house footprint & site_plan.json. */
+export function engineSiteEditorGet(
+  projectId: string,
+  opts?: { timeoutMs?: number },
+): Promise<EngineResult<Record<string, unknown>>> {
+  return engineFetch<Record<string, unknown>>(withProject('/api/site-editor', projectId), {
+    timeoutMs: opts?.timeoutMs ?? 15000,
+  })
+}
+
+/** POST /api/site-editor?project_id=<id> — atomically write site/site_plan.json and pack SITE_v<n+1>. */
+export function engineSiteEditorSave(
+  projectId: string,
+  body: {
+    sitePlan: Record<string, unknown>
+    requestedBy?: string
+  },
+  opts?: { timeoutMs?: number },
+): Promise<EngineResult<Record<string, unknown>>> {
+  return engineFetch<Record<string, unknown>>(withProject('/api/site-editor', projectId), {
+    method: 'POST',
+    body: {
+      project_id: projectId,
+      sitePlan: body.sitePlan,
+      site_plan: body.sitePlan,
+      ...(body.requestedBy ? { requestedBy: body.requestedBy } : {}),
+    },
+    timeoutMs: opts?.timeoutMs ?? 55000,
+  })
 }

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../components/canvas/site-editor/site-editor.css";
 
 /* Barnhaus Steel Builders brand palette (from barnhaussteelbuilders.com):
    gold #B8860B · light #DAA520 · dark #966F09 · near-black #1C1C1C ·

@@ -361,3 +361,24 @@ export function sheetProxyUrl(file: string): string {
 export function sheetSrc(file: string): string {
   return /^https?:\/\//i.test(file) ? file : sheetProxyUrl(file)
 }
+
+/**
+ * Version-pinned sheet source for a room entry.
+ * Always requests the exact filename named by the engine; if the filename does not already
+ * embed the room's version token, appends ?v=<roomVersion> so the browser never serves a picture
+ * from an earlier version that shared the same file name.
+ */
+export function roomSheetSrc(
+  room: Pick<RoomCanvasEntry, 'sheetFile' | 'roomVersion'>,
+): string {
+  const file = String(room.sheetFile ?? '').trim()
+  if (!file) return ''
+  const base = sheetSrc(file)
+  const ver = String(room.roomVersion ?? '').trim()
+  if (!ver) return base
+  const tail = file.split('/').pop() ?? file
+  const escaped = ver.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const embedded = new RegExp(`(^|[_.-])${escaped}([_.-]|$)`, 'i').test(tail)
+  if (embedded) return base
+  return `${base}${base.includes('?') ? '&' : '?'}v=${encodeURIComponent(ver)}`
+}

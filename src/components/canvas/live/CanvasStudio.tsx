@@ -26,7 +26,7 @@ import { Pill } from '@/components/pill'
 import { isConceptSection, isSiteSection } from '@/lib/vocab'
 import { BuildingShellView, type BuildingShellViewProps } from '@/components/canvas/BuildingShellView'
 import {
-  sheetSrc,
+  roomSheetSrc,
   type CanvasPictureInput,
   type ChangeState,
   type EditableSpecField,
@@ -43,6 +43,8 @@ import { ThreeStageStudio } from './ThreeStageStudio'
 import { DrawingContractView, RoomContractBar } from './DrawingContract'
 import { useDrawingContract } from './useDrawingContract'
 import type { PlanRoom } from '@/lib/canvas/drawing-contract'
+import { SiteEditorModal } from '@/components/canvas/site-editor/SiteEditorModal'
+import type { SitePlanV2 } from '@/lib/site-editor/types'
 
 type Mode = 'shell' | 'rooms' | 'library' | '3stage' | 'contract'
 type InspectorTab = 'spec' | 'transcripts' | 'shell' | 'standards'
@@ -325,6 +327,50 @@ function formatLwd(lwd: { l?: number; w?: number; d?: number; h?: number; unit?:
   return parts.join(' × ')
 }
 
+export function isSiteCanvasRoom(room: RoomCanvasEntry | null | undefined): boolean {
+  if (!room) return false
+  return room.id === 'SITE' || isSiteSection(room.code || room.id)
+}
+
+export function mergeSavedSiteRoom(
+  prevRoom: RoomCanvasEntry | null | undefined,
+  saved: { version?: string; room?: RoomCanvasEntry; sitePlan?: SitePlanV2 },
+): RoomCanvasEntry | null {
+  const base = saved.room ?? prevRoom ?? null
+  if (!base) return null
+  const nextVersion = saved.room?.roomVersion ?? saved.version ?? prevRoom?.roomVersion
+  const prevSpec = base.editableSpec ?? prevRoom?.editableSpec ?? {}
+  const nextSpec: Record<string, EditableSpecField> = { ...prevSpec }
+  const sp = saved.sitePlan
+  const patchSpec = (key: string, val: number | string | undefined, extra?: Partial<EditableSpecField>) => {
+    if (val === undefined || !(key in nextSpec)) return
+    nextSpec[key] = { ...nextSpec[key], ...extra, value: val }
+  }
+  if (!saved.room && sp) {
+    patchSpec('setback_front_ft', sp.setbacks?.front_ft)
+    patchSpec('setback_side_ft', sp.setbacks?.side_ft)
+    patchSpec('setback_rear_ft', sp.setbacks?.rear_ft)
+    patchSpec('house_east_ft', sp.house?.east_ft)
+    patchSpec('house_north_ft', sp.house?.north_ft)
+    patchSpec('house_rotation_deg', sp.house?.rotation_deg, { step: 1 })
+    patchSpec('ffe_datum_ft', sp.house?.ffe_datum_ft)
+    patchSpec('driveway_width_ft', sp.driveway?.width_ft)
+    patchSpec('driveway_approach', sp.driveway?.approach_edge)
+    patchSpec('survey_on_file', sp.survey_on_file ? 'yes' : 'no')
+    if (sp.utilities?.septic?.required_area_sf !== undefined) {
+      patchSpec('septic_area_sf', sp.utilities.septic.required_area_sf)
+    }
+  } else if (nextSpec.house_rotation_deg && nextSpec.house_rotation_deg.step === 90) {
+    nextSpec.house_rotation_deg = { ...nextSpec.house_rotation_deg, step: 1 }
+  }
+
+  return {
+    ...base,
+    ...(nextVersion ? { roomVersion: String(nextVersion) } : {}),
+    editableSpec: nextSpec,
+  }
+}
+
 export function CanvasStudio({
   projectLabel,
   projectId,
@@ -412,6 +458,7 @@ export function CanvasStudio({
   // Overlays are opt-in — the sheet itself is the primary view (Michael
   // 2026-11-29: "weird lines on pages" = overlays drawn over the sheets).
   const [showHotspots, setShowHotspots] = useState(false)
+  const [siteEditorOpen, setSiteEditorOpen] = useState(false)
 
   const stageRef = useRef<HTMLDivElement | null>(null)
   const imgRef = useRef<HTMLImageElement | null>(null)
@@ -533,6 +580,20 @@ export function CanvasStudio({
     if (match) {
       setActiveRoomId(match.id)
       setMode('rooms')
+      if (projectId && isSiteCanvasRoom(match)) {
+        const params = new URLSearchParams(window.location.search)
+        if (params.get('edit') === '1') {
+          setSiteEditorOpen(true)
+          params.delete('edit')
+          const qs = params.toString()
+          const cleanUrl = window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash
+          try {
+            window.history?.replaceState?.(null, '', cleanUrl)
+          } catch {
+            // ignore history replace failure
+          }
+        }
+      }
     } else if (placeRef.current) {
       setMode(placeRef.current.mode)
     }
@@ -769,6 +830,39 @@ export function CanvasStudio({
       setRedrawing(false)
     }
   }, [activeRoom, canRedraw, dirtyKeys, specDraft, instruction, pictures, projectId])
+
+  const activeIsSiteRoom = isSiteCanvasRoom(activeRoom)
+
+  const handleSiteEditorSaved = useCallback(
+    (saved: { version?: string; room?: RoomCanvasEntry; checks?: unknown; sitePlan: SitePlanV2 }) => {
+      let appliedVersion = saved.version
+      setState((cur) => {
+        if (!cur) return cur
+        const existingSite = cur.rooms.find((r) => isSiteCanvasRoom(r)) ?? null
+        const merged = mergeSavedSiteRoom(existingSite, saved)
+        if (!merged) return cur
+        appliedVersion = merged.roomVersion ?? appliedVersion
+        const hasExisting = cur.rooms.some((r) => r.id === merged.id)
+        const nextRooms = hasExisting
+          ? cur.rooms.map((r) => (r.id === merged.id ? merged : r))
+          : [merged, ...cur.rooms]
+        return { ...cur, rooms: nextRooms }
+      })
+      if (saved.room?.id) {
+        setActiveRoomId(saved.room.id)
+      }
+      setVectorsCache((prev) => {
+        const next = { ...prev }
+        delete next.SITE
+        return next
+      })
+      setNotice({
+        tone: 'green',
+        text: `Saved site plan — A100.2 redrawn (${appliedVersion || 'new version'}).`,
+      })
+    },
+    [],
+  )
 
   // ---- engine-side room lock (contract v2) --------------------------------
 
@@ -1310,6 +1404,16 @@ export function CanvasStudio({
                 <RoomContractBar contract={drawingContract.contract} room={activeRoomPlan} projectId={projectId} />
               )}
               {activeRoom?.roomVersion && <Pill tone="outline">{activeRoom.roomVersion}</Pill>}
+              {projectId && activeIsSiteRoom && (
+                <button
+                  type="button"
+                  className="btn-primary-sm"
+                  onClick={() => setSiteEditorOpen(true)}
+                  data-testid="open-site-editor-btn"
+                >
+                  Edit Site Plan on Map
+                </button>
+              )}
               {activeRoom?.lastRedrawMs != null && (
                 <Pill tone="blue" title="Last sheet redraw">{`${Math.round(activeRoom.lastRedrawMs)}ms`}</Pill>
               )}
@@ -1416,8 +1520,9 @@ export function CanvasStudio({
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
+                    key={`${activeRoom.id}:${activeRoom.sheetFile}:${activeRoom.roomVersion ?? ''}`}
                     ref={imgRef}
-                    src={sheetSrc(activeRoom.sheetFile)}
+                    src={roomSheetSrc(activeRoom)}
                     alt={activeRoom.name}
                     className="block max-h-[calc(100vh-13rem)] max-w-full w-auto select-none rounded-lg"
                     draggable={false}
@@ -1525,7 +1630,7 @@ export function CanvasStudio({
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={sheetSrc(houseRoom.sheetFile)}
+                    src={roomSheetSrc(houseRoom)}
                     alt="Whole house floor plan"
                     className="block w-52 rounded"
                     draggable={false}
@@ -1724,6 +1829,7 @@ export function CanvasStudio({
                 onUnlock={() => void setRoomStatus('draft')}
                 onRelock={() => void setRoomStatus('frozen')}
                 focusKey={focusSpecKey}
+                onOpenSiteEditor={projectId && activeIsSiteRoom ? () => setSiteEditorOpen(true) : undefined}
               />}
 
               {inspectorTab === 'transcripts' && (
@@ -1818,6 +1924,15 @@ export function CanvasStudio({
           {state.constraints?.frozenRoomsProtected ? ' · frozen rooms protected' : ''}
         </p>
       )}
+      {siteEditorOpen && projectId && (
+        <SiteEditorModal
+          projectId={projectId}
+          projectLabel={projectLabel}
+          roomLocked={roomLocked}
+          onClose={() => setSiteEditorOpen(false)}
+          onSaved={handleSiteEditorSaved}
+        />
+      )}
     </div>
   )
 }
@@ -1869,6 +1984,7 @@ function SpecControls({
   onUnlock,
   onRelock,
   focusKey,
+  onOpenSiteEditor,
 }: {
   room: RoomCanvasEntry | null
   draft: Record<string, number | string>
@@ -1881,6 +1997,7 @@ function SpecControls({
   onUnlock: () => void
   onRelock: () => void
   focusKey: string | null
+  onOpenSiteEditor?: () => void
 }) {
   const groups = useMemo(() => {
     const map = new Map<string, Array<[string, EditableSpecField]>>()
@@ -1897,6 +2014,21 @@ function SpecControls({
 
   return (
     <div className="flex flex-col gap-3">
+      {onOpenSiteEditor && (
+        <div className="rounded-lg border border-gold/40 bg-bh-black p-2.5 flex flex-col gap-1.5">
+          <button
+            type="button"
+            className="btn-primary-sm w-full"
+            onClick={onOpenSiteEditor}
+            data-testid="inspector-open-site-editor-btn"
+          >
+            Edit Site Plan on Map
+          </button>
+          <p className="text-[10px] text-slate-400 leading-snug">
+            Interactive lot map: drag house &amp; 1° turn, road side &amp; name, well/water, septic/sewer, electric pole-to-meter &amp; gas.
+          </p>
+        </div>
+      )}
       {selectedEl && (
         <div className="rounded-lg border border-gold/50 bg-gold/10 p-2.5 flex flex-col gap-1.5">
           <div className="flex items-center gap-2">
@@ -1989,7 +2121,7 @@ function SpecControls({
                     inputMode={field.type === 'number' ? 'decimal' : undefined}
                     min={field.min}
                     max={field.max}
-                    step={field.step}
+                    step={key === 'house_rotation_deg' ? 1 : field.step}
                     disabled={locked}
                     value={String(draft[key] ?? field.value)}
                     onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
