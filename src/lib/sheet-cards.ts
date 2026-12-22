@@ -283,6 +283,8 @@ export function cardsForSheetToken(text: string): string[] {
       out.add('plumbing')
     } else if (major === 110) {
       out.add('hvac')
+    } else if (major === 400 && sub === '') {
+      out.add('details') // A400 stair sheet
     } else if (major >= 400 && major < 500) {
       out.add('interiors') // A401+ room sheets (S-26 convention)
     }

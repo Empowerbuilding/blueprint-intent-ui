@@ -251,7 +251,7 @@ export async function addDecision(formData: FormData) {
   const sheetCode = /^A\d{2,3}(\.\d\w*)?$/.test(sheetCodeRaw) ? sheetCodeRaw : null
   const cardKey = String(formData.get('card_key') || '') || null
 
-  if (await reportIfFailed('The decision line', await supabase.from('intent_decisions').insert({ project_id: projectId, room_id: roomId, topic, value, source, source_ref: sourceRef, meeting_date: meetingDate, ...(kind ? { kind } : {}), ...(sheetCode ? { sheet_code: sheetCode } : {}) }))) return
+  if (await reportIfFailed('The decision line', await supabase.from('intent_decisions').insert({ project_id: projectId, room_id: roomId, topic, value, status: 'active', source, source_ref: sourceRef, meeting_date: meetingDate, ...(kind ? { kind } : {}), ...(sheetCode ? { sheet_code: sheetCode } : {}), ...(cardKey ? { params: { board_card: cardKey } } : {}) }))) return
 
   revalidateDecisions(projectId, roomId)
   if (cardKey) revalidatePath(`/projects/${projectId}/sheetcard/${cardKey}`)

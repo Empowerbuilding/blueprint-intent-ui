@@ -5,7 +5,7 @@
 // Relative imports and erasable types only: scripts/test-libs.mjs imports this file directly.
 
 export const ROOM_ROLES = [
-  'kitchen', 'pantry', 'dining', 'great', 'living', 'game-room', 'bar', 'office',
+  'kitchen', 'pantry', 'dining', 'great', 'living', 'game-room', 'media-bar', 'bar', 'commercial-bar', 'office',
   'entry', 'foyer', 'hallway', 'stair', 'loft',
   'primary-bedroom', 'bedroom', 'primary-bath', 'bath', 'closet', 'wic', 'sauna',
   'mud', 'laundry', 'mech', 'storage', 'safe',
@@ -47,6 +47,8 @@ const ROLE_HINTS: [RegExp, RoomRole][] = [
   [/(master|primary)\s*(bed|suite)|^master$|^primary$/, 'primary-bedroom'],
   [/\bbed/, 'bedroom'],
   [/kitchen/, 'kitchen'],
+  [/commercial\s*bar|tasting\s*(room|bar|pavilion)/, 'commercial-bar'],
+  [/media\s*bar/, 'media-bar'],
   [/\bbar\b/, 'bar'],
   [/office|study/, 'office'],
   [/game|golf|media|theat/, 'game-room'],

@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto'
 import { CONTEXT_KIND, SHELL_KINDS, isConceptSection, isHouseSection, isSiteSection, normaliseRole, tidyName } from './vocab.ts'
 import { WORKER_MODEL_DEFAULT, housePack, packForRole, domainPackForRole, PROJECT_STANDARD_SLUGS, mepPackFor, mepTradeOfKind, MEP_TRADES, SHEET_CARD_DOC_SLUGS, sheetCardPackFor, type PackRef, type MepTrade } from './context-pack.ts'
 import { tidyLayoutDetails } from './inspo-analysis.ts'
+import { SHEET_TOKEN_RE, cardsForSheet, deriveSheetClaims } from './sheet-cards.ts'
 
 export const V2_SCHEMA = 'intent-contract/2.1'
 
@@ -50,15 +51,30 @@ export type V2DecisionIn = {
   source_ref: string | null
   kind: string | null
   params: Record<string, unknown> | null
+  /** optional sheet tag (intent_decisions.sheet_code, e.g. 'A105', 'A100.2') */
+  sheet_code?: string | null
+  /** optional explicit board card key (e.g. 'elevations', 'site', 'sections') */
+  board_card?: string | null
 }
 export type V2OpenIn = { room_id: string | null; question: string; answer: string | null; default_if_unanswered: string | null; blocking: boolean }
-export type V2RedlineIn = { id: string; room_id: string | null; note_type: string; text: string; source_ref: string | null; kind: string | null }
+export type V2RedlineIn = {
+  id: string
+  room_id: string | null
+  note_type: string
+  text: string
+  source_ref: string | null
+  kind: string | null
+  sheet_code?: string | null
+  board_card?: string | null
+}
 export type V2ImageIn = { room_id: string | null; storage_path: string; notes: string | null; tags: string[] | null; layout_details?: unknown }
 
 export type WorkItem = {
   id: string
   kind: string
   room: string
+  /** additive (2026-12-21, sheetpick4app): board card key when known from card/section/sheet_code (never guessed from prose) */
+  board_card?: string
   summary: string
   params: Record<string, unknown>
   target: null
@@ -102,6 +118,12 @@ export type V2Room = {
    *  it never re-derives it. Older contracts do not carry it. */
   domain_pack?: PackRef[]
 }
+export type V2SelectionIn = {
+  process?: string
+  selected_sheet_cards?: string[]
+  selected_builders?: string[]
+  pinned_standards?: { slug: string; version: number }[]
+}
 export type ContractV2 = {
   schema: string
   project: { name: string; slug: string; doc: string | null; client: string | null }
@@ -112,8 +134,13 @@ export type ContractV2 = {
    *  visible and versioned with the contract — not a field in ephemeral job config (S-26 postmortem).
    *  Older contracts do not carry it: the runner defaults to the anthropic lane on absence. */
   worker_model?: string
+  /** additive (2026-12-21, sheetpick4app): package / sheet-card selection fields on typed contract */
+  process?: string
+  selected_sheet_cards?: string[]
+  selected_builders?: string[]
   /** Stage C: sorted ticked room codes (without HOUSE). Older contracts omit it (= all rooms). */
   selected_rooms?: string[]
+  pinned_standards?: { slug: string; version: number }[]
   vocabulary: { status: 'draft' | 'locked'; kinds: number }
   rooms: V2Room[]
   house: { in_emission?: boolean; work_items: WorkItem[]; context: ContextLine[]; opens: V2Open[]; defaults_applied: string[]; context_pack?: PackRef[]; build_specs?: V2BuildSpecs }
@@ -166,6 +193,50 @@ export function contractSha(contract: ContractV2): string {
 const itemId = (seed: string) => 'wi-' + sha(seed).slice(0, 8)
 const short = (s: string, n = 70) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 
+function cardsOfSheetToken(token: string, claims: Map<string, string>): string[] {
+  const via = cardsForSheet(token, claims)
+  if (via.length) return via
+  // A106 (bare, without decimal) is the second exterior elevation sheet on Whitaker/Synatschk (a105-a106)
+  if (token.trim().toUpperCase() === 'A106') return ['elevations']
+  return []
+}
+
+function resolveWorkItemBoardCard(args: {
+  explicitCard: string | null | undefined
+  sheetCode: string | null | undefined
+  roomCode: string
+  roomRole: string | null | undefined
+  kind: string
+  structuredHeader: string | null | undefined
+  claims: Map<string, string>
+}): string | undefined {
+  const explicit = String(args.explicitCard || '').trim()
+  if (explicit) return explicit
+
+  const sc = String(args.sheetCode || '').trim()
+  if (sc) {
+    const fromCode = [...new Set(Array.from(sc.matchAll(SHEET_TOKEN_RE), (m) => m[0]).flatMap((t) => cardsOfSheetToken(t, args.claims)))]
+    if (fromCode.length === 1) return fromCode[0]
+  }
+
+  if (isSiteSection(args.roomCode, args.roomRole) || args.kind.startsWith('site.')) return 'site'
+
+  const trade = mepTradeOfKind(args.kind)
+  if (args.roomCode === 'HOUSE' && trade) return trade
+
+  if (args.roomCode !== 'HOUSE' && !isConceptSection(args.roomCode, args.roomRole)) return 'interiors'
+
+  // On HOUSE items, check structured topic / redline sheet reference for exact sheet tokens (never free-form value prose)
+  const head = String(args.structuredHeader || '').trim()
+  if (args.roomCode === 'HOUSE' && head) {
+    const tokens = [...new Set(Array.from(head.matchAll(SHEET_TOKEN_RE), (m) => m[0]))]
+    const matched = [...new Set(tokens.flatMap((t) => cardsOfSheetToken(t, args.claims)))]
+    if (matched.length === 1) return matched[0]
+  }
+
+  return undefined
+}
+
 export function buildContractV2(input: {
   project: V2Project
   version: number
@@ -183,6 +254,8 @@ export function buildContractV2(input: {
   standards?: { slug: string; title?: string | null; version?: number | null }[]
   /** Stage C: optional ticked room codes (without HOUSE); rooms may also set in_emission directly */
   selectedRooms?: string[]
+  /** additive (2026-12-21, sheetpick4app): optional contract selection metadata stamped on ContractV2 */
+  selection?: V2SelectionIn
 }): V2Result {
   const errors: string[] = []
   const warnings: string[] = []
@@ -195,6 +268,7 @@ export function buildContractV2(input: {
 
   const roomById = new Map(input.rooms.map((r) => [r.id, r]))
   const houseRow = input.rooms.find((r) => isHouseSection(r.section_code)) || null
+  const claims = deriveSheetClaims(input.decisions.map((d) => String(d.topic || '')))
   const selectedSet = input.selectedRooms
     ? new Set(input.selectedRooms.map((s) => String(s).trim()).filter((s) => s && !isHouseSection(s)))
     : null
@@ -216,6 +290,10 @@ export function buildContractV2(input: {
   const codeOf = (roomId: string | null) => {
     const r = roomId ? roomById.get(roomId) : null
     return !r || isHouseSection(r.section_code) ? 'HOUSE' : r.section_code
+  }
+  const roleOf = (roomId: string | null) => {
+    const r = roomId ? roomById.get(roomId) : null
+    return !r || isHouseSection(r.section_code) ? null : r.role
   }
   const isHouse = (roomId: string | null) => codeOf(roomId) === 'HOUSE'
 
@@ -240,19 +318,36 @@ export function buildContractV2(input: {
     const label = where(d.room_id) + ' — decision "' + short(d.topic + ': ' + d.value) + '"'
     if (!kindOk(d.kind, label)) continue
     const source = SOURCE_MAP[d.source] || d.source
+    const roomCode = codeOf(d.room_id)
     if (!vocab.get(d.kind)!.executable) {
-      push(context, codeOf(d.room_id), { text: d.topic + ': ' + d.value, provenance: { decision_id: d.id, source, evidence: d.source_ref } })
+      push(context, roomCode, { text: d.topic + ': ' + d.value, provenance: { decision_id: d.id, source, evidence: d.source_ref } })
       continue
     }
     const id = itemId('decision:' + d.id)
     if (seen.has(id)) errors.push(label + ': work item id ' + id + ' is used twice')
     seen.add(id)
-    push(items, codeOf(d.room_id), {
+    const rawParams = d.params && typeof d.params === 'object' && !Array.isArray(d.params) ? d.params : {}
+    const paramBoardCard = typeof rawParams.board_card === 'string' ? rawParams.board_card : null
+    const cleanParams =
+      paramBoardCard !== null
+        ? Object.fromEntries(Object.entries(rawParams).filter(([k]) => k !== 'board_card'))
+        : rawParams
+    const boardCard = resolveWorkItemBoardCard({
+      explicitCard: d.board_card ?? paramBoardCard,
+      sheetCode: d.sheet_code,
+      roomCode,
+      roomRole: roleOf(d.room_id),
+      kind: d.kind,
+      structuredHeader: d.topic,
+      claims,
+    })
+    push(items, roomCode, {
       id,
       kind: d.kind,
-      room: codeOf(d.room_id),
+      room: roomCode,
+      ...(boardCard ? { board_card: boardCard } : {}),
       summary: d.topic + ': ' + d.value,
-      params: d.params && typeof d.params === 'object' && !Array.isArray(d.params) ? d.params : {},
+      params: cleanParams,
       target: null,
       provenance: { decision_id: d.id, source, evidence: d.source_ref },
       acceptance: acceptanceFor(d.kind),
@@ -264,17 +359,28 @@ export function buildContractV2(input: {
     if (!isEmittedRoomId(n.room_id)) continue
     const label = where(n.room_id) + ' — redline note "' + short(n.text) + '"'
     if (!kindOk(n.kind, label)) continue
+    const roomCode = codeOf(n.room_id)
     if (!vocab.get(n.kind)!.executable) {
-      push(context, codeOf(n.room_id), { text: n.note_type + ': ' + n.text, provenance: { decision_id: null, redline_id: n.id, source: 'redline', evidence: n.source_ref } })
+      push(context, roomCode, { text: n.note_type + ': ' + n.text, provenance: { decision_id: null, redline_id: n.id, source: 'redline', evidence: n.source_ref } })
       continue
     }
     const id = itemId('redline:' + n.id)
     if (seen.has(id)) errors.push(label + ': work item id ' + id + ' is used twice')
     seen.add(id)
-    push(items, codeOf(n.room_id), {
+    const boardCard = resolveWorkItemBoardCard({
+      explicitCard: n.board_card,
+      sheetCode: n.sheet_code,
+      roomCode,
+      roomRole: roleOf(n.room_id),
+      kind: n.kind,
+      structuredHeader: n.source_ref,
+      claims,
+    })
+    push(items, roomCode, {
       id,
       kind: n.kind,
-      room: codeOf(n.room_id),
+      room: roomCode,
+      ...(boardCard ? { board_card: boardCard } : {}),
       summary: n.note_type + ': ' + n.text,
       params: { note_type: n.note_type },
       target: null,
@@ -342,7 +448,6 @@ export function buildContractV2(input: {
       role: role || '',
       needs_2d: r.needs_2d === true || r.needs_2d === false ? r.needs_2d : null,
       in_emission: inEmission,
-      // marked by a person, or implied by a line that moves a wall, a stair or the structure in this room
       shell_changed: r.shell_changed === true || mine.some((w) => SHELL_KINDS.includes(w.kind)),
       level,
       sheet_group: sheetGroup,
@@ -360,8 +465,6 @@ export function buildContractV2(input: {
       context_pack: refine(packForRole(role)),
       domain_pack: (() => {
         const d = domainPackForRole(role)
-        // the compiled learnings doc joins only when it exists in the live standards rows —
-        // a missing doc must never 404 a runner (progressive activation: compile it, next emit attaches it)
         const learnings = d.optional.filter((s) => stdBySlug.has(s)).map((s) => ({ slug: s }))
         return refine([...d.refs, ...learnings])
       })(),
@@ -370,7 +473,6 @@ export function buildContractV2(input: {
         .map((i) => ({ storage_path: i.storage_path, notes: i.notes, tags: i.tags || [], layout_details: tidyLayoutDetails(i.layout_details) })),
     })
   }
-  // level and sheet group are additive (SPEC A71): a room without one is emitted, and the list says what follows from it
   const emittedRoomsCount = rooms.filter((r) => r.in_emission !== false && !isSiteSection(r.section_code, r.role) && !isConceptSection(r.section_code, r.role)).length
   if (emittedRoomsCount && noLevel.length === emittedRoomsCount) warnings.push('No room carries a level, so floors and ceilings are compiled as one phase for the whole house.')
   else for (const l of noLevel) warnings.push(l + ': no level, so its floors and ceilings are compiled apart from the rooms that have one')
@@ -387,6 +489,7 @@ export function buildContractV2(input: {
   const selectedRoomsOut = [...rooms.filter((r) => r.in_emission !== false).map((r) => r.section_code)].sort((a, b) =>
     a.localeCompare(b, undefined, { numeric: true }),
   )
+  const sel = input.selection
   const contract: ContractV2 = {
     schema: V2_SCHEMA,
     project: { name: input.project.name, slug: slugOf(input.project.name), doc: input.project.doc_title || null, client: input.project.client },
@@ -394,8 +497,13 @@ export function buildContractV2(input: {
     emitted_at: input.emittedAt,
     sha256_intent: '',
     worker_model: WORKER_MODEL_DEFAULT,
+    ...(sel?.process !== undefined ? { process: sel.process } : {}),
+    ...(sel?.selected_sheet_cards !== undefined ? { selected_sheet_cards: [...sel.selected_sheet_cards] } : {}),
+    ...(sel?.selected_builders !== undefined ? { selected_builders: [...sel.selected_builders] } : {}),
     selected_rooms: selectedRoomsOut,
-    // the context marker is not a kind of work, so it is not counted as one
+    ...(sel?.pinned_standards !== undefined
+      ? { pinned_standards: sel.pinned_standards.map((p) => ({ slug: p.slug, version: p.version })) }
+      : {}),
     vocabulary: { status: kindsOfWork.every((k) => k.status === 'locked') ? 'locked' : 'draft', kinds: kindsOfWork.length },
     rooms,
     house: {
@@ -408,10 +516,6 @@ export function buildContractV2(input: {
       build_specs: buildSpecs,
     },
     site: { work_items: houseItems.filter((w) => w.kind.startsWith('site.')) },
-    // the MEP trades (2026-12-08): house-level trade lines leave house entirely — one isolated
-    // single-trade worker per block, its own pinned trade pack, zero multi-trade bundling.
-    // Room-level trade lines (a fixture in a kitchen) stay in their room: the room worker
-    // places it; the trade worker's plan reflects it from the model.
     mep: Object.fromEntries(
       MEP_TRADES.map((t) => [
         t,
@@ -456,10 +560,28 @@ export function validateContractV2(contract: unknown, kinds: { kind: string }[])
     ids.add(w.id)
     if (!known.has(w.kind)) out.push(whereAt + ' ' + w.id + ': unknown kind ' + w.kind)
     if (w.kind === CONTEXT_KIND) out.push(whereAt + ' ' + w.id + ': a context line is not a work item')
+    if (w.board_card !== undefined && (typeof w.board_card !== 'string' || !w.board_card.trim())) {
+      out.push(whereAt + ' ' + w.id + ': board_card must be a non-empty card key')
+    }
     if (!w.summary) out.push(whereAt + ' ' + w.id + ': no summary')
     if (!w.provenance || !w.provenance.source) out.push(whereAt + ' ' + w.id + ': no provenance')
     if (!Array.isArray(w.acceptance) || !Array.isArray(w.depends_on)) out.push(whereAt + ' ' + w.id + ': acceptance and depends_on must be lists')
     if (!w.params || typeof w.params !== 'object') out.push(whereAt + ' ' + w.id + ': params must be an object')
+  }
+  if (c.process !== undefined && (typeof c.process !== 'string' || !c.process.trim())) {
+    out.push('process must be a non-empty string')
+  }
+  if (
+    c.selected_sheet_cards !== undefined &&
+    (!Array.isArray(c.selected_sheet_cards) || c.selected_sheet_cards.some((x) => typeof x !== 'string' || !x.trim()))
+  ) {
+    out.push('selected_sheet_cards must be a list of sheet card keys')
+  }
+  if (
+    c.selected_builders !== undefined &&
+    (!Array.isArray(c.selected_builders) || c.selected_builders.some((x) => typeof x !== 'string' || !x.trim()))
+  ) {
+    out.push('selected_builders must be a list of builder keys')
   }
   if (
     c.selected_rooms !== undefined &&
@@ -467,6 +589,16 @@ export function validateContractV2(contract: unknown, kinds: { kind: string }[])
       c.selected_rooms.some((x) => typeof x !== 'string' || !x.trim() || isHouseSection(x)))
   ) {
     out.push('selected_rooms must be a list of non-HOUSE room codes')
+  }
+  if (c.pinned_standards !== undefined) {
+    if (!Array.isArray(c.pinned_standards)) out.push('pinned_standards must be a list')
+    else {
+      for (const p of c.pinned_standards) {
+        if (!p || typeof p !== 'object' || typeof p.slug !== 'string' || !p.slug.trim() || typeof p.version !== 'number' || !Number.isInteger(p.version) || p.version < 1) {
+          out.push('pinned_standards entries must carry a slug and integer version >= 1')
+        }
+      }
+    }
   }
   if (c.house?.in_emission !== undefined && c.house.in_emission !== true) {
     out.push('house.in_emission must be true')
@@ -484,7 +616,6 @@ export function validateContractV2(contract: unknown, kinds: { kind: string }[])
       out.push(at + ': needs_2d must be true or false')
     }
     if (typeof r.shell_changed !== 'boolean') out.push(at + ': shell_changed must be true or false')
-    // additive fields: a contract emitted before 2026-11-11 21:50Z does not have them
     for (const f of ['level', 'sheet_group'] as const) {
       const v = (r as Record<string, unknown>)[f]
       if (v !== undefined && v !== null && (typeof v !== 'string' || !v.trim())) out.push(at + ': ' + f + ' must be a name or empty')
@@ -493,19 +624,16 @@ export function validateContractV2(contract: unknown, kinds: { kind: string }[])
       out.push(at + ': work_items, opens and inspo must be lists')
       continue
     }
-    // additive (spec A97): a contract emitted before 2026-11-12 03:50Z has pictures without layout_details
     for (const p of r.inspo) {
       const ld = (p as Record<string, unknown>)?.layout_details
       if (ld !== undefined && (!Array.isArray(ld) || ld.some((x) => typeof x !== 'string'))) out.push(at + ': layout_details of a picture must be a list of texts')
     }
-    // additive (2026-12-02): worker context pack. Old contracts do not carry it.
     if (r.context_pack !== undefined && !Array.isArray(r.context_pack)) out.push(at + ': context_pack must be a list')
     if (Array.isArray(r.context_pack)) {
       for (const ref of r.context_pack) {
         if (!ref || typeof ref !== 'object' || !ref.slug || typeof ref.slug !== 'string') out.push(at + ': every context_pack entry must carry a slug')
       }
     }
-    // additive (round 4): the domain layer. Old contracts do not carry it.
     if (r.domain_pack !== undefined && !Array.isArray(r.domain_pack)) out.push(at + ': domain_pack must be a list')
     if (Array.isArray(r.domain_pack)) {
       for (const ref of r.domain_pack) {
@@ -519,7 +647,6 @@ export function validateContractV2(contract: unknown, kinds: { kind: string }[])
   }
   for (const w of c.house?.work_items || []) checkItem(w, 'house')
   for (const w of c.site?.work_items || []) checkItem(w, 'site')
-  // additive (2026-12-08): the MEP trade blocks. Old contracts do not carry them.
   if (c.mep !== undefined) {
     if (!c.mep || typeof c.mep !== 'object' || Array.isArray(c.mep)) out.push('mep must be an object')
     else {
@@ -540,7 +667,6 @@ export function validateContractV2(contract: unknown, kinds: { kind: string }[])
       }
     }
   }
-  // additive (2026-12-02): the pinned worker model and the house pack. Old contracts do not carry them.
   if (c.worker_model !== undefined && (typeof c.worker_model !== 'string' || !c.worker_model.trim())) out.push('worker_model must be a model name')
   if (c.house?.context_pack !== undefined && !Array.isArray(c.house.context_pack)) out.push('house.context_pack must be a list')
   if (Array.isArray(c.house?.context_pack)) {
@@ -548,7 +674,6 @@ export function validateContractV2(contract: unknown, kinds: { kind: string }[])
       if (!ref || typeof ref !== 'object' || !ref.slug || typeof ref.slug !== 'string') out.push('house.context_pack entries must carry a slug')
     }
   }
-  // additive (round 3): the build spec block. Old contracts do not carry it.
   const bs = c.house?.build_specs
   if (bs !== undefined) {
     if (!bs || typeof bs !== 'object' || Array.isArray(bs)) out.push('house.build_specs must be an object')
@@ -562,7 +687,6 @@ export function validateContractV2(contract: unknown, kinds: { kind: string }[])
       }
     }
   }
-  // additive (2026-12-20): per-card standards packs. Old contracts do not carry them.
   if (c.cards !== undefined) {
     if (!c.cards || typeof c.cards !== 'object' || Array.isArray(c.cards)) out.push('cards must be an object')
     else {

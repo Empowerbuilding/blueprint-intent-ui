@@ -65,11 +65,26 @@ export function typedContractReasons(v2Errors: string[]): string[] {
   return ['The typed contract (v2) is not complete, so nothing was emitted. Fix these, then lock again:', ...v2Errors]
 }
 
+export type CardForPageCheck = { key: string; title: string; standards: (string | { slug: string })[] }
+
 /** one reason per picked sheet card that pins no page standard */
-export function cardWithoutPageStandardReasons(cardKeys: string[]): string[] {
+export function cardWithoutPageStandardReasons(cardKeys: string[], catalogue?: CardForPageCheck[]): string[] {
+  const byKey = catalogue ? new Map(catalogue.map((c) => [c.key, c])) : null
+  const hasPage = (key: string): boolean => {
+    const custom = byKey?.get(key)
+    if (custom) {
+      return custom.standards.some((s) => (typeof s === 'string' ? s : s.slug).startsWith('page-'))
+    }
+    return hasPageStandard(key)
+  }
+  const labelOf = (key: string): string => {
+    const custom = byKey?.get(key)
+    if (custom) return `"${custom.title}" (${custom.key})`
+    return nameOf(key)
+  }
   return cardKeys
-    .filter((key) => !hasPageStandard(key))
-    .map((key) => `The sheet card ${nameOf(key)} has no page standard, so nothing was emitted. Untick it until Blueprint binds a page-… standard to it.`)
+    .filter((key) => !hasPage(key))
+    .map((key) => `The sheet card ${labelOf(key)} has no page standard, so nothing was emitted. Untick it until Blueprint binds a page-… standard to it.`)
 }
 
 /** every reason a contract is refused, in the order they are checked */

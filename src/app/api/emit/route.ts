@@ -1,9 +1,11 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { buildAndEmit, serviceClient } from '@/lib/emit-core'
 import { canvasPath } from '@/lib/emit-approval-check'
+import type { SelectionInput } from '@/lib/contract-selection'
 
 // POST /api/emit — programmatic emission (for tests + automation).
-// Body: { "project_id": "...", "dry_run": true|false, "again": true|false }
+// Body: { "project_id": "...", "dry_run": true|false, "again": true|false, "selection"?: { cards?, builders?, rooms? } }
+// (also accepts top-level selected_sheet_cards / selected_builders / selected_rooms when selection is not provided).
 // A call that would write exactly what the last emission holds writes nothing and answers written:false with that
 // emission's version; "again": true writes a new version anyway. A dry run reports the same under unchanged_since.
 //
@@ -31,7 +33,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }
 
-  let body: { project_id?: string; dry_run?: boolean; again?: boolean }
+  let body: {
+    project_id?: string
+    dry_run?: boolean
+    again?: boolean
+    selection?: SelectionInput
+    selected_sheet_cards?: unknown
+    selected_builders?: unknown
+    selected_rooms?: unknown
+  }
   try {
     body = await request.json()
   } catch {
@@ -46,13 +56,26 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'service key not configured' }, { status: 500 })
   }
 
-  const result = await buildAndEmit(body.project_id, null, { dryRun: !!body.dry_run, again: body.again === true, client })
+  const selection: SelectionInput | undefined =
+    body.selection !== undefined
+      ? body.selection
+      : body.selected_sheet_cards !== undefined || body.selected_builders !== undefined || body.selected_rooms !== undefined
+        ? { cards: body.selected_sheet_cards, builders: body.selected_builders, rooms: body.selected_rooms }
+        : undefined
+
+  const result = await buildAndEmit(body.project_id, null, {
+    dryRun: !!body.dry_run,
+    again: body.again === true,
+    client,
+    ...(selection !== undefined ? { selection } : {}),
+  })
   if (!result.ok) {
     const projectId = String(body.project_id)
     return NextResponse.json(
       {
         ok: false,
         errors: result.errors,
+        ...(result.nothingBuilt ? { nothing_built: result.nothingBuilt } : {}),
         ...(result.waitingApproval ? { waiting_approval: result.waitingApproval.map((w) => ({ ...w, canvas_path: canvasPath(projectId, w.section_code) })) } : {}),
         ...(result.approvalProblem ? { approval_problem: result.approvalProblem } : {}),
       },

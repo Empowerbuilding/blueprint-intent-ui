@@ -48,15 +48,17 @@ const renderCard = async (key) =>
 
 const plainText = (s) => s.replace(/<[^>]+>/g, ' ').replace(/<!--.*?-->/g, '').replace(/&amp;/g, '&').replace(/&#x27;/g, "'").replace(/&apos;/g, "'").replace(/\s+/g, ' ').trim()
 
-test('sheet card page: site card lists its four site documents with live title/version and pending push when absent', async () => {
+test('sheet card page: site card lists its six site documents with live title/version and pending push when absent', async () => {
   const seed = emitSeed()
   seed.intent_standards = [
     ...(seed.intent_standards || []).filter(
-      (s) => !['site-plan-standard', 'page-a100-2', 'page-a100-3', 'procedure-revit-bridge-sloped-site-grading-and-schwan-plan'].includes(s.slug),
+      (s) => !['site-plan-standard', 'pool-design-standard', 'page-a100-2', 'page-a100-3', 'page-a100-5', 'procedure-revit-bridge-sloped-site-grading-and-schwan-plan'].includes(s.slug),
     ),
     { id: 'st-site-1', slug: 'site-plan-standard', title: 'Site Plan Standard', version: 4, active: true, content: 'x' },
+    { id: 'st-site-pool', slug: 'pool-design-standard', title: 'Pool Design Standard', version: 2, active: true, content: 'x' },
     { id: 'st-site-2', slug: 'page-a100-2', title: 'Page A100.2 — Site Plan', version: 7, active: true, content: 'x' },
     { id: 'st-site-3', slug: 'page-a100-3', title: 'Page A100.3 — Grading', version: 2, active: true, content: 'x' },
+    { id: 'st-site-5', slug: 'page-a100-5', title: 'Page A100.5 — Solar Study', version: 1, active: true, content: 'x' },
     // procedure-revit-bridge-sloped-site-grading-and-schwan-plan intentionally omitted to verify pending push
   ]
   selectDb(withNot(createFakeDb(seed)))
@@ -64,10 +66,15 @@ test('sheet card page: site card lists its four site documents with live title/v
     const t = plainText(await renderCard('site'))
     ok(t.includes('Domain layer — this card'), 'site card uses Domain layer — this card heading')
     ok(t.includes('Site Plan Standard v4 site-plan-standard'), 'site-plan-standard title and v4 rendered')
+    ok(t.includes('Pool Design Standard v2 pool-design-standard'), 'pool-design-standard title and v2 rendered')
     ok(t.includes('Page A100.2 — Site Plan v7 page-a100-2'), 'page-a100-2 title and v7 rendered')
     ok(t.includes('Page A100.3 — Grading v2 page-a100-3'), 'page-a100-3 title and v2 rendered')
+    ok(t.includes('Page A100.5 — Solar Study v1 page-a100-5'), 'page-a100-5 title and v1 rendered')
     ok(t.includes('procedure-revit-bridge-sloped-site-grading-and-schwan-plan pending push'), 'missing doc shows pending push')
     eq(t.includes('exterior-elevations-cuts-details'), false)
+    for (const key of ['elevations', 'sections', 'details', 'roof']) {
+      ok(plainText(await renderCard(key)).includes('deubner-master-procedures'), key + ' renders deubner-master-procedures')
+    }
   } finally {
     selectDb(null)
   }

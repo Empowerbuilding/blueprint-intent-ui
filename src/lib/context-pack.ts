@@ -19,10 +19,11 @@ export const WORKER_MODEL_DEFAULT = 'anthropic/claude-fable-5-2'
 
 // room-specific files that exist in the standards library (slug 'room-*').
 // No entry = no room-specific file yet: the card says so plainly; nothing is invented.
-const ROOM_FILE_BY_ROLE: Partial<Record<RoomRole, string>> = {
+export const ROOM_FILE_BY_ROLE: Partial<Record<RoomRole, string>> = {
   kitchen: 'room-kitchens',
   pantry: 'room-pantries',
   bar: 'room-bars',
+  'commercial-bar': 'room-commercial-bars',
   'primary-bath': 'room-bathrooms',
   bath: 'room-bathrooms',
   sauna: 'room-bathrooms',
@@ -30,9 +31,13 @@ const ROOM_FILE_BY_ROLE: Partial<Record<RoomRole, string>> = {
   wic: 'room-closets',
   laundry: 'room-laundry',
   mud: 'room-mudrooms',
+  entry: 'room-foyers',
+  foyer: 'room-foyers',
+  workshop: 'room-workshops',
   great: 'room-great-room-fireplace',
   living: 'room-great-room-fireplace',
-  'game-room': 'room-great-room-fireplace',
+  'game-room': 'room-media-bars',
+  'media-bar': 'room-media-bars',
 }
 
 /** the room-specific file for a role, or null when none exists yet */
@@ -65,7 +70,7 @@ export function housePack(): PackRef[] {
 // interior docs; the compiled learnings-<domain> doc joins the layer once it exists
 // (the caller's live standards rows decide existence — a missing doc never 404s a runner). ----
 
-const INTERIOR_ROLE_SET = new Set<string>(['kitchen', 'pantry', 'dining', 'great', 'living', 'game-room', 'bar', 'office', 'entry', 'foyer', 'hallway', 'stair', 'loft', 'primary-bedroom', 'bedroom', 'primary-bath', 'bath', 'closet', 'wic', 'sauna', 'mud', 'laundry', 'mech', 'storage', 'safe', 'garage', 'workshop', 'gym', 'adu'])
+const INTERIOR_ROLE_SET = new Set<string>(['kitchen', 'pantry', 'dining', 'great', 'living', 'game-room', 'media-bar', 'bar', 'commercial-bar', 'office', 'entry', 'foyer', 'hallway', 'stair', 'loft', 'primary-bedroom', 'bedroom', 'primary-bath', 'bath', 'closet', 'wic', 'sauna', 'mud', 'laundry', 'mech', 'storage', 'safe', 'garage', 'workshop', 'gym', 'adu'])
 
 /** which domain a room's worker belongs to. null = no domain documents (site/patio roles ride the global layer) */
 export function domainOfRole(role: string | null | undefined): LessonDomain | null {
@@ -122,13 +127,20 @@ export function mepPackFor(trade: MepTrade): PackRef[] {
 // slug belongs here (lessons travel via the lessons ledger). ----
 
 export const SHEET_CARD_DOC_SLUGS: Record<string, string[]> = {
-  site: ['site-plan-standard', 'page-a100-2', 'page-a100-3', 'procedure-revit-bridge-sloped-site-grading-and-schwan-plan'],
+  site: [
+    'site-plan-standard',
+    'pool-design-standard',
+    'page-a100-2',
+    'page-a100-3',
+    'page-a100-5',
+    'procedure-revit-bridge-sloped-site-grading-and-schwan-plan',
+  ],
   plans: ['page-a101', 'modeling-discipline'],
   dimensions: ['dimension-plan-standard', 'page-a102'],
-  roof: ['page-a103'],
-  elevations: ['exterior-elevations-cuts-details', 'page-a104', 'page-a105', 'page-a106', 'page-a106-2'],
-  sections: ['exterior-elevations-cuts-details', 'page-a106-1', 'page-a106-4'],
-  details: ['details-standard', 'exterior-elevations-cuts-details', 'page-a106-3', 'page-a106-6', 'page-a106-7', 'page-a106-8'],
+  roof: ['deubner-master-procedures', 'page-a103'],
+  elevations: ['deubner-master-procedures', 'exterior-elevations-cuts-details', 'page-a104', 'page-a105', 'page-a106', 'page-a106-2'],
+  sections: ['deubner-master-procedures', 'exterior-elevations-cuts-details', 'page-a106-1', 'page-a106-4'],
+  details: ['deubner-master-procedures', 'details-standard', 'exterior-elevations-cuts-details', 'page-a106-3', 'page-a106-6', 'page-a106-7', 'page-a106-8'],
   materials: ['page-a105-1', 'exterior-elevations-cuts-details'],
   energy: ['page-a106-5', 'details-standard'],
   cover: ['enscape-rendering-pipeline', 'render-tool-prompt-library', 'page-a100', 'page-a100-1', 'page-a107-exterior-3d'],

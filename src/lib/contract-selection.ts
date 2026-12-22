@@ -1,35 +1,43 @@
-// Contract selection (2026-12-13, Michael via Blueprint): which sheet cards, builders and rooms one
-// Lock & Emit compiles.
+// Contract selection (2026-12-13, Michael via Blueprint; updated 2026-12-21 sheetpick4app):
+// which sheet cards, builders and rooms one Lock & Emit compiles.
 //
-// Two processes are driven by a selection instead of a stage pack:
+// Processes that pick sheet cards:
 //   d1_build — 0 to Draft 1 (Core D1 Set). Pre-loads the 5 core Draft 1 sheet cards; the site plan is
 //              an optional toggle.
 //   custom   — Custom Contract. Any subset of sheet cards, builders and rooms: a surgical or partial run.
+//   d1_to_d2 — Draft 1 to Draft 2. Optional sheet-card + room selection: room-only, sheet-only (except
+//              room-by-room cards like a107), sheet + rooms, or whole house. The 3 MEP trade cards
+//              (a108-1, a109-1, a110) are greyed out / deferred to Draft 2 to Draft 3 or Custom Contract.
 // The 8 builders can also be added to a Draft 1 to Draft 2 / Draft 2 to Draft 3 contract.
 //
-// The choice rides on the emitted contract (intent.json) so the runner never re-derives it:
+// The choice rides on the emitted contract (intent.json and intent_v2.json) so the runner never re-derives it:
 //   process, selected_sheet_cards[], selected_builders[], selected_rooms[] (room numbers),
 //   pinned_standards[{slug, version}] — the standards of everything picked, at the version live at lock.
 // Blueprint's work-order compiler reads the lists and compiles only those phases.
 //
-// Which standards each card and builder pins is Blueprint's list (its 07:23Z request); the three trade
-// cards carry the trade standards the app already pins for them (2026-12-08). A card with no named
-// standard pins nothing — nothing is invented here.
+// Standards assignment is unified with SHEET_CARD_DOC_SLUGS and MEP_TRADE_DOC_SLUGS in context-pack.ts
+// (single source of truth), plus card-specific slugs (page-a400-stairs, page-a107-interiors,
+// views-first-interior-pipeline, and d1-playbook on D1 core cards). Every slug exists in intent_standards.
 //
 // PURE: no database, no clock. The caller resolves each pinned slug against the live intent_standards
 // rows and refuses the lock when one is missing. Relative imports and erasable types only:
 // scripts/test-libs.mjs imports this file directly.
 
-import { MEP_TRADE_DOC_SLUGS } from './context-pack.ts'
+import { MEP_TRADE_DOC_SLUGS, SHEET_CARD_DOC_SLUGS } from './context-pack.ts'
 import { isConceptSection } from './vocab.ts'
 
 export const D1_BUILD = 'd1_build'
 export const CUSTOM = 'custom'
+export const D1_TO_D2 = 'd1_to_d2'
 
-/** the processes a Lock & Emit picks sheet cards for (their contract carries the full selection) */
+/** MEP trade sheet cards deferred out of Draft 1 to Draft 2 (Mitch, 2026-12-21: greyed out on d1_to_d2) */
+export const D1_TO_D2_DEFERRED_CARDS: string[] = ['a108-1', 'a109-1', 'a110']
+export const D1_TO_D2_DEFERRED_NOTE = 'Deferred to Draft 2 to Draft 3 / Custom Contract'
+
+/** the package-only processes (switchable after lock; no full room menu unless room-by-room work is ticked) */
 export const SELECTION_PROCESSES: string[] = [D1_BUILD, CUSTOM]
 /** the processes a Lock & Emit offers the builders on */
-export const BUILDER_PROCESSES: string[] = [...SELECTION_PROCESSES, 'd1_to_d2', 'd2_to_d3']
+export const BUILDER_PROCESSES: string[] = [...SELECTION_PROCESSES, D1_TO_D2, 'd2_to_d3']
 /** structural frame processes that have no room board and no room menu */
 export const FRAME_PROCESSES: string[] = ['eng_frame']
 
@@ -43,7 +51,7 @@ export type SheetCardOption = {
   /** the sheet numbers this card produces */
   sheets: string[]
   note: string
-  /** slugs of the standards this card pins, in the order they were named */
+  /** slugs of the standards this card pins, derived from SHEET_CARD_DOC_SLUGS[boardCard] + card-specific slugs */
   standards: string[]
   /** the card on the project's Sheet cards board this page card belongs to, when it has one */
   boardCard: string | null
@@ -59,13 +67,26 @@ export type BuilderOption = {
   needsRooms?: boolean
 }
 
+/** Derives a sheet card's pinned standards from SHEET_CARD_DOC_SLUGS[boardCard] + card-specific slugs (deduplicated). */
+function cardStandards(boardCard: string | null, extra: readonly string[] = []): string[] {
+  const fromBoard =
+    boardCard && Object.prototype.hasOwnProperty.call(SHEET_CARD_DOC_SLUGS, boardCard)
+      ? SHEET_CARD_DOC_SLUGS[boardCard]
+      : []
+  const out: string[] = []
+  for (const slug of [...fromBoard, ...extra]) {
+    if (slug && !out.includes(slug)) out.push(slug)
+  }
+  return out
+}
+
 export const SHEET_CARDS: SheetCardOption[] = [
   {
     key: 'a100',
     title: 'Cover Sheet',
     sheets: ['A100'],
     note: '',
-    standards: ['page-a100', 'enscape-rendering-pipeline'],
+    standards: cardStandards('cover'),
     boardCard: 'cover',
   },
   {
@@ -73,23 +94,31 @@ export const SHEET_CARDS: SheetCardOption[] = [
     title: 'Enhanced / Ideas',
     sheets: ['A100.1'],
     note: '',
-    standards: [],
+    standards: cardStandards('cover'),
     boardCard: 'cover',
   },
   {
     key: 'a100-2',
     title: 'Site Plan',
-    sheets: ['A100.2'],
+    sheets: ['A100.2', 'A100.3'],
     note: 'Optional in the Draft 1 core set — tick it when the survey / topo is part of D1.',
-    standards: ['page-a100-2', 'site-plan-standard'],
+    standards: cardStandards('site'),
     boardCard: 'site',
+  },
+  {
+    key: 'a100-4',
+    title: 'General Notes & Code',
+    sheets: ['A100.4'],
+    note: '',
+    standards: cardStandards('generalNotes'),
+    boardCard: 'generalNotes',
   },
   {
     key: 'a101',
     title: 'Floor Plan',
     sheets: ['A101'],
     note: '',
-    standards: ['page-a101', 'd1-playbook'],
+    standards: cardStandards('plans', ['d1-playbook']),
     boardCard: 'plans',
   },
   {
@@ -97,7 +126,7 @@ export const SHEET_CARDS: SheetCardOption[] = [
     title: 'Dimension Plan',
     sheets: ['A102'],
     note: '',
-    standards: ['page-a102', 'dimension-plan-standard', 'd1-playbook'],
+    standards: cardStandards('dimensions', ['d1-playbook']),
     boardCard: 'dimensions',
   },
   {
@@ -105,7 +134,7 @@ export const SHEET_CARDS: SheetCardOption[] = [
     title: 'Roof Layout',
     sheets: ['A103'],
     note: '',
-    standards: ['page-a103', 'd1-playbook'],
+    standards: cardStandards('roof', ['d1-playbook']),
     boardCard: 'roof',
   },
   {
@@ -113,23 +142,39 @@ export const SHEET_CARDS: SheetCardOption[] = [
     title: 'Exterior Elevations',
     sheets: ['A105', 'A106'],
     note: 'Sides on A105, front and back on A106.',
-    standards: ['page-a105', 'page-a106', 'exterior-elevations-cuts-details', 'd1-playbook'],
+    standards: cardStandards('elevations', ['d1-playbook']),
     boardCard: 'elevations',
+  },
+  {
+    key: 'a105-1',
+    title: 'Exterior Materials',
+    sheets: ['A105.1'],
+    note: '',
+    standards: cardStandards('materials'),
+    boardCard: 'materials',
   },
   {
     key: 'a106-4',
     title: 'Building Sections',
-    sheets: ['A106.4'],
+    sheets: ['A106.1', 'A106.4'],
     note: '',
-    standards: [],
+    standards: cardStandards('sections'),
     boardCard: 'sections',
+  },
+  {
+    key: 'a106-5',
+    title: 'Energy / Insulated Envelope',
+    sheets: ['A106.5'],
+    note: '',
+    standards: cardStandards('energy'),
+    boardCard: 'energy',
   },
   {
     key: 'a106-6-8',
     title: 'Wall Sections & Details',
-    sheets: ['A106.6', 'A106.7', 'A106.8'],
+    sheets: ['A106.3', 'A106.6', 'A106.7', 'A106.8'],
     note: '',
-    standards: [],
+    standards: cardStandards('details'),
     boardCard: 'details',
   },
   {
@@ -137,9 +182,17 @@ export const SHEET_CARDS: SheetCardOption[] = [
     title: 'Interior Room Sheets',
     sheets: ['A107.1–A107.7'],
     note: 'One interior sheet per picked room.',
-    standards: [],
+    standards: cardStandards('interiors', ['page-a107-interiors', 'views-first-interior-pipeline']),
     boardCard: 'interiors',
     needsRooms: true,
+  },
+  {
+    key: 'a400',
+    title: 'Stair Sheet',
+    sheets: ['A400'],
+    note: '',
+    standards: cardStandards('details', ['page-a400-stairs']),
+    boardCard: 'details',
   },
   {
     key: 'a108-1',
@@ -238,15 +291,28 @@ export type ContractSelection = {
 export const cardOf = (key: string) => SHEET_CARDS.find((c) => c.key === key) || null
 export const builderOf = (key: string) => BUILDERS.find((b) => b.key === key) || null
 
-/** the process picks sheet cards: its contract carries the whole selection */
+/** pure package processes (d1_build, custom): driven solely by a card/builder package */
 export function offersCards(process: string | null | undefined): boolean {
   return SELECTION_PROCESSES.includes(String(process || ''))
+}
+/** any process where sheet-card checkboxes are offered on Lock & Emit (d1_build, custom, d1_to_d2) */
+export function offersSheetCards(process: string | null | undefined): boolean {
+  const key = String(process || '').trim()
+  return offersCards(key) || key === D1_TO_D2
+}
+/** whether a sheet card is disabled/greyed-out on this process (MEP trade cards on d1_to_d2) */
+export function isCardDisabled(process: string | null | undefined, cardKey: string): boolean {
+  return String(process || '').trim() === D1_TO_D2 && D1_TO_D2_DEFERRED_CARDS.includes(cardKey)
+}
+/** caption explaining why a disabled sheet card is greyed out on this process, or null when enabled */
+export function cardDisabledReason(process: string | null | undefined, cardKey: string): string | null {
+  return isCardDisabled(process, cardKey) ? D1_TO_D2_DEFERRED_NOTE : null
 }
 /** the process offers the builders */
 export function offersBuilders(process: string | null | undefined): boolean {
   return BUILDER_PROCESSES.includes(String(process || ''))
 }
-/** Stage C: a room-board process without sheet cards offers the room menu */
+/** Stage C: a room-board process without pure package-only flow offers the room menu (includes d1_to_d2) */
 export function offersRoomMenu(process: string | null | undefined, board?: string | null): boolean {
   const key = String(process || '').trim()
   if (!key || offersCards(key)) return false
@@ -303,10 +369,20 @@ export function emittedRoomCodes(emission: unknown): string[] | null {
   }
   return null
 }
-/** the sheet cards a process lets a person pick from */
+
+/** the sheet cards rendered on the Lock & Emit screen (including greyed-out MEP cards on d1_to_d2) */
+export function cardsShown(process: string | null | undefined): SheetCardOption[] {
+  const key = String(process || '').trim()
+  if (key === D1_BUILD) return SHEET_CARDS.filter((c) => D1_CORE_CARDS.includes(c.key) || D1_OPTIONAL_CARDS.includes(c.key))
+  return offersSheetCards(key) ? SHEET_CARDS : []
+}
+
+/** the sheet cards a process actually allows to be ticked and emitted (excludes greyed-out MEP cards on d1_to_d2) */
 export function cardsAllowed(process: string | null | undefined): SheetCardOption[] {
-  if (process === D1_BUILD) return SHEET_CARDS.filter((c) => D1_CORE_CARDS.includes(c.key) || D1_OPTIONAL_CARDS.includes(c.key))
-  return offersCards(process) ? SHEET_CARDS : []
+  const key = String(process || '').trim()
+  if (key === D1_BUILD) return SHEET_CARDS.filter((c) => D1_CORE_CARDS.includes(c.key) || D1_OPTIONAL_CARDS.includes(c.key))
+  if (key === D1_TO_D2) return SHEET_CARDS.filter((c) => !isCardDisabled(D1_TO_D2, c.key))
+  return offersCards(key) ? SHEET_CARDS : []
 }
 
 /**
@@ -388,35 +464,47 @@ export function titleOf(kind: 'card' | 'builder', key: string): string {
  *  - d1_build: what the last Draft 1 core set contract carried (the site-plan toggle included), else the
  *    pre-loaded five core sheet cards;
  *  - custom: what the last Draft 1 core set or Custom contract carried, else nothing;
- *  - a Draft 1 to Draft 2 / Draft 2 to Draft 3 contract: the builders the last contract added, else none.
- * Keys are kept in catalogue order; a key that is no longer in the list is dropped here (the page offers
- * only what exists). Rooms are carried as they were — a room that has left the board is caught by
- * resolveSelection, in view, before anything is emitted.
+ *  - a Draft 1 to Draft 2 / Draft 2 to Draft 3 contract: the sheet cards (on d1_to_d2) and builders the last contract added, else none.
  */
 export function defaultSelection(process: string | null | undefined, last: ContractSelection | null): ContractSelection | null {
-  const cardsOffered = offersCards(process)
-  const buildersOffered = offersBuilders(process)
+  const key = String(process || '').trim()
+  const cardsOffered = offersCards(key)
+  const buildersOffered = offersBuilders(key)
   if (!cardsOffered && !buildersOffered) return null
-  // a Draft 1 core set starts from the last Draft 1 core set; a Custom Contract also starts from one of
-  // those, never from a builder-only playbook contract; a playbook contract starts from its own builders
   let keep: ContractSelection | null = null
   if (last) {
-    if (process === D1_BUILD) keep = last.process === D1_BUILD ? last : null
+    if (key === D1_BUILD) keep = last.process === D1_BUILD ? last : null
     else if (cardsOffered) keep = SELECTION_PROCESSES.includes(last.process) ? last : null
     else keep = !offersCards(last.process) ? last : null
   }
+  const allowedKeys = cardsAllowed(key).map((c) => c.key)
   return {
     process: String(process),
-    selected_sheet_cards: cardsOffered ? (keep ? inOrder(keep.selected_sheet_cards, SHEET_CARDS.map((c) => c.key)) : process === D1_BUILD ? [...D1_CORE_CARDS] : []) : [],
+    selected_sheet_cards:
+      cardsOffered
+        ? keep
+          ? inOrder(keep.selected_sheet_cards, SHEET_CARDS.map((c) => c.key))
+          : key === D1_BUILD
+            ? [...D1_CORE_CARDS]
+            : []
+        : key === D1_TO_D2 && keep
+          ? inOrder(keep.selected_sheet_cards, allowedKeys)
+          : [],
     selected_builders: buildersOffered && keep ? inOrder(keep.selected_builders, BUILDERS.map((b) => b.key)) : [],
-    selected_rooms: cardsOffered && keep ? (process === D1_BUILD ? keep.selected_rooms.filter((r) => isConceptCode(r)) : [...keep.selected_rooms]) : [],
+    selected_rooms:
+      (cardsOffered || key === D1_TO_D2) && keep
+        ? key === D1_BUILD
+          ? keep.selected_rooms.filter((r) => isConceptCode(r))
+          : [...keep.selected_rooms]
+        : [],
   }
 }
 
 /**
- * Stage C: starting selection for a room-menu playbook process (or falls back to defaultSelection for card/frame processes).
- *  - No previous emission, or an old emission without selected_rooms / in_emission: every non-HOUSE board room is ticked.
- *  - Newest emission carries selected_rooms / in_emission: those rooms are ticked.
+ * Stage C + sheetpick4app: starting selection for a room-menu playbook process (or falls back to defaultSelection for card/frame processes).
+ *  - No previous emission, or an old emission without selected_rooms / in_emission / selected_sheet_cards: every non-HOUSE board room is ticked.
+ *  - Newest emission carries selected_rooms / in_emission / selected_sheet_cards: those cards, builders, and rooms are ticked
+ *    (preserving selected_rooms: [] when the last d1_to_d2 emission was sheet-only!).
  */
 export function defaultRoomMenuSelection(
   process: string | null | undefined,
@@ -425,33 +513,113 @@ export function defaultRoomMenuSelection(
   board?: string | null,
 ): ContractSelection | null {
   if (!offersRoomMenu(process, board)) return defaultSelection(process, last)
-  const buildersOffered = offersBuilders(process)
+  const key = String(process || '').trim()
+  const buildersOffered = offersBuilders(key)
   const keep = last && !offersCards(last.process) ? last : null
   const allBoard = roomOrder([...new Set(boardRooms.map((r) => String(r).trim()).filter((r) => r && !isHouseCode(r)))])
+  const allowedCards = key === D1_TO_D2 ? cardsAllowed(D1_TO_D2).map((c) => c.key) : []
+  const keptCards = key === D1_TO_D2 && keep ? inOrder(keep.selected_sheet_cards, allowedCards) : []
+  const keptBuilders = buildersOffered && keep ? inOrder(keep.selected_builders, BUILDERS.map((b) => b.key)) : []
   const selectedRooms =
     keep && keep.selected_rooms.length > 0
       ? roomOrder(keep.selected_rooms.filter((r) => !isHouseCode(r)))
-      : allBoard
+      : keptCards.length > 0 || keptBuilders.length > 0
+        ? []
+        : allBoard
   return {
     process: String(process),
-    selected_sheet_cards: [],
-    selected_builders: buildersOffered && keep ? inOrder(keep.selected_builders, BUILDERS.map((b) => b.key)) : [],
+    selected_sheet_cards: keptCards,
+    selected_builders: keptBuilders,
     selected_rooms: selectedRooms,
+  }
+}
+
+function resolveD1ToD2Selection(
+  input: SelectionInput | undefined,
+  known: { rooms: string[]; last: ContractSelection | null; board?: string | null },
+): SelectionResult {
+  const errors: string[] = []
+  let pickedCards: string[]
+  let pickedBuilders: string[]
+  let pickedRooms: string[]
+
+  if (input && (input.cards !== undefined || input.builders !== undefined || input.rooms !== undefined)) {
+    const read = (value: unknown, label: string): string[] => {
+      if (value === undefined) return []
+      if (!Array.isArray(value) || value.some((v) => typeof v !== 'string')) {
+        errors.push(`The picked ${label} could not be read. Reload the page and pick them again.`)
+        return []
+      }
+      return [...new Set(value.map((v) => String(v).trim()).filter(Boolean))]
+    }
+    pickedCards = read(input.cards, 'sheet cards')
+    pickedBuilders = read(input.builders, 'builders')
+    pickedRooms = read(input.rooms, 'rooms')
+    if (errors.length) return { ok: false, errors }
+  } else {
+    const start = defaultRoomMenuSelection(D1_TO_D2, known.last, known.rooms, known.board ?? 'rooms')!
+    pickedCards = [...start.selected_sheet_cards]
+    pickedBuilders = [...start.selected_builders]
+    pickedRooms = [...start.selected_rooms]
+  }
+
+  const allowed = cardsAllowed(D1_TO_D2).map((c) => c.key)
+  for (const k of pickedCards) {
+    if (isCardDisabled(D1_TO_D2, k)) {
+      errors.push(`"${titleOf('card', k)}" (${k}) is deferred on Draft 1 to Draft 2 (${D1_TO_D2_DEFERRED_NOTE}): untick it, or switch to Draft 2 to Draft 3 or Custom Contract`)
+    } else if (!allowed.includes(k)) {
+      errors.push(`"${titleOf('card', k)}" is not a sheet card Draft 1 to Draft 2 offers`)
+    }
+  }
+  for (const k of pickedBuilders) {
+    if (!builderOf(k)) errors.push(`"${k}" is not in the list of builders`)
+  }
+  for (const r of pickedRooms) {
+    if (!isHouseCode(r) && !known.rooms.includes(r)) errors.push(`Room ${r} is not on this project's board`)
+  }
+  pickedRooms = pickedRooms.filter((r) => !isHouseCode(r))
+  if (errors.length) return { ok: false, errors }
+
+  if (!pickedCards.length && !pickedBuilders.length && !pickedRooms.length) {
+    return { ok: false, errors: ['At least one room must be ticked to lock and emit (or tick a sheet card)'] }
+  }
+
+  const nonConceptRooms = pickedRooms.filter((r) => !isConceptCode(r))
+  const byRooms = needsRooms({ selected_sheet_cards: pickedCards, selected_builders: pickedBuilders })
+  if (byRooms && !nonConceptRooms.length) {
+    const what = [
+      ...pickedCards.filter((k) => cardOf(k)?.needsRooms),
+      ...pickedBuilders.filter((k) => builderOf(k)?.needsRooms),
+    ].map((k) => titleOf(cardOf(k) ? 'card' : 'builder', k))
+    return { ok: false, errors: [`${what.join(' and ')} work${what.length === 1 ? 's' : ''} room by room: pick at least one room`] }
+  }
+
+  return {
+    ok: true,
+    selection: {
+      process: D1_TO_D2,
+      selected_sheet_cards: inOrder(pickedCards, SHEET_CARDS.map((c) => c.key)),
+      selected_builders: inOrder(pickedBuilders, BUILDERS.map((b) => b.key)),
+      selected_rooms: roomOrder(pickedRooms),
+    },
   }
 }
 
 /**
  * The selection a contract is emitted with — checked, or refused with the reasons.
- *  - `input` is what the page posted (formSelection). Without it the process's starting package is used
- *    (defaultSelection).
+ *  - `input` is what the page posted (formSelection). Without it the process's starting package is used.
  *  - Nothing is guessed and nothing is silently dropped: a key that is not in the list this process offers,
- *    a room that is not on the board, or a package with nothing in it comes back as an error.
+ *    a deferred MEP card on d1_to_d2, a room that is not on the board, or a package with nothing in it comes
+ *    back as an error.
  */
 export function resolveSelection(
   process: string | null | undefined,
   input: SelectionInput | undefined,
   known: { rooms: string[]; last: ContractSelection | null }
 ): SelectionResult {
+  if (String(process || '').trim() === D1_TO_D2) {
+    return resolveD1ToD2Selection(input, known)
+  }
   const cardsOffered = offersCards(process)
   const buildersOffered = offersBuilders(process)
   if (!cardsOffered && !buildersOffered) return { ok: true, selection: null }
@@ -526,8 +694,8 @@ export function resolveSelection(
 }
 
 /**
- * Stage C: resolves the room menu selection for a room-board playbook process (or delegates to resolveSelection
- * for card and frame processes). Refuses when zero rooms are ticked or when a ticked room code is not on the board.
+ * Stage C + sheetpick4app: resolves the room menu (and d1_to_d2 sheet card + room) selection for a room-board
+ * playbook process, or delegates to resolveSelection for card and frame processes.
  */
 export function resolveRoomMenuSelection(
   process: string | null | undefined,
@@ -535,6 +703,9 @@ export function resolveRoomMenuSelection(
   known: { rooms: string[]; last: ContractSelection | null; board?: string | null },
 ): SelectionResult {
   if (!offersRoomMenu(process, known.board)) return resolveSelection(process, input, known)
+  if (String(process || '').trim() === D1_TO_D2) {
+    return resolveD1ToD2Selection(input, known)
+  }
 
   const buildersOffered = offersBuilders(process)
   const errors: string[] = []
@@ -617,7 +788,7 @@ export function gateRoomIds(
   rooms: { id: string; section_code: string }[],
   opts?: { roomMenu?: boolean },
 ): Set<string> | null {
-  if (!selection || (!offersCards(selection.process) && !opts?.roomMenu)) return null
+  if (!selection || (!offersSheetCards(selection.process) && !opts?.roomMenu)) return null
   return new Set(
     rooms.filter((r) => isHouseCode(r.section_code) || selection.selected_rooms.includes(String(r.section_code))).map((r) => r.id)
   )

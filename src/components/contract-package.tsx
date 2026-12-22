@@ -5,7 +5,9 @@ import { EmitButton } from '@/components/emit-button'
 import {
   CUSTOM,
   D1_BUILD,
+  cardDisabledReason,
   describeSelection,
+  isCardDisabled,
   isConceptCode,
   needsRooms,
   offersRoomMenu,
@@ -18,16 +20,20 @@ import { approvalReasons, type ApprovalAsked, type ApprovalCheck, type WaitingRo
 import { cardWithoutPageStandardReasons, typedContractReasons } from '@/lib/emit-refusals'
 import { nothingBuiltFor, nothingBuiltReasons, readPackRecord, type PackColumns } from '@/lib/emit-pack-check'
 
-// The package picker of Lock & Emit (2026-12-13, Michael via Blueprint): which sheet cards, builders
-// and rooms this contract compiles. The ticks are held here and posted with the emit button as hidden
-// fields; the server checks every key again against the project's own process — this page can only
-// offer what lib/contract-selection.ts allows for that process.
-//
-// The quick-approve form and the notes under the button are rendered by the server and passed in as
-// slots. The lock gates are drawn here from the counts the page read, so they follow the rooms ticked
-// for the package.
+// The package picker of Lock & Emit (2026-12-13, Michael via Blueprint; updated 2026-12-21 sheetpick4app):
+// which sheet cards, builders and rooms this contract compiles. On Draft 1 to Draft 2 (d1_to_d2), both
+// the House Sheet checkboxes (with MEP cards greyed out) and the Room checkboxes render side-by-side.
 
-export type PackageCard = { key: string; title: string; sheets: string[]; note: string; standards: PinnedRef[] }
+export type PackageCard = {
+  key: string
+  title: string
+  sheets: string[]
+  note: string
+  standards: PinnedRef[]
+  needsRooms?: boolean
+  disabled?: boolean
+  disabledReason?: string | null
+}
 export type PackageBuilder = { key: string; title: string; note: string; standards: PinnedRef[] }
 /** a standard a card or builder pins, at the version live now. version null = not in the library */
 export type PinnedRef = { slug: string; version: number | null }
@@ -68,7 +74,7 @@ type Props = {
   rooms: PackageRoom[]
   /** true while the lock gates pass for the package the page starts from */
   gatesPass: boolean
-  /** given for a Draft 1 core set or Custom contract: the gates then follow the rooms ticked here */
+  /** given for a Draft 1 core set, Custom, or room-menu contract: the gates then follow the rooms ticked here */
   gateCounts: GateCounts | null
   /** the emission that already holds the starting package, when one does: the button then offers to lock the next version anyway */
   current: { version: number } | null
@@ -76,7 +82,7 @@ type Props = {
   /** server-rendered: the lock gates of a contract that is not selection-driven */
   gates: ReactNode
   /** server-rendered: the one-press approval of the unreviewed rooms */
-  quickApprove: ReactNode
+  quickApprove?: ReactNode
   /** server-rendered: the non-blocking notes shown under the main button */
   warnings: ReactNode
   /** server-rendered: the fixed explanation under it all */
@@ -85,11 +91,9 @@ type Props = {
   refusals?: string[]
   /** the title of the project's process, for a reason that names it */
   processTitle?: string
-  /** the pack record of the project's process as the page read it (intent_processes.pack_version, pack_keys). Given, the
-   *  ticked cards and builders are checked here as they are ticked (src/lib/emit-pack-check.ts): one nothing would be
-   *  built for disables the button with the reason the server refuses with. Left out, only the server checks. */
+  /** the pack record of the project's process as the page read it (intent_processes.pack_version, pack_keys) */
   pack?: PackColumns | null
-  /** Stage C: whether this process offers the room menu on Lock & Emit (processes without sheet cards and with a room board) */
+  /** Stage C: whether this process offers the room menu on Lock & Emit (processes without pure card-only package flow and with a room board) */
   roomMenu?: boolean
   /** Stage C: board kind of the process ('rooms' | 'frame') */
   board?: string | null
@@ -133,7 +137,13 @@ export function ContractPackage({
   const conceptRows = rooms.filter((r) => isConcept(r.section_code))
   const interiorPickerRooms = rooms.filter((r) => !isHouse(r.section_code) && !isConcept(r.section_code))
 
-  const [pickedCards, setCards] = useState<string[]>(defaults?.selected_sheet_cards || [])
+  const isCardOff = (c: PackageCard): boolean => Boolean(c.disabled || isCardDisabled(processKey, c.key))
+  const cardDeferredNote = (c: PackageCard): string | null => c.disabledReason ?? cardDisabledReason(processKey, c.key)
+  const enabledCards = cards.filter((c) => !isCardOff(c))
+  const disabledCardKeys = new Set(cards.filter(isCardOff).map((c) => c.key))
+  const isKeyOff = (key: string) => disabledCardKeys.has(key) || isCardDisabled(processKey, key)
+
+  const [pickedCards, setCards] = useState<string[]>((defaults?.selected_sheet_cards || []).filter((k) => !isKeyOff(k)))
   const [pickedBuilders, setBuilders] = useState<string[]>(defaults?.selected_builders || [])
   const [pickedRooms, setRooms] = useState<string[]>(
     defaults ? defaults.selected_rooms : showRoomMenu ? menuRooms.map((r) => r.section_code) : [],
@@ -143,6 +153,7 @@ export function ContractPackage({
   const byRooms = needsRooms({ selected_sheet_cards: pickedCards, selected_builders: pickedBuilders })
 
   const toggle = (kind: 'card' | 'builder' | 'room', key: string) => {
+    if (kind === 'card' && isKeyOff(key)) return
     const flip = (list: string[]) => (list.includes(key) ? list.filter((k) => k !== key) : [...list, key])
     if (kind === 'room') {
       setRooms(flip(pickedRooms))
@@ -152,7 +163,7 @@ export function ContractPackage({
     const nextBuilders = kind === 'builder' ? flip(pickedBuilders) : pickedBuilders
     setCards(nextCards)
     setBuilders(nextBuilders)
-    // rooms only go with room-by-room work on card packages: unticking the last of it drops the rooms with it
+    // rooms only go with room-by-room work on pure card packages: unticking the last of it drops the rooms with it
     if (!showRoomMenu && !needsRooms({ selected_sheet_cards: nextCards, selected_builders: nextBuilders })) {
       setRooms(pickedRooms.filter((r) => isConcept(r)))
     }
@@ -213,11 +224,12 @@ export function ContractPackage({
     : null
 
   const scopeWord = showRoomMenu ? 'emission' : 'package'
+  const hasNonRoomWork = selectionDriven || pickedCards.length > 0 || pickedBuilders.length > 0
   const packageGates = gateCounts
     ? [
         {
           label: showRoomMenu ? 'Rooms in this emission reviewed' : 'Rooms in this package reviewed',
-          ok: unreviewedIn.length === 0 && (selectionDriven || pickedRooms.length > 0),
+          ok: unreviewedIn.length === 0 && (hasNonRoomWork || pickedRooms.length > 0),
           detail: `${gatedRooms.length - unreviewedIn.length}/${gatedRooms.length} reviewed · ${others} other ${others === 1 ? 'room' : 'rooms'} not in this ${scopeWord}`,
         },
         {
@@ -242,25 +254,27 @@ export function ContractPackage({
   const gatesMet = packageGates ? packageGates.every((g) => g.ok) : gatesPass
 
   // the same selection rules the server applies, so the button says why before anything is sent
+  const activeCards = pickedCards.filter((k) => !isKeyOff(k))
   const check = showRoomMenu
     ? resolveRoomMenuSelection(
         processKey,
-        { cards: pickedCards, builders: pickedBuilders, rooms: pickedRooms },
+        { cards: activeCards, builders: pickedBuilders, rooms: pickedRooms },
         { rooms: menuRooms.map((r) => r.section_code), last: null, board },
       )
     : resolveSelection(
         processKey,
-        { cards: pickedCards, builders: pickedBuilders, rooms: pickedRooms },
+        { cards: activeCards, builders: pickedBuilders, rooms: pickedRooms },
         { rooms: rooms.map((r) => r.section_code), last: null },
       )
   const errors = check.ok ? [] : check.errors
-  const summary = describeSelection({ selected_sheet_cards: pickedCards, selected_builders: pickedBuilders, selected_rooms: pickedRooms })
+  const summary = describeSelection({ selected_sheet_cards: activeCards, selected_builders: pickedBuilders, selected_rooms: pickedRooms })
   const hasPicker = cards.length > 0 || builders.length > 0
+  const sideBySideMenu = showRoomMenu && cards.length > 0
 
   // what the emit button posts: one hidden field per ticked key
   const hidden = (
     <>
-      {pickedCards.map((k) => (
+      {activeCards.map((k) => (
         <input key={'c' + k} type="hidden" name="card" value={k} />
       ))}
       {pickedBuilders.map((k) => (
@@ -271,15 +285,12 @@ export function ContractPackage({
       ))}
     </>
   )
-  // the same reasons the server refuses on (src/lib/emit-refusals.ts): the ones read on the server, plus
-  // the picked cards checked here as they are ticked. With any of them the button cannot be pressed.
-  // ... and a ticked card or builder nothing would be built for, from the pack record of the process
   const nothingBuilt =
     pack === undefined
       ? []
       : nothingBuiltReasons(
           nothingBuiltFor(
-            { selected_sheet_cards: pickedCards, selected_builders: pickedBuilders, selected_rooms: pickedRooms },
+            { selected_sheet_cards: activeCards, selected_builders: pickedBuilders, selected_rooms: pickedRooms },
             { key: processKey, title: processTitle || processKey },
             readPackRecord(processKey, pack),
           ),
@@ -296,17 +307,18 @@ export function ContractPackage({
     ...serverRefusals,
     ...liveTypedRefusals,
     ...liveApprovalRefusals,
-    ...cardWithoutPageStandardReasons(pickedCards),
+    ...cardWithoutPageStandardReasons(activeCards, cards),
     ...nothingBuilt,
   ]
-  // the least a package holds, said where it is picked in the words the lock is refused with
   const minimum = packageMinimum(processKey)
   const blocked = !gatesMet || errors.length > 0 || refusals.length > 0
   const blockedLabel = refusals.length
     ? 'Cannot lock yet — see the reasons below'
     : errors.length
       ? showRoomMenu
-        ? 'Tick at least one room to lock and emit'
+        ? cards.length > 0
+          ? 'Tick at least one sheet card or room to lock and emit'
+          : 'Tick at least one room to lock and emit'
         : 'Pick what this package should run'
       : !gatesMet
         ? 'Gates not met — finish the review first'
@@ -317,8 +329,8 @@ export function ContractPackage({
     pickedRooms.every((r) => defaults.selected_rooms.includes(r)) &&
     pickedBuilders.length === defaults.selected_builders.length &&
     pickedBuilders.every((b) => defaults.selected_builders.includes(b)) &&
-    pickedCards.length === defaults.selected_sheet_cards.length &&
-    pickedCards.every((c) => defaults.selected_sheet_cards.includes(c))
+    activeCards.length === defaults.selected_sheet_cards.length &&
+    activeCards.every((c) => defaults.selected_sheet_cards.includes(c))
   const activeCurrent = current && (!defaults || sameAsDefaults) ? current : null
   const gateRow = (g: { label: string; ok: boolean; detail: string }) => (
     <div key={g.label} className={'card flex items-center justify-between gap-3 p-4 ' + (g.ok ? '' : 'border-red-900/60')}>
@@ -347,130 +359,260 @@ export function ContractPackage({
       {standards.length === 0 && <span className="text-[11px] text-slate-600">no pinned standard named yet</span>}
     </span>
   )
-  const row = (on: boolean, onChange: () => void, body: ReactNode) => (
-    <label className="flex items-start gap-3 px-3 py-2.5 rounded-lg border border-bh-border/60 hover:border-gold/40 transition-colors cursor-pointer">
-      <input type="checkbox" checked={on} onChange={onChange} className="mt-0.5 h-4 w-4 shrink-0 accent-amber-400" />
-      <span className="min-w-0 flex-1">{body}</span>
-    </label>
+  const row = (itemKey: string, on: boolean, onChange: () => void, body: ReactNode, opts?: { disabled?: boolean; dataCard?: string }) => {
+    const off = opts?.disabled === true
+    return (
+      <label
+        key={itemKey}
+        {...(opts?.dataCard ? { 'data-sheet-card': opts.dataCard, 'data-card-disabled': off ? 'true' : 'false' } : {})}
+        aria-disabled={off ? 'true' : undefined}
+        className={
+          'flex items-start gap-3 px-3 py-2.5 rounded-lg border transition-colors ' +
+          (off
+            ? 'border-bh-border/30 bg-bh-card/20 opacity-45 cursor-not-allowed select-none'
+            : on
+              ? 'border-gold/50 bg-gold/5 hover:border-gold/60 cursor-pointer'
+              : 'border-bh-border/60 hover:border-gold/40 cursor-pointer')
+        }
+      >
+        <input
+          type="checkbox"
+          checked={!off && on}
+          disabled={off}
+          onChange={() => {
+            if (!off) onChange()
+          }}
+          className="mt-0.5 h-4 w-4 shrink-0 accent-amber-400 disabled:cursor-not-allowed"
+        />
+        <span className="min-w-0 flex-1">{body}</span>
+      </label>
+    )
+  }
+
+  const renderSheetCardRow = (c: PackageCard) => {
+    const off = isCardOff(c)
+    const deferredCaption = off ? cardDeferredNote(c) : null
+    return row(
+      c.key,
+      activeCards.includes(c.key),
+      () => toggle('card', c.key),
+      <>
+        <span className="flex flex-wrap items-center gap-2">
+          <span className={'text-sm font-medium ' + (off ? 'text-slate-400' : 'text-white')}>{c.title}</span>
+          {c.sheets.map((s) => (
+            <span key={s} className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-bh-card text-slate-400">
+              {s}
+            </span>
+          ))}
+          {deferredCaption && (
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-800/90 text-slate-400" data-card-deferred>
+              {deferredCaption}
+            </span>
+          )}
+        </span>
+        {c.note && <span className="block text-xs text-slate-500 mt-0.5">{c.note}</span>}
+        {pins(c.standards)}
+      </>,
+      { disabled: off, dataCard: c.key },
+    )
+  }
+
+  const roomMenuSection = showRoomMenu && (
+    <section className="space-y-3" data-room-menu>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="section-title">Rooms in this emission</h2>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Tick the rooms to lock and emit now. Unticked rooms stay on the board for a later emission and do not hold this lock up.
+          </p>
+        </div>
+        <div className="flex items-center gap-3 text-xs">
+          <span className="text-slate-400 font-mono" data-room-menu-count>
+            {pickedRooms.length} of {menuRooms.length} {menuRooms.length === 1 ? 'room' : 'rooms'} ticked
+          </span>
+          <button
+            type="button"
+            onClick={() => setRooms(menuRooms.map((r) => r.section_code))}
+            className="text-gold-light hover:underline"
+          >
+            All rooms
+          </button>
+          <button
+            type="button"
+            onClick={() => setRooms([])}
+            className="text-slate-500 hover:text-slate-300 hover:underline"
+          >
+            Clear
+          </button>
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        {(houseRows.length > 0 ? houseRows : [{ section_code: 'HOUSE', name: 'House-level intent', review_state: 'confirmed', blocking: 0 }]).map((h) => (
+          <div
+            key={h.section_code}
+            data-room-row={h.section_code}
+            data-house-row="true"
+            className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 rounded-lg border border-bh-border/60 bg-bh-card/40 text-sm"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-xs text-gold-light" aria-hidden="true">
+                •
+              </span>
+              <span className="font-mono text-xs text-slate-400">{h.section_code}</span>
+              <span className="font-medium text-slate-200 truncate">{h.name}</span>
+              {h.review_state === 'unreviewed' && <span className="text-[11px] text-amber-400">unreviewed</span>}
+            </div>
+            <span className="text-[11px] font-mono uppercase tracking-wide px-2 py-0.5 rounded bg-slate-800 text-slate-300 shrink-0">
+              Always in emission
+            </span>
+          </div>
+        ))}
+
+        {menuRooms.length === 0 ? (
+          <p className="text-xs text-amber-300/80 px-1">This project has no rooms on its board yet.</p>
+        ) : (
+          menuRooms.map((r) => {
+            const on = pickedRooms.includes(r.section_code)
+            const no2d = r.needs_2d === false
+            const approvedOnCanvas = !no2d && r.canvasApproved === true
+            return (
+              <label
+                key={r.section_code}
+                data-room-row={r.section_code}
+                data-room-ticked={on ? 'true' : 'false'}
+                className={
+                  'flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 rounded-lg border transition-all cursor-pointer ' +
+                  (on
+                    ? 'border-gold/50 bg-gold/5 text-white'
+                    : 'border-bh-border/40 bg-bh-card/20 text-slate-400 opacity-50 hover:opacity-75')
+                }
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    onChange={() => toggle('room', r.section_code)}
+                    className="h-4 w-4 shrink-0 accent-amber-400"
+                  />
+                  <span className="font-mono text-xs text-slate-300">{r.section_code}</span>
+                  <span className="text-sm font-medium truncate">{r.name}</span>
+                  {r.review_state === 'unreviewed' && (
+                    <span className="text-[11px] text-amber-400">unreviewed</span>
+                  )}
+                  {r.blocking > 0 && (
+                    <span className="text-[11px] text-red-400">{r.blocking} blocking</span>
+                  )}
+                  {(r.v2Errors?.length || 0) > 0 && (
+                    <span className="text-[11px] text-amber-300">needs typing</span>
+                  )}
+                </span>
+                <span className="flex items-center gap-2 shrink-0 text-xs" data-room-canvas-status>
+                  {no2d ? (
+                    <span className="px-2 py-0.5 rounded bg-slate-800/80 text-slate-400 text-[11px]">
+                      No 2D drawing
+                    </span>
+                  ) : approvedOnCanvas ? (
+                    <span className="px-2 py-0.5 rounded bg-emerald-900/50 text-emerald-300 text-[11px]">
+                      ✓ Canvas approved
+                    </span>
+                  ) : canvasApproval?.asked === false && !isConcept(r.section_code) ? (
+                    <span className="px-2 py-0.5 rounded bg-slate-800/80 text-slate-400 text-[11px]">
+                      Canvas optional
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded bg-amber-950/70 text-amber-300 text-[11px]">
+                      Not approved on canvas
+                    </span>
+                  )}
+                </span>
+              </label>
+            )
+          })
+        )}
+      </div>
+
+      {!sideBySideMenu && errors.length > 0 && (
+        <div className="text-sm space-y-1" data-room-menu-errors>
+          {errors.map((e) => (
+            <div key={e} className="text-amber-300">
+              ⚠ {e}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+
+  const sheetMenuSection = sideBySideMenu && (
+    <section className="space-y-3" data-sheet-cards-menu>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="section-title">House sheets in this emission</h2>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Tick house sheets on their own, rooms on their own, or both together. MEP trade sheets are deferred to Draft 2 to Draft 3 / Custom Contract.
+          </p>
+        </div>
+        <div className="flex items-center gap-3 text-xs">
+          <span className="text-slate-400 font-mono" data-sheet-menu-count>
+            {activeCards.length} of {enabledCards.length} {enabledCards.length === 1 ? 'sheet' : 'sheets'} ticked
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              const hasNonConceptRooms = pickedRooms.some((r) => !isConcept(r))
+              setCards(enabledCards.filter((c) => !c.needsRooms || hasNonConceptRooms).map((c) => c.key))
+            }}
+            className="text-gold-light hover:underline"
+          >
+            All D2 sheets
+          </button>
+          <button
+            type="button"
+            onClick={() => setCards([])}
+            className="text-slate-500 hover:text-slate-300 hover:underline"
+          >
+            Clear
+          </button>
+        </div>
+      </div>
+
+      <div className="space-y-1.5">{cards.map(renderSheetCardRow)}</div>
+    </section>
   )
 
   return (
     <div className="space-y-8">
-      {showRoomMenu && (
-        <section className="space-y-3" data-room-menu>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="section-title">Rooms in this emission</h2>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Tick the rooms to lock and emit now. Unticked rooms stay on the board for a later emission and do not hold this lock up.
-              </p>
-            </div>
-            <div className="flex items-center gap-3 text-xs">
-              <span className="text-slate-400 font-mono" data-room-menu-count>
-                {pickedRooms.length} of {menuRooms.length} {menuRooms.length === 1 ? 'room' : 'rooms'} ticked
-              </span>
-              <button
-                type="button"
-                onClick={() => setRooms(menuRooms.map((r) => r.section_code))}
-                className="text-gold-light hover:underline"
-              >
-                All rooms
-              </button>
-              <button
-                type="button"
-                onClick={() => setRooms([])}
-                className="text-slate-500 hover:text-slate-300 hover:underline"
-              >
-                Clear
-              </button>
-            </div>
+      {sideBySideMenu ? (
+        <div className="space-y-4">
+          <div className="grid gap-6 lg:grid-cols-2 items-start" data-sheet-and-room-picker>
+            {sheetMenuSection}
+            {roomMenuSection}
           </div>
-
-          <div className="space-y-1.5">
-            {(houseRows.length > 0 ? houseRows : [{ section_code: 'HOUSE', name: 'House-level intent', review_state: 'confirmed', blocking: 0 }]).map((h) => (
-              <div
-                key={h.section_code}
-                data-room-row={h.section_code}
-                data-house-row="true"
-                className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 rounded-lg border border-bh-border/60 bg-bh-card/40 text-sm"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-xs text-gold-light" aria-hidden="true">
-                    •
-                  </span>
-                  <span className="font-mono text-xs text-slate-400">{h.section_code}</span>
-                  <span className="font-medium text-slate-200 truncate">{h.name}</span>
-                  {h.review_state === 'unreviewed' && <span className="text-[11px] text-amber-400">unreviewed</span>}
-                </div>
-                <span className="text-[11px] font-mono uppercase tracking-wide px-2 py-0.5 rounded bg-slate-800 text-slate-300 shrink-0">
-                  Always in emission
-                </span>
+          {builders.length > 0 && (
+            <section className="space-y-1.5">
+              <h3 className="text-xs uppercase tracking-wide text-slate-500">Builders — model &amp; cross-sheet</h3>
+              <p className="text-xs text-slate-600">Builders work on the 3D model, schedules and assets rather than one sheet. Unticked = not part of this contract.</p>
+              <div className="space-y-1.5">
+                {builders.map((b) =>
+                  row(
+                    b.key,
+                    pickedBuilders.includes(b.key),
+                    () => toggle('builder', b.key),
+                    <>
+                      <span className="text-sm font-medium text-white">{b.title}</span>
+                      <span className="block text-xs text-slate-500 mt-0.5">{b.note}</span>
+                      {pins(b.standards)}
+                    </>,
+                  ),
+                )}
               </div>
-            ))}
-
-            {menuRooms.length === 0 ? (
-              <p className="text-xs text-amber-300/80 px-1">This project has no rooms on its board yet.</p>
-            ) : (
-              menuRooms.map((r) => {
-                const on = pickedRooms.includes(r.section_code)
-                const no2d = r.needs_2d === false
-                const approvedOnCanvas = !no2d && r.canvasApproved === true
-                return (
-                  <label
-                    key={r.section_code}
-                    data-room-row={r.section_code}
-                    data-room-ticked={on ? 'true' : 'false'}
-                    className={
-                      'flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 rounded-lg border transition-all cursor-pointer ' +
-                      (on
-                        ? 'border-gold/50 bg-gold/5 text-white'
-                        : 'border-bh-border/40 bg-bh-card/20 text-slate-400 opacity-50 hover:opacity-75')
-                    }
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <input
-                        type="checkbox"
-                        checked={on}
-                        onChange={() => toggle('room', r.section_code)}
-                        className="h-4 w-4 shrink-0 accent-amber-400"
-                      />
-                      <span className="font-mono text-xs text-slate-300">{r.section_code}</span>
-                      <span className="text-sm font-medium truncate">{r.name}</span>
-                      {r.review_state === 'unreviewed' && (
-                        <span className="text-[11px] text-amber-400">unreviewed</span>
-                      )}
-                      {r.blocking > 0 && (
-                        <span className="text-[11px] text-red-400">{r.blocking} blocking</span>
-                      )}
-                      {(r.v2Errors?.length || 0) > 0 && (
-                        <span className="text-[11px] text-amber-300">needs typing</span>
-                      )}
-                    </span>
-                    <span className="flex items-center gap-2 shrink-0 text-xs" data-room-canvas-status>
-                      {no2d ? (
-                        <span className="px-2 py-0.5 rounded bg-slate-800/80 text-slate-400 text-[11px]">
-                          No 2D drawing
-                        </span>
-                      ) : approvedOnCanvas ? (
-                        <span className="px-2 py-0.5 rounded bg-emerald-900/50 text-emerald-300 text-[11px]">
-                          ✓ Canvas approved
-                        </span>
-                      ) : canvasApproval?.asked === false && !isConcept(r.section_code) ? (
-                        <span className="px-2 py-0.5 rounded bg-slate-800/80 text-slate-400 text-[11px]">
-                          Canvas optional
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded bg-amber-950/70 text-amber-300 text-[11px]">
-                          Not approved on canvas
-                        </span>
-                      )}
-                    </span>
-                  </label>
-                )
-              })
-            )}
+            </section>
+          )}
+          <div className="text-sm">
+            <span className="text-slate-300 font-medium">This emission: </span>
+            <span className="text-slate-400">{summary}</span>
           </div>
-
           {errors.length > 0 && (
             <div className="text-sm space-y-1" data-room-menu-errors>
               {errors.map((e) => (
@@ -480,213 +622,197 @@ export function ContractPackage({
               ))}
             </div>
           )}
-        </section>
-      )}
+        </div>
+      ) : (
+        <>
+          {roomMenuSection}
 
-      {hasPicker && (
-        <section className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="section-title">Package — what this contract runs</h2>
-            {/* the Draft 1 core set and the Custom Contract are the two packages of one project: switch any time */}
-            {selectionDriven && (
-              <span className="flex flex-wrap items-center gap-1 text-xs">
-                <span className="text-slate-500 mr-1">Package</span>
-                <form action={switchProcess}>
-                  <input type="hidden" name="process" value={D1_BUILD} />
-                  <input type="hidden" name="back" value={`/projects/${projectId}/emit`} />
-                  <button type="submit" disabled={processKey === D1_BUILD} className={processKey === D1_BUILD ? 'btn-secondary-sm border-gold text-gold-light' : 'btn-secondary-sm'}>
-                    Draft 1 core set
-                  </button>
-                </form>
-                <form action={switchProcess}>
-                  <input type="hidden" name="process" value={CUSTOM} />
-                  <input type="hidden" name="back" value={`/projects/${projectId}/emit`} />
-                  <button type="submit" disabled={processKey === CUSTOM} className={processKey === CUSTOM ? 'btn-secondary-sm border-gold text-gold-light' : 'btn-secondary-sm'}>
-                    Custom — pick cards
-                  </button>
-                </form>
-              </span>
-            )}
-          </div>
-          {selectionDriven && (
-            <p className="text-sm text-slate-400 leading-relaxed">
-              {processKey === D1_BUILD
-                ? '0 to Draft 1: the five core Draft 1 sheet cards are pre-loaded, with the site plan as an optional toggle. Blueprint compiles only what is ticked here.'
-                : 'Custom Contract: tick only the cards, builders and rooms this run should do — a surgical or partial run, nothing else.'}
-              {minimum && <span data-package-minimum> {minimum}.</span>}
-            </p>
-          )}
-          {!showRoomMenu && conceptRows.length > 0 && (
-            <div className="space-y-1.5" data-concept-menu>
-              <h3 className="text-xs uppercase tracking-wide text-slate-500">Concept &amp; massing</h3>
-              <div className="space-y-1.5">
-                {conceptRows.map((r) => {
-                  const on = pickedRooms.includes(r.section_code)
-                  const no2d = r.needs_2d === false
-                  const approvedOnCanvas = !no2d && r.canvasApproved === true
-                  return (
-                    <label
-                      key={r.section_code}
-                      data-room-row={r.section_code}
-                      data-room-ticked={on ? 'true' : 'false'}
-                      className={
-                        'flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 rounded-lg border transition-all cursor-pointer ' +
-                        (on
-                          ? 'border-gold/50 bg-gold/5 text-white'
-                          : 'border-bh-border/60 hover:border-gold/40 text-slate-300')
-                      }
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <input
-                          type="checkbox"
-                          checked={on}
-                          onChange={() => toggle('room', r.section_code)}
-                          className="h-4 w-4 shrink-0 accent-amber-400"
-                        />
-                        <span className="font-mono text-xs text-slate-300">{r.section_code}</span>
-                        <span className="text-sm font-medium truncate">{r.name}</span>
-                        {r.review_state === 'unreviewed' && (
-                          <span className="text-[11px] text-amber-400">unreviewed</span>
-                        )}
-                        {r.blocking > 0 && (
-                          <span className="text-[11px] text-red-400">{r.blocking} blocking</span>
-                        )}
-                      </span>
-                      <span className="flex items-center gap-2 shrink-0 text-xs" data-room-canvas-status>
-                        {no2d ? (
-                          <span className="px-2 py-0.5 rounded bg-slate-800/80 text-slate-400 text-[11px]">
-                            No 2D drawing
-                          </span>
-                        ) : approvedOnCanvas ? (
-                          <span className="px-2 py-0.5 rounded bg-emerald-900/50 text-emerald-300 text-[11px]">
-                            ✓ Canvas approved
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded bg-amber-950/70 text-amber-300 text-[11px]">
-                            Not approved on canvas
-                          </span>
-                        )}
-                      </span>
-                    </label>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-          {cards.length > 0 && (
-            <div className="space-y-1.5">
-              <h3 className="text-xs uppercase tracking-wide text-slate-500">Sheet / page cards</h3>
-              <div className="space-y-1.5">
-                {cards.map((c) =>
-                  row(
-                    pickedCards.includes(c.key),
-                    () => toggle('card', c.key),
-                    <>
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-medium text-white">{c.title}</span>
-                        {c.sheets.map((s) => (
-                          <span key={s} className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-bh-card text-slate-400">
-                            {s}
-                          </span>
-                        ))}
-                      </span>
-                      {c.note && <span className="block text-xs text-slate-500 mt-0.5">{c.note}</span>}
-                      {pins(c.standards)}
-                    </>
-                  )
-                )}
-              </div>
-            </div>
-          )}
-
-          {builders.length > 0 && (
-            <div className="space-y-1.5">
-              <h3 className="text-xs uppercase tracking-wide text-slate-500">Builders — model &amp; cross-sheet</h3>
-              <p className="text-xs text-slate-600">Builders work on the 3D model, schedules and assets rather than one sheet. Unticked = not part of this contract.</p>
-              <div className="space-y-1.5">
-                {builders.map((b) =>
-                  row(
-                    pickedBuilders.includes(b.key),
-                    () => toggle('builder', b.key),
-                    <>
-                      <span className="text-sm font-medium text-white">{b.title}</span>
-                      <span className="block text-xs text-slate-500 mt-0.5">{b.note}</span>
-                      {pins(b.standards)}
-                    </>
-                  )
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* rooms go with room-by-room work only: the interior room sheets and the targeted 3D room builder */}
-          {byRooms ? (
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs uppercase tracking-wide text-slate-500">Rooms for the room-by-room work</h3>
-                <span className="flex gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setRooms([
-                        ...pickedRooms.filter((code) => isConcept(code)),
-                        ...interiorPickerRooms.map((r) => r.section_code),
-                      ])
-                    }
-                    className="text-[11px] text-gold-light hover:underline"
-                  >
-                    All rooms
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRooms(pickedRooms.filter((code) => isConcept(code)))}
-                    className="text-[11px] text-slate-500 hover:text-slate-300 hover:underline"
-                  >
-                    Clear
-                  </button>
-                </span>
-              </div>
-              {interiorPickerRooms.length === 0 ? (
-                <p className="text-xs text-amber-300/80">This project has no rooms on its board yet, so room-by-room work has nothing to work on.</p>
-              ) : (
-                <div className="flex flex-wrap gap-1.5">
-                  {interiorPickerRooms.map((r) => {
-                    const on = pickedRooms.includes(r.section_code)
-                    return (
-                      <button
-                        key={r.section_code}
-                        type="button"
-                        onClick={() => toggle('room', r.section_code)}
-                        aria-pressed={on}
-                        className={'px-2.5 py-1 rounded-md border text-xs transition-colors ' + (on ? 'border-gold bg-gold/15 text-gold-light' : 'border-bh-border text-slate-400 hover:border-slate-500')}
-                      >
-                        <span className="font-mono">{r.section_code}</span> {r.name}
-                        {r.review_state === 'unreviewed' && <span className="ml-1.5 text-[10px] text-amber-400">unreviewed</span>}
-                        {r.blocking > 0 && <span className="ml-1.5 text-[10px] text-red-400">{r.blocking} blocking</span>}
+          {hasPicker && (
+            <section className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="section-title">Package — what this contract runs</h2>
+                {selectionDriven && (
+                  <span className="flex flex-wrap items-center gap-1 text-xs">
+                    <span className="text-slate-500 mr-1">Package</span>
+                    <form action={switchProcess}>
+                      <input type="hidden" name="process" value={D1_BUILD} />
+                      <input type="hidden" name="back" value={`/projects/${projectId}/emit`} />
+                      <button type="submit" disabled={processKey === D1_BUILD} className={processKey === D1_BUILD ? 'btn-secondary-sm border-gold text-gold-light' : 'btn-secondary-sm'}>
+                        Draft 1 core set
                       </button>
-                    )
-                  })}
+                    </form>
+                    <form action={switchProcess}>
+                      <input type="hidden" name="process" value={CUSTOM} />
+                      <input type="hidden" name="back" value={`/projects/${projectId}/emit`} />
+                      <button type="submit" disabled={processKey === CUSTOM} className={processKey === CUSTOM ? 'btn-secondary-sm border-gold text-gold-light' : 'btn-secondary-sm'}>
+                        Custom — pick cards
+                      </button>
+                    </form>
+                  </span>
+                )}
+              </div>
+              {selectionDriven && (
+                <p className="text-sm text-slate-400 leading-relaxed">
+                  {processKey === D1_BUILD
+                    ? '0 to Draft 1: the five core Draft 1 sheet cards are pre-loaded, with the site plan as an optional toggle. Blueprint compiles only what is ticked here.'
+                    : 'Custom Contract: tick only the cards, builders and rooms this run should do — a surgical or partial run, nothing else.'}
+                  {minimum && <span data-package-minimum> {minimum}.</span>}
+                </p>
+              )}
+              {!showRoomMenu && conceptRows.length > 0 && (
+                <div className="space-y-1.5" data-concept-menu>
+                  <h3 className="text-xs uppercase tracking-wide text-slate-500">Concept &amp; massing</h3>
+                  <div className="space-y-1.5">
+                    {conceptRows.map((r) => {
+                      const on = pickedRooms.includes(r.section_code)
+                      const no2d = r.needs_2d === false
+                      const approvedOnCanvas = !no2d && r.canvasApproved === true
+                      return (
+                        <label
+                          key={r.section_code}
+                          data-room-row={r.section_code}
+                          data-room-ticked={on ? 'true' : 'false'}
+                          className={
+                            'flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 rounded-lg border transition-all cursor-pointer ' +
+                            (on
+                              ? 'border-gold/50 bg-gold/5 text-white'
+                              : 'border-bh-border/60 hover:border-gold/40 text-slate-300')
+                          }
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={on}
+                              onChange={() => toggle('room', r.section_code)}
+                              className="h-4 w-4 shrink-0 accent-amber-400"
+                            />
+                            <span className="font-mono text-xs text-slate-300">{r.section_code}</span>
+                            <span className="text-sm font-medium truncate">{r.name}</span>
+                            {r.review_state === 'unreviewed' && (
+                              <span className="text-[11px] text-amber-400">unreviewed</span>
+                            )}
+                            {r.blocking > 0 && (
+                              <span className="text-[11px] text-red-400">{r.blocking} blocking</span>
+                            )}
+                          </span>
+                          <span className="flex items-center gap-2 shrink-0 text-xs" data-room-canvas-status>
+                            {no2d ? (
+                              <span className="px-2 py-0.5 rounded bg-slate-800/80 text-slate-400 text-[11px]">
+                                No 2D drawing
+                              </span>
+                            ) : approvedOnCanvas ? (
+                              <span className="px-2 py-0.5 rounded bg-emerald-900/50 text-emerald-300 text-[11px]">
+                                ✓ Canvas approved
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded bg-amber-950/70 text-amber-300 text-[11px]">
+                                Not approved on canvas
+                              </span>
+                            )}
+                          </span>
+                        </label>
+                      )
+                    })}
+                  </div>
                 </div>
               )}
-              <p className="text-xs text-slate-600">Only these rooms are compiled room by room, and only they (with the house) have to be reviewed before the lock.</p>
-            </div>
-          ) : (
-            selectionDriven && conceptRows.length === 0 && (
-              <p className="text-xs text-slate-600">Rooms: none. Tick Interior Room Sheets or the Targeted 3D Room Builder to pick rooms.</p>
-            )
-          )}
-
-          <div className="text-sm">
-            <span className="text-slate-300 font-medium">This package: </span>
-            <span className="text-slate-400">{summary}</span>
-            {!showRoomMenu &&
-              errors.map((e) => (
-                <div key={e} className="text-amber-300 mt-1">
-                  ⚠ {e}
+              {cards.length > 0 && (
+                <div className="space-y-1.5">
+                  <h3 className="text-xs uppercase tracking-wide text-slate-500">Sheet / page cards</h3>
+                  <div className="space-y-1.5">{cards.map(renderSheetCardRow)}</div>
                 </div>
-              ))}
-          </div>
-        </section>
+              )}
+
+              {builders.length > 0 && (
+                <div className="space-y-1.5">
+                  <h3 className="text-xs uppercase tracking-wide text-slate-500">Builders — model &amp; cross-sheet</h3>
+                  <p className="text-xs text-slate-600">Builders work on the 3D model, schedules and assets rather than one sheet. Unticked = not part of this contract.</p>
+                  <div className="space-y-1.5">
+                    {builders.map((b) =>
+                      row(
+                        b.key,
+                        pickedBuilders.includes(b.key),
+                        () => toggle('builder', b.key),
+                        <>
+                          <span className="text-sm font-medium text-white">{b.title}</span>
+                          <span className="block text-xs text-slate-500 mt-0.5">{b.note}</span>
+                          {pins(b.standards)}
+                        </>,
+                      ),
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* rooms go with room-by-room work only on pure card packages: the interior room sheets and the targeted 3D room builder */}
+              {!showRoomMenu &&
+                (byRooms ? (
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-xs uppercase tracking-wide text-slate-500">Rooms for the room-by-room work</h3>
+                      <span className="flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRooms([
+                              ...pickedRooms.filter((r) => isConcept(r)),
+                              ...interiorPickerRooms.map((r) => r.section_code),
+                            ])
+                          }
+                          className="text-xs text-gold-light hover:underline"
+                        >
+                          All rooms
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRooms(pickedRooms.filter((r) => isConcept(r)))}
+                          className="text-xs text-slate-500 hover:text-slate-300"
+                        >
+                          None
+                        </button>
+                      </span>
+                    </div>
+                    {interiorPickerRooms.length === 0 ? (
+                      <p className="text-xs text-amber-300">This project has no rooms on its board yet — push the room scan first, or untick the room-by-room work.</p>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                        {interiorPickerRooms.map((r) =>
+                          row(
+                            r.section_code,
+                            pickedRooms.includes(r.section_code),
+                            () => toggle('room', r.section_code),
+                            <span className="flex items-center justify-between gap-2 text-sm">
+                              <span className="text-slate-200 truncate">
+                                <span className="font-mono text-xs text-slate-500 mr-1.5">{r.section_code}</span>
+                                {r.name}
+                              </span>
+                              {r.review_state === 'unreviewed' && <span className="text-[11px] text-amber-400 shrink-0">unreviewed</span>}
+                            </span>,
+                          ),
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  selectionDriven &&
+                  conceptRows.length === 0 && (
+                    <p className="text-xs text-slate-600">Rooms: none. Tick Interior Room Sheets or the Targeted 3D Room Builder to pick rooms.</p>
+                  )
+                ))}
+
+              <div className="text-sm">
+                <span className="text-slate-300 font-medium">This package: </span>
+                <span className="text-slate-400">{summary}</span>
+                {!showRoomMenu &&
+                  errors.map((e) => (
+                    <div key={e} className="text-amber-300 mt-1">
+                      ⚠ {e}
+                    </div>
+                  ))}
+              </div>
+            </section>
+          )}
+        </>
       )}
 
       {refusals.length > 0 && (

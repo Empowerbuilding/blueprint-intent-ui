@@ -16,8 +16,8 @@ import { sheetCards, orderCards, deriveSheetFacts, cardsForSheetToken, cardsForS
 import { ROOM_TYPE_PLANS, bindingForRoom, buildDrawPlan, contractEngines, engineInfo, engineList, readDrawingContract, resolvePlan } from '../src/lib/canvas/drawing-contract.ts'
 import { deriveCardImpact, cardAcceptsKind, cardsForLine } from '../src/lib/change-orders.ts'
 import { domainOfLesson, compileDomainDoc, learningsSlug } from '../src/lib/learnings.ts'
-import { SHEET_CARD_DOC_SLUGS, sheetCardPackFor, domainOfRole, domainPackForRole as domainPackOfRole } from '../src/lib/context-pack.ts'
-import { BUILDERS, CUSTOM, D1_BUILD, D1_CORE_CARDS, SHEET_CARDS, cardsAllowed, defaultSelection, describeSelection, gateRoomIds, needsRooms, offersBuilders, offersCards, pinnedSlugs, resolveSelection, selectionFromContract } from '../src/lib/contract-selection.ts'
+import { ROOM_FILE_BY_ROLE, roomFileForRole, SHEET_CARD_DOC_SLUGS, sheetCardPackFor, domainOfRole, domainPackForRole as domainPackOfRole } from '../src/lib/context-pack.ts'
+import { BUILDERS, CUSTOM, D1_BUILD, D1_TO_D2, D1_TO_D2_DEFERRED_CARDS, D1_TO_D2_DEFERRED_NOTE, D1_CORE_CARDS, SHEET_CARDS, cardDisabledReason, cardsAllowed, cardsShown, defaultRoomMenuSelection, defaultSelection, describeSelection, gateRoomIds, isCardDisabled, needsRooms, offersBuilders, offersCards, offersSheetCards, pinnedSlugs, resolveRoomMenuSelection, resolveSelection, selectionFromContract } from '../src/lib/contract-selection.ts'
 import { buildBriefMd } from '../src/lib/emit.ts'
 import { normalizeLevel, normalizeShell, levelGeometry, intentRoomStatus, formatFtIn, roomNumberMatches, roomSpanLabel, classifyOpening, openingKindLabel, openingWidthFt, openingModelAngle, openingOrientation, isGlassPanelWall, wallThicknessFt } from '../src/lib/canvas/shell-types.ts'
 import { fitCamera, makeProjector, pointInPoly, hitRoom, drawShell } from '../src/lib/canvas/shell-render.ts'
@@ -925,16 +925,16 @@ eq('draw: a shower glass screen gets the narrow cut',
 // ---- contract selection (2026-12-13): the Draft 1 core set and the Custom Contract ----
 const pkgCardKeys = SHEET_CARDS.map((c) => c.key)
 const pkgBuilderKeys = BUILDERS.map((b) => b.key)
-eq('select: 13 sheet cards and 8 builders, every key used once', [pkgCardKeys.length, new Set(pkgCardKeys).size, pkgBuilderKeys.length, new Set(pkgBuilderKeys).size], [13, 13, 8, 8])
-eq('select: the sheet cards are the ones Michael asked for', pkgCardKeys, ['a100', 'a100-1', 'a100-2', 'a101', 'a102', 'a103', 'a105-a106', 'a106-4', 'a106-6-8', 'a107', 'a108-1', 'a109-1', 'a110'])
+eq('select: 17 sheet cards and 8 builders, every key used once', [pkgCardKeys.length, new Set(pkgCardKeys).size, pkgBuilderKeys.length, new Set(pkgBuilderKeys).size], [17, 17, 8, 8])
+eq('select: the sheet cards cover every sheet in the set', pkgCardKeys, ['a100', 'a100-1', 'a100-2', 'a100-4', 'a101', 'a102', 'a103', 'a105-a106', 'a105-1', 'a106-4', 'a106-5', 'a106-6-8', 'a107', 'a400', 'a108-1', 'a109-1', 'a110'])
 eq('select: the builders carry the ids Blueprint named', pkgBuilderKeys, ['builder-model-tightener', 'builder-opening-schedule', 'builder-material-enscape', 'builder-site-grading', 'builder-room-program-frank', 'builder-interior-room-3d', 'builder-hybrid-framing-check', 'builder-set-qa-packager'])
 eq('select: the Draft 1 core set is the five core cards, the site plan its one optional card', [D1_CORE_CARDS, cardsAllowed(D1_BUILD).map((c) => c.key).filter((k) => !D1_CORE_CARDS.includes(k))], [['a100', 'a101', 'a102', 'a103', 'a105-a106'], ['a100-2']])
-eq('select: the standards pinned for the five core cards, in Blueprint\'s list (each once)', pinnedSlugs({ selected_sheet_cards: D1_CORE_CARDS, selected_builders: [] }),
-  ['page-a100', 'enscape-rendering-pipeline', 'page-a101', 'd1-playbook', 'page-a102', 'dimension-plan-standard', 'page-a103', 'page-a105', 'page-a106', 'exterior-elevations-cuts-details'])
+eq('select: the standards pinned for the five core cards, unified with SHEET_CARD_DOC_SLUGS (each once)', pinnedSlugs({ selected_sheet_cards: D1_CORE_CARDS, selected_builders: [] }),
+  ['enscape-rendering-pipeline', 'render-tool-prompt-library', 'page-a100', 'page-a100-1', 'page-a107-exterior-3d', 'page-a101', 'modeling-discipline', 'd1-playbook', 'dimension-plan-standard', 'page-a102', 'deubner-master-procedures', 'page-a103', 'exterior-elevations-cuts-details', 'page-a104', 'page-a105', 'page-a106', 'page-a106-2'])
 eq('select: the standards the site plan and the eight builders pin', [
   pinnedSlugs({ selected_sheet_cards: ['a100-2'], selected_builders: [] }),
   ...pkgBuilderKeys.map((b) => pinnedSlugs({ selected_sheet_cards: [], selected_builders: [b] }).join(',')),
-], [['page-a100-2', 'site-plan-standard'], 'd1-playbook', '', 'enscape-rendering-pipeline', 'site-plan-standard', 'd1-to-d2-runbook', 'views-first-interior-pipeline', '', ''])
+], [['site-plan-standard', 'pool-design-standard', 'page-a100-2', 'page-a100-3', 'page-a100-5', 'procedure-revit-bridge-sloped-site-grading-and-schwan-plan'], 'd1-playbook', '', 'enscape-rendering-pipeline', 'site-plan-standard', 'd1-to-d2-runbook', 'views-first-interior-pipeline', '', ''])
 eq('select: one pin per standard however many cards name it', pinnedSlugs({ selected_sheet_cards: D1_CORE_CARDS, selected_builders: ['builder-model-tightener'] }).filter((s) => s === 'd1-playbook').length, 1)
 eq('select: the three trade cards pin the trade standards the app already pins for them', ['a108-1', 'a109-1', 'a110'].map((k) => pinnedSlugs({ selected_sheet_cards: [k], selected_builders: [] }).length), [4, 3, 3])
 eq('select: which processes pick sheet cards, which offer builders', [offersCards(D1_BUILD), offersCards(CUSTOM), offersCards('d1_to_d2'), offersCards('eng_frame'), offersBuilders('d1_to_d2'), offersBuilders('d2_to_d3'), offersBuilders('study_set'), offersBuilders('eng_frame'), cardsAllowed('eng_frame').length], [true, true, false, false, true, true, false, false, 0])
@@ -1187,12 +1187,14 @@ eq('site: suggestNeeds2d returns true for explicit SITE section code while prese
   eq('cardpack: no learnings- slug appears in SHEET_CARD_DOC_SLUGS',
     learningsSlugs,
     [])
-  eq('cardpack: sheetCardPackFor(site) returns the four site documents in table order',
+  eq('cardpack: sheetCardPackFor(site) returns the six site documents in table order',
     sheetCardPackFor('site'),
     [
       { slug: 'site-plan-standard' },
+      { slug: 'pool-design-standard' },
       { slug: 'page-a100-2' },
       { slug: 'page-a100-3' },
+      { slug: 'page-a100-5' },
       { slug: 'procedure-revit-bridge-sloped-site-grading-and-schwan-plan' },
     ])
   eq('cardpack: sheetCardPackFor returns an empty list for interiors and unknown keys',
@@ -1213,8 +1215,10 @@ eq('site: suggestNeeds2d returns true for explicit SITE section code while prese
         true,
         [
           { slug: 'site-plan-standard' },
+          { slug: 'pool-design-standard' },
           { slug: 'page-a100-2' },
           { slug: 'page-a100-3' },
+          { slug: 'page-a100-5' },
           { slug: 'procedure-revit-bridge-sloped-site-grading-and-schwan-plan' },
         ],
       ])
@@ -1431,6 +1435,146 @@ eq('concept: suggestNeeds2d returns true for CONCEPT even when name starts with 
     { ok: true, selection: { process: 'd1_build', selected_sheet_cards: D1_CORE_CARDS, selected_builders: [], selected_rooms: ['CONCEPT'] } },
     { ok: true, selection: { process: 'd1_build', selected_sheet_cards: [], selected_builders: [], selected_rooms: ['CONCEPT'] } },
     { ok: false, errors: ['The Draft 1 core set takes no rooms: untick the rooms'] },
+  ])
+}
+
+
+// ---- sheetpick4app (2026-12-21): d1_to_d2 sheet-card selection, MEP grey-out, unified standards, ROOM_FILE_BY_ROLE, board_card ----
+{
+  // Every card in SHEET_CARDS has non-empty unified standards including at least one page-* slug
+  eq('sheetpick4: every one of the 17 sheet cards has non-empty standards and a page-* standard', [
+    SHEET_CARDS.every((c) => Array.isArray(c.standards) && c.standards.length > 0),
+    SHEET_CARDS.every((c) => c.standards.some((s) => s.startsWith('page-'))),
+    SHEET_CARDS.filter((c) => ['a100-1', 'a106-4', 'a106-6-8', 'a107', 'a100-4', 'a105-1', 'a106-5', 'a400'].includes(c.key)).every((c) => c.standards.length > 0),
+  ], [true, true, true])
+
+  // New sheet cards a100-4, a105-1, a106-5, a400 carry exact sheets, boardCard, and standards
+  const byKey = new Map(SHEET_CARDS.map((c) => [c.key, c]))
+  eq('sheetpick4: 4 new sheet checkboxes (a100-4, a105-1, a106-5, a400) match board cards and page standards', [
+    [byKey.get('a100-4')?.sheets, byKey.get('a100-4')?.boardCard, byKey.get('a100-4')?.standards],
+    [byKey.get('a105-1')?.sheets, byKey.get('a105-1')?.boardCard, byKey.get('a105-1')?.standards],
+    [byKey.get('a106-5')?.sheets, byKey.get('a106-5')?.boardCard, byKey.get('a106-5')?.standards],
+    [byKey.get('a400')?.sheets, byKey.get('a400')?.boardCard, byKey.get('a400')?.standards.includes('page-a400-stairs')],
+  ], [
+    [['A100.4'], 'generalNotes', ['page-a100-4']],
+    [['A105.1'], 'materials', ['page-a105-1', 'exterior-elevations-cuts-details']],
+    [['A106.5'], 'energy', ['page-a106-5', 'details-standard']],
+    [['A400'], 'details', true],
+  ])
+
+  // deubner-master-procedures and site standards in SHEET_CARD_DOC_SLUGS
+  eq('sheetpick4: deubner-master-procedures on elevations/sections/details/roof and pool-design-standard + page-a100-5 on site', [
+    ['elevations', 'sections', 'details', 'roof'].every((k) => SHEET_CARD_DOC_SLUGS[k].includes('deubner-master-procedures')),
+    SHEET_CARD_DOC_SLUGS.site.includes('pool-design-standard'),
+    SHEET_CARD_DOC_SLUGS.site.includes('page-a100-5'),
+  ], [true, true, true])
+
+  // ROOM_FILE_BY_ROLE new mappings
+  eq('sheetpick4: ROOM_FILE_BY_ROLE maps foyer, entry, workshop, game-room/media-bar, and commercial-bar', [
+    roomFileForRole('foyer'),
+    roomFileForRole('entry'),
+    roomFileForRole('workshop'),
+    roomFileForRole('game-room'),
+    roomFileForRole('media-bar'),
+    roomFileForRole('commercial-bar'),
+    roomFileForRole('bar'),
+    ROOM_FILE_BY_ROLE.foyer,
+  ], [
+    'room-foyers',
+    'room-foyers',
+    'room-workshops',
+    'room-media-bars',
+    'room-media-bars',
+    'room-commercial-bars',
+    'room-bars',
+    'room-foyers',
+  ])
+
+  // d1_to_d2 sheet cards & MEP grey-out
+  const knownD2 = { rooms: ['106', '113', 'SITE', 'HOUSE'], last: null, board: 'rooms' }
+  eq('sheetpick4: d1_to_d2 shows all 17 cards, disables the 3 MEP cards, and allows 14 non-MEP cards', [
+    offersSheetCards(D1_TO_D2),
+    cardsShown(D1_TO_D2).length,
+    cardsAllowed(D1_TO_D2).length,
+    D1_TO_D2_DEFERRED_CARDS.map((k) => [isCardDisabled(D1_TO_D2, k), cardDisabledReason(D1_TO_D2, k), isCardDisabled(CUSTOM, k)]),
+  ], [
+    true,
+    17,
+    14,
+    D1_TO_D2_DEFERRED_CARDS.map(() => [true, D1_TO_D2_DEFERRED_NOTE, false]),
+  ])
+
+  eq('sheetpick4: d1_to_d2 resolveSelection allows sheet-only, room-only, sheet+room, and whole-house', [
+    resolveSelection(D1_TO_D2, { cards: ['a105-a106'], rooms: [] }, knownD2),
+    resolveSelection(D1_TO_D2, { cards: [], rooms: ['113'] }, knownD2),
+    resolveSelection(D1_TO_D2, { cards: ['a105-a106', 'a400'], rooms: ['113'] }, knownD2),
+    resolveSelection(D1_TO_D2, { cards: [], rooms: ['106', '113', 'SITE'] }, knownD2),
+  ], [
+    { ok: true, selection: { process: 'd1_to_d2', selected_sheet_cards: ['a105-a106'], selected_builders: [], selected_rooms: [] } },
+    { ok: true, selection: { process: 'd1_to_d2', selected_sheet_cards: [], selected_builders: [], selected_rooms: ['113'] } },
+    { ok: true, selection: { process: 'd1_to_d2', selected_sheet_cards: ['a105-a106', 'a400'], selected_builders: [], selected_rooms: ['113'] } },
+    { ok: true, selection: { process: 'd1_to_d2', selected_sheet_cards: [], selected_builders: [], selected_rooms: ['106', '113', 'SITE'] } },
+  ])
+
+  eq('sheetpick4: d1_to_d2 refuses 0-picked, refuses a107 without a room, and refuses all 3 MEP cards while custom allows them', [
+    resolveSelection(D1_TO_D2, { cards: [], builders: [], rooms: [] }, knownD2).ok,
+    resolveRoomMenuSelection(D1_TO_D2, { cards: ['a107'], builders: [], rooms: [] }, knownD2),
+    ...D1_TO_D2_DEFERRED_CARDS.map((k) => [resolveSelection(D1_TO_D2, { cards: [k] }, knownD2).ok, resolveSelection(CUSTOM, { cards: [k] }, knownD2).ok]),
+  ], [
+    false,
+    { ok: false, errors: ['Interior Room Sheets works room by room: pick at least one room'] },
+    [false, true],
+    [false, true],
+    [false, true],
+  ])
+
+  // defaultRoomMenuSelection preserves sheet-only selection (selected_rooms: []) across reloads
+  eq('sheetpick4: defaultRoomMenuSelection preserves sheet-only d1_to_d2 selection without re-ticking all rooms',
+    defaultRoomMenuSelection(D1_TO_D2, { process: 'd1_to_d2', selected_sheet_cards: ['a105-a106'], selected_builders: [], selected_rooms: [] }, ['106', '113'], 'rooms'),
+    { process: 'd1_to_d2', selected_sheet_cards: ['a105-a106'], selected_builders: [], selected_rooms: [] })
+
+  // WorkItem.board_card stamping + ContractV2 selection fields
+  const bcBuilt = buildContractV2({
+    ...base,
+    decisions: [
+      vDec('bc1', 'rh', 'west stone', 'Darker gray stone', 'sheet.annotate', { sheet_code: 'A105' }),
+      vDec('bc2', 'rh', 'front elevation', 'Hide soffits', 'sheet.annotate', { params: { board_card: 'elevations' } }),
+      vDec('bc3', 'rh', 'A400 stair detail', 'Show riser count', 'sheet.annotate'),
+      vDec('bc4', 'rh', 'cabinet wood', 'White oak house-wide', 'finish.material'),
+      vDec('bc5', 'r1', 'island', '84x42', 'casework.place'),
+      vDec('bc6', 'rh', 'driveway', '16ft loop', 'site.modify'),
+    ],
+    redlines: [],
+    selection: {
+      process: 'd1_to_d2',
+      selected_sheet_cards: ['a105-a106', 'a400'],
+      selected_builders: [],
+      pinned_standards: [{ slug: 'page-a105', version: 15 }, { slug: 'page-a400-stairs', version: 2 }],
+    },
+  })
+  eq('sheetpick4: emit-v2 stamps board_card when known without guessing ambiguous house prose, and validates selection fields', [
+    bcBuilt.ok,
+    validateContractV2(bcBuilt.contract, KINDS),
+    bcBuilt.contract.process,
+    bcBuilt.contract.selected_sheet_cards,
+    bcBuilt.contract.pinned_standards,
+    bcBuilt.contract.house.work_items.map((w) => [w.summary.split(':')[0], w.board_card ?? null]),
+    bcBuilt.contract.rooms.find((r) => r.section_code === '201')?.work_items[0]?.board_card,
+    bcBuilt.contract.site.work_items[0]?.board_card,
+  ], [
+    true,
+    [],
+    'd1_to_d2',
+    ['a105-a106', 'a400'],
+    [{ slug: 'page-a105', version: 15 }, { slug: 'page-a400-stairs', version: 2 }],
+    [
+      ['west stone', 'elevations'],
+      ['front elevation', 'elevations'],
+      ['A400 stair detail', 'details'],
+      ['cabinet wood', null],
+    ],
+    'interiors',
+    'site',
   ])
 }
 

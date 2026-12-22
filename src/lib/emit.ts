@@ -1,7 +1,7 @@
 // Contract emission: builds intent.json (machine) + BRIEF.md (human/AI-readable,
 // established format) from the structured intent data.
 
-import { BUILDERS, CUSTOM, D1_BUILD, SHEET_CARDS, describeSelection } from './contract-selection.ts'
+import { BUILDERS, CUSTOM, D1_BUILD, D1_TO_D2, SHEET_CARDS, describeSelection } from './contract-selection.ts'
 
 export type ContractDecision = {
   topic: string
@@ -31,13 +31,12 @@ export type Contract = {
   rooms: ContractRoom[]
   unassigned_images: number
   parked_images: number
-  /** (2026-12-13) The package a Draft 1 core set or Custom contract compiles: which process, and the
-   *  sheet cards, builders and rooms (room numbers) picked for it. Blueprint's work-order compiler
-   *  reads the lists and compiles only those phases. Contracts emitted before this do not carry it. */
+  /** (2026-12-13 / 2026-12-21) The package a Draft 1 core set, Custom, or Draft 1 to Draft 2 contract compiles:
+   *  which process, and the sheet cards, builders and rooms (room numbers) picked for it. Blueprint's work-order
+   *  compiler reads the lists and compiles only those phases. Contracts emitted before this do not carry it. */
   process?: string
   selected_sheet_cards?: string[]
-  /** also set on a Draft 1 to Draft 2 / Draft 2 to Draft 3 contract when builders were added to it
-   *  (that contract keeps its playbook for everything else, so it carries no sheet cards and no process) */
+  /** also set on a Draft 2 to Draft 3 contract when builders were added to it */
   selected_builders?: string[]
   /** room numbers. On a selection-driven contract always present (empty = no room is picked) */
   selected_rooms?: string[]
@@ -52,9 +51,20 @@ export function buildIntentJson(contract: Contract) {
 export function buildBriefMd(contract: Contract): string {
   const { project, rooms } = contract
   const lines: string[] = []
-  // a Draft 1 core set or Custom contract names its own process; every other contract is the Draft 2 one
-  const selectionDriven = !!contract.process && Array.isArray(contract.selected_sheet_cards)
-  const packageKind = contract.process === D1_BUILD ? 'Draft 1 core set' : contract.process === CUSTOM ? 'Custom Contract' : contract.process ? `Contract ${contract.process}` : ''
+  // a Draft 1 core set or Custom contract names its own process; a d1_to_d2 contract keeps D2 Intent Contract unless sheet cards were picked
+  const isD1ToD2RoomOnly =
+    contract.process === D1_TO_D2 && (!Array.isArray(contract.selected_sheet_cards) || contract.selected_sheet_cards.length === 0)
+  const selectionDriven = !!contract.process && Array.isArray(contract.selected_sheet_cards) && !isD1ToD2RoomOnly
+  const packageKind =
+    contract.process === D1_BUILD
+      ? 'Draft 1 core set'
+      : contract.process === CUSTOM
+        ? 'Custom Contract'
+        : contract.process === D1_TO_D2
+          ? 'Draft 1 to Draft 2'
+          : contract.process
+            ? `Contract ${contract.process}`
+            : ''
   const heading = !selectionDriven ? 'D2 Intent Contract' : packageKind === 'Custom Contract' ? packageKind : `${packageKind} Contract`
 
   lines.push(`# ${project.name} — ${heading} (BRIEF)`)
@@ -123,8 +133,6 @@ export function buildBriefMd(contract: Contract): string {
     if (ms) bits.push(ms)
     lines.push(`_${bits.join(' · ')}_`)
     lines.push('')
-    // every decision in the contract is active by construction; superseded_by
-    // carries the history entries it replaced (rendered indented under it)
     if (r.decisions.length) {
       for (const d of r.decisions) {
         const src = d.source_ref ? ` (${d.source_ref})` : ''

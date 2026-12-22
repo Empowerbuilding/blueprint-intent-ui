@@ -8,6 +8,21 @@ import { readFileSync } from 'node:fs'
 
 const { buildAndEmit } = await import('@/lib/emit-core')
 const { emitRefusals, cardWithoutPageStandardReasons, hasPageStandard } = await import('@/lib/emit-refusals')
+const { SHEET_CARDS, cardOf } = await import('@/lib/contract-selection')
+
+async function withCardStandards(overrides, fn) {
+  const saved = Object.entries(overrides).map(([k, next]) => {
+    const c = cardOf(k)
+    const prev = [...c.standards]
+    c.standards = next
+    return [c, prev]
+  })
+  try {
+    return await fn()
+  } finally {
+    for (const [c, prev] of saved) c.standards = prev
+  }
+}
 const { createElement } = await import('react')
 const { renderToStaticMarkup } = await import('react-dom/server')
 const { ContractPackage } = await import('@/components/contract-package')
@@ -54,13 +69,14 @@ test('refusal: a dry run reports the same refusals, so the page can show them be
 })
 
 test('refusal: a picked sheet card with no page standard is refused, and the reason names the card', async () => {
-  const result = await tryEmit(emitSeed({ process: 'custom' }), ticked(['a106-4']))
-  eq(result.ok, false)
-  ok(result.errors.some((e) => e.includes('Building Sections') && /page standard/.test(e)), JSON.stringify(result.errors))
+  await withCardStandards({ 'a106-4': [] }, async () => {
+    const result = await tryEmit(emitSeed({ process: 'custom' }), ticked(['a106-4']))
+    eq(result.ok, false)
+    ok(result.errors.some((e) => e.includes('Building Sections') && /page standard/.test(e)), JSON.stringify(result.errors))
+  })
 })
 
 test('refusal: a trade card that pins its own page-a108-1 page standard passes that ground', async () => {
-  // its trade documents are in the library too, so nothing else refuses it
   const standards = [...(await import('../test-support/seeds.mjs')).STANDARDS,
     { slug: 'electrical-plan-standard', version: 6, active: true }, { slug: 'lighting-standard', version: 7, active: true },
     { slug: 'page-a108-1', version: 8, active: true }, { slug: 'architectural-mep-coordination', version: 2, active: true }]
@@ -74,24 +90,33 @@ test('refusal: a card with a page standard is not refused on that ground', async
 })
 
 test('refusal: one card without a page standard in a package is enough to refuse the whole contract', async () => {
-  const result = await tryEmit(emitSeed({ process: 'custom' }), ticked(['a100', 'a106-6-8']))
-  eq([result.ok, result.errors.length], [false, 1])
+  await withCardStandards({ 'a106-6-8': ['details-standard'] }, async () => {
+    const result = await tryEmit(emitSeed({ process: 'custom' }), ticked(['a100', 'a106-6-8']))
+    eq([result.ok, result.errors.length], [false, 1])
+  })
 })
 
 // ---- the rule on its own (src/lib/emit-refusals.ts) ----
 
-test('page standard: a card has one when it pins a page-… document', () => {
-  eq(['a100', 'a100-1', 'a105-a106', 'a106-4', 'a107', 'a108-1', 'no-such-card'].map(hasPageStandard), [true, false, true, false, false, true, false])
+test('page standard: a card has one when it pins a page-… document', async () => {
+  eq(SHEET_CARDS.every((c) => hasPageStandard(c.key)), true)
+  await withCardStandards({ 'a100-1': [], 'a106-4': ['exterior-elevations-cuts-details'], 'a107': [] }, () => {
+    eq(['a100', 'a100-1', 'a105-a106', 'a106-4', 'a107', 'a108-1', 'no-such-card'].map(hasPageStandard), [true, false, true, false, false, true, false])
+  })
 })
 
-test('page standard: each card without one gets its own reason', () => {
-  eq(cardWithoutPageStandardReasons(['a100', 'a106-4', 'a106-6-8']).length, 2)
-  ok(cardWithoutPageStandardReasons(['a106-4'])[0].includes('a106-4'), 'the reason carries the card key')
+test('page standard: each card without one gets its own reason', async () => {
+  await withCardStandards({ 'a106-4': [], 'a106-6-8': [] }, () => {
+    eq(cardWithoutPageStandardReasons(['a100', 'a106-4', 'a106-6-8']).length, 2)
+    ok(cardWithoutPageStandardReasons(['a106-4'])[0].includes('a106-4'), 'the reason carries the card key')
+  })
 })
 
-test('refusals: the rule lists a not-live process first, then the typed contract, then the cards', () => {
-  const all = emitRefusals({ processStatus: 'draft', processTitle: 'A process not yet live', v2Errors: ['Room 101: no role chosen'], selectedCards: ['a106-4'] })
-  eq([all.length, /not live/.test(all[0]), /typed contract/i.test(all[1]), all[2].includes('no role chosen'), /page standard/.test(all[3])], [4, true, true, true, true])
+test('refusals: the rule lists a not-live process first, then the typed contract, then the cards', async () => {
+  await withCardStandards({ 'a106-4': [] }, () => {
+    const all = emitRefusals({ processStatus: 'draft', processTitle: 'A process not yet live', v2Errors: ['Room 101: no role chosen'], selectedCards: ['a106-4'] })
+    eq([all.length, /not live/.test(all[0]), /typed contract/i.test(all[1]), all[2].includes('no role chosen'), /page standard/.test(all[3])], [4, true, true, true, true])
+  })
 })
 
 test('refusals: a live process, a complete typed contract and cards with page standards give no reason', () => {
