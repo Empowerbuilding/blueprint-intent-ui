@@ -1,0 +1,1006 @@
+'use client'
+
+// Interactive Pointer-Event SVG Bubble & Outline Canvas Editor (SPEC.md §5.2 item 10, P1, P10, R1, R4, R5, R6).
+
+import { useMemo, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
+import {
+  adjustOutlineEdge,
+  bubbleRadiusFt,
+  cardinalUnitVec,
+  moveBubble,
+  polygonBounds,
+  radiusToAreaSf,
+  resetOutlineToAuto,
+  resizeBubble,
+  setDirections,
+} from '@/lib/concept-bubbles/model'
+import {
+  WET_ROOM_KINDS,
+  type BubbleItem,
+  type BubbleRefusal,
+  type CardinalSide,
+  type ConceptBubblesDocV1,
+  type ConceptPlanPreview,
+  type PointFt,
+} from '@/lib/concept-bubbles/types'
+import { SelectedBubbleInspector } from './SelectedBubbleInspector'
+
+type ViewBoxFt = { minX: number; minY: number; maxX: number; maxY: number; w: number; h: number }
+
+type DragState =
+  | { kind: 'bubble-move'; bubbleId: string; storey: 'L1' | 'L2'; offsetX: number; offsetY: number; vb: ViewBoxFt; svgEl: SVGSVGElement }
+  | { kind: 'bubble-rim'; bubbleId: string; cx: number; cy: number; vb: ViewBoxFt; svgEl: SVGSVGElement }
+  | { kind: 'direction-pill'; dirKey: 'driveway' | 'view' | 'front_door'; center: [number, number]; vb: ViewBoxFt; svgEl: SVGSVGElement }
+  | {
+      kind: 'outline-edge'
+      target: 'house' | 'garage' | 'l2' | { patioId: string }
+      edgeIndex: number
+      isVertical: boolean
+      vb: ViewBoxFt
+      svgEl: SVGSVGElement
+    }
+  | { kind: 'glass-rim'; bubbleId: string; glassIdx: number; cx: number; cy: number; vb: ViewBoxFt; svgEl: SVGSVGElement }
+
+function bubbleColors(kind: string): { fill: string; stroke: string; text: string } {
+  if (kind === 'great_room' || kind === 'living') return { fill: 'rgba(212, 175, 55, 0.20)', stroke: '#eab308', text: '#fef08a' }
+  if (kind === 'kitchen' || kind === 'dining' || kind === 'pantry') return { fill: 'rgba(16, 185, 129, 0.20)', stroke: '#34d399', text: '#a7f3d0' }
+  if (kind === 'primary_bed') return { fill: 'rgba(139, 92, 246, 0.22)', stroke: '#a78bfa', text: '#ddd6fe' }
+  if (kind === 'bed') return { fill: 'rgba(99, 102, 241, 0.20)', stroke: '#818cf8', text: '#e0e7ff' }
+  if (kind === 'bath' || kind === 'half_bath') return { fill: 'rgba(14, 165, 233, 0.22)', stroke: '#38bdf8', text: '#bae6fd' }
+  if (kind === 'garage' || kind === 'carport' || kind === 'shop') return { fill: 'rgba(100, 116, 139, 0.25)', stroke: '#94a3b8', text: '#e2e8f0' }
+  if (kind === 'stair') return { fill: 'rgba(244, 114, 182, 0.22)', stroke: '#f472b6', text: '#fbcfe8' }
+  return { fill: 'rgba(71, 85, 105, 0.22)', stroke: '#cbd5e1', text: '#f1f5f9' }
+}
+
+function polyToSvgPoints(poly: readonly PointFt[]): string {
+  return poly.map(([x, y]) => `${x},${-y}`).join(' ')
+}
+
+function clientToWorldFt(clientX: number, clientY: number, svgEl: SVGSVGElement, vb: ViewBoxFt): [number, number] {
+  const rect = svgEl.getBoundingClientRect()
+  if (rect.width <= 0 || rect.height <= 0) return [0, 0]
+  const scale = Math.min(rect.width / vb.w, rect.height / vb.h)
+  const padX = (rect.width - vb.w * scale) * 0.5
+  const padY = (rect.height - vb.h * scale) * 0.5
+  const sx = vb.minX + (clientX - rect.left - padX) / scale
+  const sy = -vb.maxY + (clientY - rect.top - padY) / scale
+  return [sx, -sy]
+}
+
+function angleToCardinal(dx: number, dy: number): CardinalSide {
+  if (Math.abs(dy) >= Math.abs(dx)) return dy >= 0 ? 'N' : 'S'
+  return dx >= 0 ? 'E' : 'W'
+}
+
+function computeDocViewBox(doc: ConceptBubblesDocV1, zoomScale: number): ViewBoxFt {
+  let minX = -6
+  let minY = -10
+  let maxX = 56
+  let maxY = 50
+  for (const b of doc.bubbles) {
+    const r = bubbleRadiusFt(b.area_sf) + 4
+    if (b.cx_ft - r < minX) minX = b.cx_ft - r
+    if (b.cy_ft - r < minY) minY = b.cy_ft - r
+    if (b.cx_ft + r > maxX) maxX = b.cx_ft + r
+    if (b.cy_ft + r > maxY) maxY = b.cy_ft + r
+  }
+  const allPolys = [
+    doc.outlines.house.polygon_ft,
+    doc.outlines.garage.polygon_ft,
+    doc.outlines.connector.polygon_ft,
+    doc.outlines.l2.polygon_ft,
+    ...doc.outlines.patios.map((p) => p.polygon_ft),
+  ]
+  for (const poly of allPolys) {
+    const pb = polygonBounds(poly)
+    if (!pb) continue
+    if (pb.minX - 4 < minX) minX = pb.minX - 4
+    if (pb.minY - 4 < minY) minY = pb.minY - 4
+    if (pb.maxX + 4 > maxX) maxX = pb.maxX + 4
+    if (pb.maxY + 4 > maxY) maxY = pb.maxY + 4
+  }
+  const pad = 12
+  minX -= pad
+  minY -= pad
+  maxX += pad
+  maxY += pad
+  const cx = (minX + maxX) * 0.5
+  const cy = (minY + maxY) * 0.5
+  const w = Math.max(40, (maxX - minX) / zoomScale)
+  const h = Math.max(34, (maxY - minY) / zoomScale)
+  return {
+    minX: cx - w * 0.5,
+    minY: cy - h * 0.5,
+    maxX: cx + w * 0.5,
+    maxY: cy + h * 0.5,
+    w,
+    h,
+  }
+}
+
+export interface BubbleCanvasEditorProps {
+  doc: ConceptBubblesDocV1
+  activeStorey: 'L1' | 'L2'
+  splitStoreys: boolean
+  conceptPlan?: ConceptPlanPreview | null
+  refusals: readonly BubbleRefusal[]
+  locked?: boolean
+  onChangeStorey: (storey: 'L1' | 'L2', split?: boolean) => void
+  onToggleTwoStoreys: (storeys: 1 | 2) => void
+  onUpdateDoc: (next: ConceptBubblesDocV1) => void
+}
+
+export function BubbleCanvasEditor({
+  doc,
+  activeStorey,
+  splitStoreys,
+  conceptPlan,
+  refusals,
+  locked = false,
+  onChangeStorey,
+  onToggleTwoStoreys,
+  onUpdateDoc,
+}: BubbleCanvasEditorProps) {
+  const [selectedBubbleId, setSelectedBubbleId] = useState<string | null>(null)
+  const [selectedPatioId, setSelectedPatioId] = useState<string | null>(null)
+  const [zoomScale, setZoomScale] = useState(1)
+  const [showSquaredWireframe, setShowSquaredWireframe] = useState(true)
+  const [frozenVb, setFrozenVb] = useState<ViewBoxFt | null>(null)
+  const [dragState, setDragState] = useState<DragState | null>(null)
+
+  const liveVb = useMemo(() => computeDocViewBox(doc, zoomScale), [doc, zoomScale])
+  const vb = frozenVb ?? liveVb
+
+  const conflictBubbleIds = useMemo(() => {
+    const s = new Set<string>()
+    for (const r of refusals) {
+      for (const id of r.bubble_ids ?? []) s.add(id)
+    }
+    return s
+  }, [refusals])
+
+  const houseCenter = useMemo<[number, number]>(() => {
+    const hb = polygonBounds(doc.outlines.house.polygon_ft)
+    if (hb) return [(hb.minX + hb.maxX) * 0.5, (hb.minY + hb.maxY) * 0.5]
+    return [24, 22]
+  }, [doc.outlines.house.polygon_ft])
+
+  const handlePointerMove = (e: ReactPointerEvent<SVGSVGElement>) => {
+    const drag = dragState
+    if (!drag || locked) return
+    const [wx, wy] = clientToWorldFt(e.clientX, e.clientY, drag.svgEl, drag.vb)
+
+    if (drag.kind === 'bubble-move') {
+      let nx = wx - drag.offsetX
+      let ny = wy - drag.offsetY
+      if (drag.storey === 'L2') {
+        const hb = polygonBounds(doc.outlines.house.polygon_ft)
+        if (hb) {
+          nx = Math.max(hb.minX + 3, Math.min(hb.maxX - 3, nx))
+          ny = Math.max(hb.minY + 3, Math.min(hb.maxY - 3, ny))
+        }
+      }
+      onUpdateDoc(moveBubble(doc, drag.bubbleId, nx, ny))
+    } else if (drag.kind === 'bubble-rim') {
+      const dist = Math.hypot(wx - drag.cx, wy - drag.cy)
+      onUpdateDoc(resizeBubble(doc, drag.bubbleId, radiusToAreaSf(dist)))
+    } else if (drag.kind === 'direction-pill') {
+      const side = angleToCardinal(wx - drag.center[0], wy - drag.center[1])
+      if (doc.directions[drag.dirKey] !== side) {
+        onUpdateDoc(setDirections(doc, { [drag.dirKey]: side }))
+      }
+    } else if (drag.kind === 'outline-edge') {
+      const coord = drag.isVertical ? wx : wy
+      onUpdateDoc(adjustOutlineEdge(doc, drag.target, drag.edgeIndex, coord))
+    } else if (drag.kind === 'glass-rim') {
+      const side = angleToCardinal(wx - drag.cx, wy - drag.cy)
+      const nextBubbles = doc.bubbles.map((b) => {
+        if (b.id !== drag.bubbleId) return b
+        const nextGlass = b.glass.map((g, idx) => (idx === drag.glassIdx ? { ...g, side, auto: false } : g))
+        return { ...b, glass: nextGlass }
+      })
+      onUpdateDoc({ ...doc, bubbles: nextBubbles })
+    }
+  }
+
+  const handlePointerUp = (e: ReactPointerEvent<SVGSVGElement>) => {
+    if (dragState) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId)
+      } catch {
+        // ignore if pointer was not captured
+      }
+      setDragState(null)
+      setFrozenVb(null)
+    }
+  }
+
+  const deleteBubble = (bubbleId: string) => {
+    const target = doc.bubbles.find((b) => b.id === bubbleId)
+    const stairGroup = target?.stair_group_id
+    const remaining = doc.bubbles.filter(
+      (b) => b.id !== bubbleId && (!stairGroup || b.stair_group_id !== stairGroup),
+    )
+    if (selectedBubbleId === bubbleId) setSelectedBubbleId(null)
+    onUpdateDoc({ ...doc, bubbles: remaining })
+  }
+
+  const renderOutlineEdges = (
+    poly: readonly PointFt[] | null | undefined,
+    target: 'house' | 'garage' | 'l2' | { patioId: string },
+    mode: 'auto' | 'adjusted',
+    pinnedEdges: readonly number[],
+    baseColor: string,
+    testPrefix: string,
+  ) => {
+    if (!poly || poly.length < 4) return null
+    const allPinned = mode === 'adjusted' && (pinnedEdges.length === 0 || poly.length !== 4)
+    return poly.map((p1, idx) => {
+      const p2 = poly[(idx + 1) % poly.length]
+      const isVertical = Math.abs(p1[0] - p2[0]) < 0.05
+      const isHorizontal = Math.abs(p1[1] - p2[1]) < 0.05
+      const lenFt = Math.hypot(p2[0] - p1[0], p2[1] - p1[1])
+      const isPinned = allPinned || (mode === 'adjusted' && pinnedEdges.includes(idx))
+      const hasConflict = refusals.some(
+        (r) =>
+          (typeof target === 'string' ? r.outline_target === target : r.outline_target === target.patioId) &&
+          (r.pinned_edge == null || r.pinned_edge === idx),
+      )
+      const stroke = hasConflict ? '#f43f5e' : isPinned ? '#facc15' : baseColor
+      const midX = (p1[0] + p2[0]) * 0.5
+      const midY = -(p1[1] + p2[1]) * 0.5
+      return (
+        <g key={`${testPrefix}-edge-${idx}`}>
+          <line
+            x1={p1[0]}
+            y1={-p1[1]}
+            x2={p2[0]}
+            y2={-p2[1]}
+            stroke={stroke}
+            strokeWidth={isPinned ? 0.75 : 0.5}
+            strokeDasharray={isPinned ? undefined : '1.4 1.0'}
+          />
+          {(isVertical || isHorizontal) && lenFt >= 4 && (
+            <g
+              data-testid={`outline-edge-${testPrefix}-${idx}`}
+              style={{ cursor: locked ? 'default' : isVertical ? 'ew-resize' : 'ns-resize' }}
+              onPointerDown={(e) => {
+                if (locked) return
+                e.stopPropagation()
+                const svgEl = e.currentTarget.ownerSVGElement
+                if (!svgEl) return
+                svgEl.setPointerCapture(e.pointerId)
+                setFrozenVb(vb)
+                if (typeof target === 'object') {
+                  setSelectedPatioId(target.patioId)
+                  setSelectedBubbleId(null)
+                }
+                setDragState({
+                  kind: 'outline-edge',
+                  target,
+                  edgeIndex: idx,
+                  isVertical,
+                  vb,
+                  svgEl,
+                })
+              }}
+            >
+              <line
+                x1={p1[0]}
+                y1={-p1[1]}
+                x2={p2[0]}
+                y2={-p2[1]}
+                stroke="transparent"
+                strokeWidth={1.6}
+              />
+              <rect
+                x={midX - 2.3}
+                y={midY - 1.1}
+                width={4.6}
+                height={2.2}
+                rx={0.7}
+                fill={hasConflict ? '#881337' : isPinned ? '#422006' : '#0f172a'}
+                stroke={stroke}
+                strokeWidth={0.3}
+              />
+              <text
+                x={midX}
+                y={midY + 0.45}
+                textAnchor="middle"
+                fontSize={1.25}
+                fontWeight={600}
+                fill={hasConflict ? '#fecdd3' : isPinned ? '#fef08a' : '#cbd5e1'}
+              >
+                {isPinned ? `📌${Math.round(lenFt)}'` : `${Math.round(lenFt)}'`}
+              </text>
+            </g>
+          )}
+        </g>
+      )
+    })
+  }
+
+  const renderDirectionBadges = () => {
+    const items: Array<{
+      key: 'driveway' | 'view' | 'front_door'
+      label: string
+      side: CardinalSide
+      bg: string
+      border: string
+      text: string
+      slotOffset: number
+    }> = [
+      {
+        key: 'driveway',
+        label: `DRIVEWAY (${doc.directions.driveway})`,
+        side: doc.directions.driveway,
+        bg: '#422006',
+        border: '#f59e0b',
+        text: '#fde68a',
+        slotOffset: -10,
+      },
+      {
+        key: 'view',
+        label: `VIEW (${doc.directions.view})`,
+        side: doc.directions.view,
+        bg: '#083344',
+        border: '#22d3ee',
+        text: '#a5f3fc',
+        slotOffset: 0,
+      },
+    ]
+    if (doc.directions.front_door) {
+      items.push({
+        key: 'front_door',
+        label: `FRONT DOOR (${doc.directions.front_door})`,
+        side: doc.directions.front_door,
+        bg: '#1e1b4b',
+        border: '#818cf8',
+        text: '#e0e7ff',
+        slotOffset: 10,
+      })
+    }
+
+    const margin = 5.5
+    return items.map((it) => {
+      const sameSideCount = items.filter((o) => o.side === it.side).length
+      const shift = sameSideCount > 1 ? it.slotOffset : 0
+      let bx = houseCenter[0]
+      let by = houseCenter[1]
+      if (it.side === 'N') {
+        bx = houseCenter[0] + shift
+        by = vb.maxY - margin
+      } else if (it.side === 'S') {
+        bx = houseCenter[0] + shift
+        by = vb.minY + margin
+      } else if (it.side === 'E') {
+        bx = vb.maxX - margin - 3
+        by = houseCenter[1] + shift * 0.6
+      } else {
+        bx = vb.minX + margin + 3
+        by = houseCenter[1] + shift * 0.6
+      }
+      const sx = bx
+      const sy = -by
+      const w = it.key === 'front_door' ? 16 : 13.5
+      return (
+        <g
+          key={it.key}
+          data-testid={`direction-pill-${it.key}`}
+          style={{ cursor: locked ? 'default' : 'grab' }}
+          onPointerDown={(e) => {
+            if (locked) return
+            e.stopPropagation()
+            const svgEl = e.currentTarget.ownerSVGElement
+            if (!svgEl) return
+            svgEl.setPointerCapture(e.pointerId)
+            setFrozenVb(vb)
+            setDragState({
+              kind: 'direction-pill',
+              dirKey: it.key,
+              center: houseCenter,
+              vb,
+              svgEl,
+            })
+          }}
+        >
+          <rect
+            x={sx - w * 0.5}
+            y={sy - 1.8}
+            width={w}
+            height={3.6}
+            rx={1.8}
+            fill={it.bg}
+            stroke={it.border}
+            strokeWidth={0.45}
+          />
+          <text
+            x={sx - (it.key === 'front_door' ? 1.1 : 0)}
+            y={sy + 0.55}
+            textAnchor="middle"
+            fontSize={1.45}
+            fontWeight={700}
+            fill={it.text}
+          >
+            {it.label}
+          </text>
+          {it.key === 'front_door' && !locked && (
+            <g
+              data-testid="omit-front-door"
+              style={{ cursor: 'pointer' }}
+              onPointerDown={(e) => {
+                e.stopPropagation()
+                onUpdateDoc(setDirections(doc, { front_door: null }))
+              }}
+            >
+              <circle cx={sx + w * 0.5 - 1.8} cy={sy} r={1.1} fill="#312e81" />
+              <text x={sx + w * 0.5 - 1.8} y={sy + 0.5} textAnchor="middle" fontSize={1.4} fill="#fda4af">
+                ×
+              </text>
+            </g>
+          )}
+        </g>
+      )
+    })
+  }
+
+  const renderStoreySvg = (storey: 'L1' | 'L2', testId: string) => {
+    const storeyBubbles = doc.bubbles.filter((b) => b.storey === storey)
+    const l1Bubbles = doc.bubbles.filter((b) => b.storey === 'L1')
+    const squaredRooms = (conceptPlan?.rooms ?? []).filter((r) => r.storey === storey)
+
+    return (
+      <svg
+        data-testid={testId}
+        viewBox={`${vb.minX} ${-vb.maxY} ${vb.w} ${vb.h}`}
+        preserveAspectRatio="xMidYMid meet"
+        className="w-full h-full block select-none bg-[#0b0f17] rounded-xl"
+        style={{ touchAction: 'none' }}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onPointerDown={() => {
+          setSelectedBubbleId(null)
+          setSelectedPatioId(null)
+        }}
+      >
+        <defs>
+          <pattern id={`grid10-${storey}`} width={10} height={10} patternUnits="userSpaceOnUse">
+            <path d="M 10 0 L 0 0 0 10" fill="none" stroke="#1e293b" strokeWidth={0.22} />
+          </pattern>
+        </defs>
+        <rect x={vb.minX - 50} y={-vb.maxY - 50} width={vb.w + 100} height={vb.h + 100} fill={`url(#grid10-${storey})`} />
+
+        {/* Squared plan + auto guest closets wireframe overlay */}
+        {showSquaredWireframe &&
+          squaredRooms.map((sr) => {
+            if (sr.rect_ft) {
+              const [rx, ry, rw, rd] = sr.rect_ft
+              return (
+                <g key={`sq-${sr.code}`} opacity={0.45}>
+                  <rect
+                    x={rx}
+                    y={-(ry + rd)}
+                    width={rw}
+                    height={rd}
+                    fill={sr.kind === 'closet' ? 'rgba(56, 189, 248, 0.14)' : 'none'}
+                    stroke={sr.kind === 'closet' ? '#38bdf8' : '#64748b'}
+                    strokeWidth={0.28}
+                  />
+                  {sr.kind === 'closet' && (
+                    <text x={rx + rw * 0.5} y={-(ry + rd * 0.5) + 0.4} textAnchor="middle" fontSize={1.1} fill="#7dd3fc">
+                      CL
+                    </text>
+                  )}
+                </g>
+              )
+            }
+            if (sr.polygon_ft && sr.polygon_ft.length >= 3) {
+              return (
+                <polygon
+                  key={`sq-${sr.code}`}
+                  points={polyToSvgPoints(sr.polygon_ft)}
+                  fill="none"
+                  stroke="#64748b"
+                  strokeWidth={0.28}
+                  opacity={0.45}
+                />
+              )
+            }
+            return null
+          })}
+
+        {/* Choice 6: On Level 2, show L1 ghost + locked L1 outer boundary + 8.0 ft blue wet-room plumbing halos */}
+        {storey === 'L2' && (
+          <g data-testid="l2-underlay-ghost">
+            {doc.outlines.house.polygon_ft && (
+              <polygon
+                points={polyToSvgPoints(doc.outlines.house.polygon_ft)}
+                fill="rgba(15, 23, 42, 0.35)"
+                stroke="#475569"
+                strokeWidth={0.45}
+                strokeDasharray="1.6 1.2"
+              />
+            )}
+            {l1Bubbles.map((lb) => {
+              const r = bubbleRadiusFt(lb.area_sf)
+              const isWet = WET_ROOM_KINDS.has(lb.kind)
+              return (
+                <g key={`ghost-${lb.id}`}>
+                  <circle cx={lb.cx_ft} cy={-lb.cy_ft} r={r} fill="#334155" opacity={0.18} stroke="#64748b" strokeWidth={0.25} />
+                  <text x={lb.cx_ft} y={-lb.cy_ft + 0.4} textAnchor="middle" fontSize={1.3} fill="#64748b" opacity={0.6}>
+                    L1 {lb.name}
+                  </text>
+                  {isWet && (
+                    <g data-testid={`wet-stack-halo-${lb.id}`}>
+                      <circle
+                        cx={lb.cx_ft}
+                        cy={-lb.cy_ft}
+                        r={r + 8}
+                        fill="rgba(56, 189, 248, 0.05)"
+                        stroke="#38bdf8"
+                        strokeWidth={0.35}
+                        strokeDasharray="1.4 1.0"
+                      />
+                      <text x={lb.cx_ft} y={-(lb.cy_ft + r + 6.3)} textAnchor="middle" fontSize={1.15} fill="#38bdf8">
+                        8ft Plumbing Stack
+                      </text>
+                    </g>
+                  )}
+                </g>
+              )
+            })}
+          </g>
+        )}
+
+        {/* Room Bubbles + Rim Resize + Notes + Outside-Rim Glass Notes */}
+        {[...storeyBubbles].sort((a, b) => (a.id === selectedBubbleId ? 1 : b.id === selectedBubbleId ? -1 : 0)).map((b: BubbleItem) => {
+          const r = bubbleRadiusFt(b.area_sf)
+          const colors = bubbleColors(b.kind)
+          const isSelected = selectedBubbleId === b.id
+          const hasConflict = conflictBubbleIds.has(b.id)
+          const stroke = hasConflict ? '#f43f5e' : isSelected ? '#facc15' : colors.stroke
+          const rimAngle = -Math.PI / 6
+          const rimX = b.cx_ft + r * Math.cos(rimAngle)
+          const rimY = -(b.cy_ft + r * Math.sin(rimAngle))
+
+          return (
+            <g key={b.id} data-testid={`bubble-group-${b.id}`}>
+              <g
+                data-testid={`bubble-node-${b.id}`}
+                style={{ cursor: locked ? 'default' : 'grab' }}
+                onPointerDown={(e) => {
+                  e.stopPropagation()
+                  setSelectedBubbleId(b.id)
+                  setSelectedPatioId(null)
+                  if (locked) return
+                  const svgEl = e.currentTarget.ownerSVGElement
+                  if (!svgEl) return
+                  svgEl.setPointerCapture(e.pointerId)
+                  setFrozenVb(vb)
+                  const [wx, wy] = clientToWorldFt(e.clientX, e.clientY, svgEl, vb)
+                  setDragState({
+                    kind: 'bubble-move',
+                    bubbleId: b.id,
+                    storey,
+                    offsetX: wx - b.cx_ft,
+                    offsetY: wy - b.cy_ft,
+                    vb,
+                    svgEl,
+                  })
+                }}
+              >
+                <circle
+                  cx={b.cx_ft}
+                  cy={-b.cy_ft}
+                  r={r}
+                  fill={hasConflict ? 'rgba(244, 63, 94, 0.28)' : colors.fill}
+                  stroke={stroke}
+                  strokeWidth={isSelected || hasConflict ? 0.65 : 0.4}
+                />
+                <text
+                  x={b.cx_ft}
+                  y={-b.cy_ft - (b.notes.length > 0 ? 1.2 : 0.2)}
+                  textAnchor="middle"
+                  fontSize={Math.min(1.85, Math.max(1.2, r * 0.24))}
+                  fontWeight={700}
+                  fill={hasConflict ? '#fecdd3' : colors.text}
+                >
+                  {b.name}
+                </text>
+                <text
+                  x={b.cx_ft}
+                  y={-b.cy_ft + (b.notes.length > 0 ? 0.35 : 1.35)}
+                  textAnchor="middle"
+                  fontSize={1.15}
+                  fill="#cbd5e1"
+                >
+                  {Math.round(b.area_sf)} SF
+                  {b.ceiling === 'vaulted' ? ' · Vaulted' : ''}
+                  {b.stair_group_id ? ' · ⇅ L1+L2' : ''}
+                </text>
+                {b.notes.slice(0, 2).map((note, nIdx) => (
+                  <text
+                    key={`${b.id}-n-${nIdx}`}
+                    x={b.cx_ft}
+                    y={-b.cy_ft + 1.75 + nIdx * 1.35}
+                    textAnchor="middle"
+                    fontSize={1.08}
+                    fontStyle="italic"
+                    fill="#fde68a"
+                  >
+                    “{note}”
+                  </text>
+                ))}
+              </g>
+
+              {/* 360° Rim Resize Ring + Visible Rim Handle */}
+              {!locked && (
+                <>
+                  <circle
+                    data-testid={`bubble-rim-ring-${b.id}`}
+                    cx={b.cx_ft}
+                    cy={-b.cy_ft}
+                    r={r}
+                    fill="none"
+                    stroke="transparent"
+                    strokeWidth={1.7}
+                    style={{ cursor: 'ew-resize' }}
+                    onPointerDown={(e) => {
+                      e.stopPropagation()
+                      setSelectedBubbleId(b.id)
+                      setSelectedPatioId(null)
+                      const svgEl = e.currentTarget.ownerSVGElement
+                      if (!svgEl) return
+                      svgEl.setPointerCapture(e.pointerId)
+                      setFrozenVb(vb)
+                      setDragState({
+                        kind: 'bubble-rim',
+                        bubbleId: b.id,
+                        cx: b.cx_ft,
+                        cy: b.cy_ft,
+                        vb,
+                        svgEl,
+                      })
+                    }}
+                  />
+                  <g
+                    data-testid={`bubble-rim-${b.id}`}
+                    style={{ cursor: 'nwse-resize' }}
+                    onPointerDown={(e) => {
+                      e.stopPropagation()
+                      setSelectedBubbleId(b.id)
+                      setSelectedPatioId(null)
+                      const svgEl = e.currentTarget.ownerSVGElement
+                      if (!svgEl) return
+                      svgEl.setPointerCapture(e.pointerId)
+                      setFrozenVb(vb)
+                      setDragState({
+                        kind: 'bubble-rim',
+                        bubbleId: b.id,
+                        cx: b.cx_ft,
+                        cy: b.cy_ft,
+                        vb,
+                        svgEl,
+                      })
+                    }}
+                  >
+                    <circle cx={rimX} cy={rimY} r={1.8} fill="transparent" />
+                    <circle cx={rimX} cy={rimY} r={1.15} fill="#0f172a" stroke={stroke} strokeWidth={0.35} />
+                    <circle cx={rimX} cy={rimY} r={0.45} fill={stroke} />
+                  </g>
+                </>
+              )}
+
+              {/* R5: Outside-Rim Glass Notes */}
+              {b.glass.map((g, gIdx) => {
+                const [ux, uy] = cardinalUnitVec(g.side)
+                const gx = b.cx_ft + ux * (r + 1.3)
+                const gy = -(b.cy_ft + uy * (r + 1.3))
+                const tagW = Math.max(7.5, Math.min(13, g.note.length * 0.75 + 3))
+                return (
+                  <g
+                    key={`${b.id}-glass-${gIdx}`}
+                    data-testid={`bubble-glass-${b.id}-${gIdx}`}
+                    style={{ cursor: locked ? 'default' : 'grab' }}
+                    onPointerDown={(e) => {
+                      e.stopPropagation()
+                      setSelectedBubbleId(b.id)
+                      setSelectedPatioId(null)
+                      if (locked) return
+                      const svgEl = e.currentTarget.ownerSVGElement
+                      if (!svgEl) return
+                      svgEl.setPointerCapture(e.pointerId)
+                      setFrozenVb(vb)
+                      setDragState({
+                        kind: 'glass-rim',
+                        bubbleId: b.id,
+                        glassIdx: gIdx,
+                        cx: b.cx_ft,
+                        cy: b.cy_ft,
+                        vb,
+                        svgEl,
+                      })
+                    }}
+                  >
+                    <rect
+                      x={gx - tagW * 0.5}
+                      y={gy - 1.05}
+                      width={tagW}
+                      height={2.1}
+                      rx={1.0}
+                      fill="#083344"
+                      stroke="#22d3ee"
+                      strokeWidth={0.32}
+                    />
+                    <text x={gx} y={gy + 0.4} textAnchor="middle" fontSize={1.05} fontWeight={600} fill="#a5f3fc">
+                      🪟 {g.note} ({g.side})
+                    </text>
+                  </g>
+                )
+              })}
+            </g>
+          )
+        })}
+
+        {/* R6: Automatic & Hand-Adjustable Outlines */}
+        {storey === 'L1' && (
+          <g data-testid="outlines-layer-l1">
+            {doc.outlines.patios.map((p) => (
+              <g key={p.id}>
+                {p.polygon_ft && (
+                  <polygon
+                    points={polyToSvgPoints(p.polygon_ft)}
+                    fill="rgba(20, 184, 166, 0.08)"
+                    stroke="none"
+                    pointerEvents="none"
+                  />
+                )}
+                {renderOutlineEdges(p.polygon_ft, { patioId: p.id }, p.mode, p.pinned_edges ?? [], '#2dd4bf', p.id)}
+                <g
+                  data-testid={`patio-label-${p.id}`}
+                  style={{ cursor: 'pointer' }}
+                  onPointerDown={(e) => {
+                    e.stopPropagation()
+                    setSelectedPatioId(p.id)
+                    setSelectedBubbleId(null)
+                  }}
+                >
+                  <rect
+                    x={p.label_xy_ft[0] - 5.5}
+                    y={-p.label_xy_ft[1] - 1.3}
+                    width={11}
+                    height={2.6}
+                    rx={0.8}
+                    fill="#042f2e"
+                    stroke={selectedPatioId === p.id ? '#facc15' : '#2dd4bf'}
+                    strokeWidth={0.35}
+                  />
+                  <text x={p.label_xy_ft[0]} y={-p.label_xy_ft[1] + 0.45} textAnchor="middle" fontSize={1.25} fill="#99f6e4">
+                    {p.name}
+                  </text>
+                </g>
+              </g>
+            ))}
+
+            {doc.outlines.connector.polygon_ft && (
+              <polygon
+                points={polyToSvgPoints(doc.outlines.connector.polygon_ft)}
+                fill="rgba(148, 163, 184, 0.08)"
+                stroke="#94a3b8"
+                strokeWidth={0.4}
+                strokeDasharray="1.2 1.0"
+              />
+            )}
+
+            {doc.outlines.garage.polygon_ft && (
+              <polygon
+                points={polyToSvgPoints(doc.outlines.garage.polygon_ft)}
+                fill="rgba(100, 116, 139, 0.09)"
+                stroke="none"
+                pointerEvents="none"
+              />
+            )}
+            {renderOutlineEdges(
+              doc.outlines.garage.polygon_ft,
+              'garage',
+              doc.outlines.garage.mode,
+              doc.outlines.garage.pinned_edges,
+              '#94a3b8',
+              'garage',
+            )}
+
+            {doc.outlines.house.polygon_ft && (
+              <polygon
+                points={polyToSvgPoints(doc.outlines.house.polygon_ft)}
+                fill="rgba(234, 179, 8, 0.05)"
+                stroke="none"
+                pointerEvents="none"
+              />
+            )}
+            {renderOutlineEdges(
+              doc.outlines.house.polygon_ft,
+              'house',
+              doc.outlines.house.mode,
+              doc.outlines.house.pinned_edges,
+              '#cbd5e1',
+              'house',
+            )}
+          </g>
+        )}
+
+        {storey === 'L2' && doc.outlines.l2.polygon_ft && (
+          <g data-testid="outlines-layer-l2">
+            <polygon points={polyToSvgPoints(doc.outlines.l2.polygon_ft)} fill="rgba(234, 179, 8, 0.05)" stroke="none" pointerEvents="none" />
+            {renderOutlineEdges(doc.outlines.l2.polygon_ft, 'l2', doc.outlines.l2.mode, doc.outlines.l2.pinned_edges, '#cbd5e1', 'l2')}
+          </g>
+        )}
+
+        {renderDirectionBadges()}
+      </svg>
+    )
+  }
+
+  const outlineConflict = refusals.find((r) => r.code.startsWith('outline_'))
+
+  return (
+    <div className="flex flex-col gap-2 flex-1 min-h-[460px] lg:min-h-0" data-testid="bubble-canvas-editor">
+      {/* Stage controls: Level 1 / Level 2 / Side-by-Side + Directions quick bar + Wireframe + Zoom */}
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="inline-flex items-center rounded-lg border border-bh-border bg-bh-card p-0.5">
+          <button
+            type="button"
+            onClick={() => onChangeStorey('L1', false)}
+            data-testid="level-btn-L1"
+            className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
+              !splitStoreys && activeStorey === 'L1' ? 'bg-gold text-slate-950' : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            Level 1
+          </button>
+          {doc.brief.storeys >= 2 ? (
+            <>
+              <button
+                type="button"
+                onClick={() => onChangeStorey('L2', false)}
+                data-testid="level-btn-L2"
+                className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
+                  !splitStoreys && activeStorey === 'L2' ? 'bg-gold text-slate-950' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Level 2
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeStorey(activeStorey, true)}
+                data-testid="level-btn-split"
+                className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
+                  splitStoreys ? 'bg-gold text-slate-950' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Side-by-Side (L1 | L2)
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              disabled={locked}
+              onClick={() => onToggleTwoStoreys(2)}
+              data-testid="btn-enable-l2"
+              className="rounded-md px-2 py-1 text-[11px] text-slate-400 hover:text-gold-light"
+            >
+              + 2nd Storey
+            </button>
+          )}
+        </div>
+
+        {!doc.directions.front_door && !locked && (
+          <button
+            type="button"
+            onClick={() => onUpdateDoc(setDirections(doc, { front_door: doc.directions.driveway }))}
+            data-testid="restore-front-door"
+            className="rounded-lg border border-indigo-500/50 bg-indigo-950/40 px-2.5 py-1 text-[11px] text-indigo-200 hover:border-indigo-400"
+          >
+            + Add Front Door Label
+          </button>
+        )}
+
+        {(conceptPlan?.rooms?.length ?? 0) > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowSquaredWireframe((v) => !v)}
+            data-testid="toggle-squared-wireframe"
+            className={`rounded-lg border px-2.5 py-1 text-[11px] ${
+              showSquaredWireframe
+                ? 'border-sky-500/60 bg-sky-950/40 text-sky-200'
+                : 'border-bh-border bg-bh-card text-slate-400'
+            }`}
+          >
+            Squared Rooms Overlay {showSquaredWireframe ? 'ON' : 'OFF'}
+          </button>
+        )}
+
+        <div className="ml-auto flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setZoomScale((z) => Math.max(0.65, Number((z / 1.2).toFixed(2))))}
+            className="btn-secondary-sm"
+          >
+            −
+          </button>
+          <span className="text-[11px] text-slate-400 tabular-nums w-11 text-center">
+            {Math.round(zoomScale * 100)}%
+          </span>
+          <button
+            type="button"
+            onClick={() => setZoomScale((z) => Math.min(2.5, Number((z * 1.2).toFixed(2))))}
+            className="btn-secondary-sm"
+          >
+            +
+          </button>
+          <button type="button" onClick={() => setZoomScale(1)} className="btn-secondary-sm">
+            Fit
+          </button>
+        </div>
+      </div>
+
+      {/* R6 Non-destructive Outline Conflict Banner */}
+      {outlineConflict && (
+        <div
+          className="rounded-lg border border-rose-500/70 bg-rose-950/60 px-3 py-1.5 text-xs text-rose-100 flex flex-wrap items-center justify-between gap-2"
+          data-testid="outline-conflict-banner"
+        >
+          <span>⚠ {outlineConflict.message}</span>
+          {outlineConflict.outline_target && !locked && (
+            <button
+              type="button"
+              onClick={() => {
+                const t = outlineConflict.outline_target!
+                const target =
+                  t === 'house' || t === 'garage' || t === 'l2' ? t : { patioId: t }
+                onUpdateDoc(resetOutlineToAuto(doc, target, outlineConflict.pinned_edge ?? undefined))
+              }}
+              data-testid="btn-refit-conflicting-edge"
+              className="rounded border border-rose-300/60 bg-rose-900/70 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-rose-800"
+            >
+              Re-fit edge
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Interactive SVG Canvas (Single Storey or Side-by-Side L1 | L2) */}
+      <div className="flex-1 min-h-[380px] lg:min-h-0 rounded-xl border border-bh-border overflow-hidden">
+        {splitStoreys && doc.brief.storeys >= 2 ? (
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-2 h-full bg-bh-black p-1.5">
+            <div className="flex flex-col h-full min-h-[320px] rounded-lg border border-bh-border overflow-hidden">
+              <div className="bg-slate-900/90 px-2.5 py-1 text-[11px] font-semibold text-slate-300">
+                Level 1 — Ground Floor & Outlines
+              </div>
+              <div className="flex-1 min-h-0">{renderStoreySvg('L1', 'bubbles-svg-L1')}</div>
+            </div>
+            <div className="flex flex-col h-full min-h-[320px] rounded-lg border border-bh-border overflow-hidden">
+              <div className="bg-slate-900/90 px-2.5 py-1 text-[11px] font-semibold text-sky-300">
+                Level 2 — Upper Floor (L1 Ghost + 8ft Wet Stack Rings)
+              </div>
+              <div className="flex-1 min-h-0">{renderStoreySvg('L2', 'bubbles-svg-L2')}</div>
+            </div>
+          </div>
+        ) : (
+          renderStoreySvg(activeStorey, `bubbles-svg-${activeStorey}`)
+        )}
+      </div>
+
+      {/* Inline zero-modal Selected Bubble / Patio Inspector */}
+      <SelectedBubbleInspector
+        doc={doc}
+        selectedBubbleId={selectedBubbleId}
+        selectedPatioId={selectedPatioId}
+        locked={locked}
+        onUpdateDoc={onUpdateDoc}
+        onDeleteBubble={deleteBubble}
+      />
+    </div>
+  )
+}

@@ -45,6 +45,8 @@ import { useDrawingContract } from './useDrawingContract'
 import type { PlanRoom } from '@/lib/canvas/drawing-contract'
 import { SiteEditorModal } from '@/components/canvas/site-editor/SiteEditorModal'
 import type { SitePlanV2 } from '@/lib/site-editor/types'
+// bubblesbuild1b: Concept Layout Bubbles workspace & view switch
+import { ConceptBubblesWorkspace, ConceptStageSwitch, SYNTH_DRAFT_CONCEPT_ENTRY } from '@/components/canvas/bubbles/ConceptBubblesWorkspace'
 
 type Mode = 'shell' | 'rooms' | 'library' | '3stage' | 'contract'
 type InspectorTab = 'spec' | 'transcripts' | 'shell' | 'standards'
@@ -617,10 +619,30 @@ export function CanvasStudio({
     }
   }, [projectId])
 
-  const activeRoom = useMemo<RoomCanvasEntry | null>(
-    () => state?.rooms.find((r) => r.id === activeRoomId) ?? state?.rooms[0] ?? null,
-    [state, activeRoomId],
+  // ---- BEGIN bubblesbuild1b (House Concept & Massing -> Layout Bubbles) ----
+  const [conceptViewOverride, setConceptViewOverride] = useState<'bubbles' | 'sheet' | null>(null)
+  const effectiveRooms = useMemo<RoomCanvasEntry[]>(
+    () =>
+      state
+        ? state.rooms.length === 0 && !shellLanding
+          ? [SYNTH_DRAFT_CONCEPT_ENTRY as RoomCanvasEntry]
+          : state.rooms
+        : [],
+    [state, shellLanding],
   )
+  const activeRoom = useMemo<RoomCanvasEntry | null>(
+    () => effectiveRooms.find((r) => r.id === activeRoomId) ?? effectiveRooms[0] ?? null,
+    [effectiveRooms, activeRoomId],
+  )
+  const isConceptStage = Boolean(activeRoom && isConceptSection(activeRoom.id))
+  const conceptHasSheet = Boolean(isConceptStage && hasDrawnRoomPage(activeRoom))
+  const conceptView: 'bubbles' | 'sheet' =
+    conceptViewOverride === 'sheet' && conceptHasSheet
+      ? 'sheet'
+      : conceptViewOverride === 'bubbles' || !conceptHasSheet
+        ? 'bubbles'
+        : 'sheet'
+  // ---- END bubblesbuild1b ----
   // and this tab remembers the open tab and room for its next visit
   const openRoomId = activeRoom?.id ?? null
   useEffect(() => {
@@ -1091,14 +1113,15 @@ export function CanvasStudio({
 
   const categories = useMemo(() => {
     const map = new Map<string, RoomCanvasEntry[]>()
-    for (const r of state?.rooms ?? []) {
+    // bubblesbuild1b: include synthesized draft CONCEPT on empty non-shell projects
+    for (const r of effectiveRooms) {
       const cat = r.category || (isConceptSection(r.id) ? 'Concept' : 'Rooms')
       const list = map.get(cat)
       if (list) list.push(r)
       else map.set(cat, [r])
     }
     return [...map.entries()]
-  }, [state])
+  }, [effectiveRooms])
 
   const drawRoomByCode = useMemo(() => {
     const m = new Map<string, PlanRoom>()
@@ -1395,11 +1418,48 @@ export function CanvasStudio({
             ))}
           </nav>
 
+          {/* ---- BEGIN bubblesbuild1b: Layout Bubbles | Concept Sheet stage branch ---- */}
+          {isConceptStage && conceptView === 'bubbles' ? (
+            <ConceptBubblesWorkspace
+              projectId={projectId}
+              locked={roomLocked}
+              onConceptPacked={(info) => {
+                setConceptViewOverride(info?.phase2Done ? 'sheet' : 'bubbles')
+                void refresh()
+              }}
+              headerToolbar={
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-semibold text-slate-200">{activeRoom?.code || activeRoom?.id}</span>
+                  <span className="text-slate-500 truncate flex-1 min-w-0">{activeRoom?.name}</span>
+                  <ConceptStageSwitch
+                    activeView="bubbles"
+                    hasSheet={conceptHasSheet}
+                    onSelectView={(v) => setConceptViewOverride(v)}
+                  />
+                  {activeRoom?.roomVersion && <Pill tone="outline">{activeRoom.roomVersion}</Pill>}
+                  {activeRoomCardHref && (
+                    <Link href={activeRoomCardHref} className="btn-secondary-sm" data-testid="btn-room-card">
+                      Room card
+                    </Link>
+                  )}
+                </div>
+              }
+            />
+          ) : (
+          <>
+          {/* ---- END bubblesbuild1b (sheet branch below) ---- */}
           {/* center: stage — full-bleed, sheet dominates */}
           <section className="flex flex-col gap-2 min-w-0 lg:min-h-0">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="font-semibold text-slate-200">{activeRoom?.code || activeRoom?.id}</span>
               <span className="text-slate-500 truncate flex-1 min-w-0">{activeRoom?.name}</span>
+              {isConceptStage && (
+                <ConceptStageSwitch
+                  activeView="sheet"
+                  hasSheet={conceptHasSheet}
+                  onSelectView={(v) => setConceptViewOverride(v)}
+                />
+              )}
               {activeRoomPlan && (
                 <RoomContractBar contract={drawingContract.contract} room={activeRoomPlan} projectId={projectId} />
               )}
@@ -1520,7 +1580,7 @@ export function CanvasStudio({
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    key={`${activeRoom.id}:${activeRoom.sheetFile}:${activeRoom.roomVersion ?? ''}`}
+                    key={`${activeRoom.id}:${activeRoom.sheetFile}:${activeRoom.roomVersion ?? ''}:${activeRoom.sheetUpdatedAt ?? ''}`}
                     ref={imgRef}
                     src={roomSheetSrc(activeRoom)}
                     alt={activeRoom.name}
@@ -1915,6 +1975,9 @@ export function CanvasStudio({
               )}
             </div>
           </section>
+          </>
+          )}
+          {/* ---- END bubblesbuild1b ---- */}
         </div>
       ) : null}
 

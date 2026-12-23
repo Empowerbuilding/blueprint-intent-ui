@@ -104,6 +104,8 @@ export interface RoomCanvasEntry {
   status?: RoomStatus
   /** Contract v2: per-room sheet version, e.g. "v23" / "v23-r1". */
   roomVersion?: string
+  /** Optional file mtime epoch ms when a sheet PNG is updated in place (e.g. Phase 2 live renders on CONCEPT_sheet_v<n>.png). */
+  sheetUpdatedAt?: number
   /** Contract v2.1: per-view panels (v30+ sheets) — powers view chips + zoom-to-region. */
   views?: SheetView[]
   /** Order 2 (redraw2): latest room change outcome from outlines/change_log/latest/<room>.json. */
@@ -369,16 +371,19 @@ export function sheetSrc(file: string): string {
  * from an earlier version that shared the same file name.
  */
 export function roomSheetSrc(
-  room: Pick<RoomCanvasEntry, 'sheetFile' | 'roomVersion'>,
+  room: Pick<RoomCanvasEntry, 'sheetFile' | 'roomVersion' | 'sheetUpdatedAt'>,
 ): string {
   const file = String(room.sheetFile ?? '').trim()
   if (!file) return ''
   const base = sheetSrc(file)
   const ver = String(room.roomVersion ?? '').trim()
-  if (!ver) return base
+  const stamp = typeof room.sheetUpdatedAt === 'number' && room.sheetUpdatedAt > 0 ? String(room.sheetUpdatedAt) : ''
+  const appendQuery = (url: string, key: string, val: string) =>
+    `${url}${url.includes('?') ? '&' : '?'}${key}=${encodeURIComponent(val)}`
+  if (!ver) return stamp ? appendQuery(base, 't', stamp) : base
   const tail = file.split('/').pop() ?? file
   const escaped = ver.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const embedded = new RegExp(`(^|[_.-])${escaped}([_.-]|$)`, 'i').test(tail)
-  if (embedded) return base
-  return `${base}${base.includes('?') ? '&' : '?'}v=${encodeURIComponent(ver)}`
+  const withVer = embedded ? base : appendQuery(base, 'v', ver)
+  return stamp ? appendQuery(withVer, 't', stamp) : withVer
 }

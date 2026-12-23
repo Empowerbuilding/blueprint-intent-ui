@@ -302,3 +302,138 @@ export function engineSiteEditorSave(
     timeoutMs: opts?.timeoutMs ?? 55000,
   })
 }
+// ---- BEGIN bubblesbuild1b (Concept Layout Bubbles engine client, SPEC.md §§5.1-5.3) ----
+
+export type ConceptBubblesEngineError = {
+  ok: false
+  status: number
+  error: string
+  code?: string
+  refusals?: Array<{
+    code: string
+    message: string
+    bubble_ids?: string[]
+    outline_target?: string
+    pinned_edge?: number | null
+  }>
+}
+
+export type ConceptBubblesEngineResult<T> = { ok: true; data: T } | ConceptBubblesEngineError
+
+async function engineConceptFetch<T>(
+  path: string,
+  init: { method?: string; body?: unknown; timeoutMs?: number; extraHeaders?: Record<string, string> },
+): Promise<ConceptBubblesEngineResult<T>> {
+  const { method = 'GET', body, timeoutMs = 12000, extraHeaders } = init
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const headers = engineHeaders({
+      ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+      ...(extraHeaders ?? {}),
+    })
+    const res = await fetch(`${getEngineUrl()}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
+      cache: 'no-store',
+    })
+    const text = await res.text()
+    if (!res.ok) {
+      let code: string | undefined
+      let message = `engine ${res.status}`
+      let refusals: ConceptBubblesEngineError['refusals']
+      try {
+        const parsed = JSON.parse(text) as {
+          error?: string
+          message?: string
+          code?: string
+          refusals?: ConceptBubblesEngineError['refusals']
+        }
+        message = parsed.error || parsed.message || message
+        code = parsed.code
+        if (Array.isArray(parsed.refusals)) refusals = parsed.refusals
+      } catch {
+        if (text) message = text.slice(0, 200)
+      }
+      return { ok: false, status: res.status, error: message, code, refusals }
+    }
+    return { ok: true, data: JSON.parse(text) as T }
+  } catch (e) {
+    const aborted = e instanceof Error && e.name === 'AbortError'
+    return {
+      ok: false,
+      status: 504,
+      error: aborted ? 'engine timeout' : 'engine unreachable',
+    }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** GET /api/concept-bubbles?project_id=<id> — 0 disk writes on open (P2, R2). */
+export function engineConceptBubblesGet(
+  projectId: string,
+  seededBasics?: unknown,
+): Promise<ConceptBubblesEngineResult<Record<string, unknown>>> {
+  const encodedSeed = seededBasics ? JSON.stringify(seededBasics) : null
+  const base = withProject('/api/concept-bubbles', projectId)
+  const path = encodedSeed ? `${base}&seeded_basics=${encodeURIComponent(encodedSeed)}` : base
+  return engineConceptFetch<Record<string, unknown>>(path, {
+    timeoutMs: 10000,
+    extraHeaders: encodedSeed ? { 'x-seeded-basics': encodedSeed } : undefined,
+  })
+}
+
+/** GET /api/concept-bubbles/catalog/<slug>?project_id=<id> — 0 disk writes (P9). */
+export function engineConceptBubblesCatalog(
+  projectId: string,
+  slug: string,
+): Promise<ConceptBubblesEngineResult<Record<string, unknown>>> {
+  return engineConceptFetch<Record<string, unknown>>(
+    withProject(`/api/concept-bubbles/catalog/${encodeURIComponent(slug)}`, projectId),
+    { timeoutMs: 10000 },
+  )
+}
+
+/** POST /api/concept-bubbles/save?project_id=<id> — persist draft bubbles.json (423 if frozen). */
+export function engineConceptBubblesSave(
+  projectId: string,
+  bubblesDoc: unknown,
+): Promise<ConceptBubblesEngineResult<Record<string, unknown>>> {
+  return engineConceptFetch<Record<string, unknown>>(withProject('/api/concept-bubbles/save', projectId), {
+    method: 'POST',
+    body: { bubblesDoc },
+    timeoutMs: 12000,
+  })
+}
+
+/** POST /api/concept-bubbles/make?project_id=<id> — Phase 1 sync pack + optional Phase 2 render job. */
+export function engineConceptBubblesMake(
+  projectId: string,
+  body: { bubblesDoc: unknown; renderLive: boolean; supersedeApproved?: boolean },
+): Promise<ConceptBubblesEngineResult<Record<string, unknown>>> {
+  return engineConceptFetch<Record<string, unknown>>(withProject('/api/concept-bubbles/make', projectId), {
+    method: 'POST',
+    body: {
+      bubblesDoc: body.bubblesDoc,
+      renderLive: body.renderLive,
+      supersedeApproved: Boolean(body.supersedeApproved),
+    },
+    timeoutMs: 45000,
+  })
+}
+
+/** GET /api/concept-bubbles/job/<jobId>?project_id=<id> — Phase 2 detached render job status. */
+export function engineConceptBubblesJob(
+  projectId: string,
+  jobId: string,
+): Promise<ConceptBubblesEngineResult<Record<string, unknown>>> {
+  return engineConceptFetch<Record<string, unknown>>(
+    withProject(`/api/concept-bubbles/job/${encodeURIComponent(jobId)}`, projectId),
+    { timeoutMs: 10000 },
+  )
+}
+
+// ---- END bubblesbuild1b ----
