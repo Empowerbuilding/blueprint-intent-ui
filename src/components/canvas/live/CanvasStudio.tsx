@@ -1606,7 +1606,7 @@ export function CanvasStudio({
                             e.stopPropagation()
                             focusSpec(h.specKey)
                           }}
-                          className="absolute rounded border border-[#0284c7]/50 bg-[#0284c7]/10 hover:bg-[#0284c7]/40 text-[9px] leading-tight text-[#0284c7] hover:text-[#38bdf8] px-1 truncate"
+                          className="absolute rounded border border-[#0284c7]/50 bg-[#0284c7]/10 hover:bg-[#0284c7]/40 text-[9px] leading-tight text-[#1d4ed8] hover:text-[#1d4ed8] px-1 truncate"
                           style={{
                             left: `${h.xPct}%`,
                             top: `${h.yPct}%`,
