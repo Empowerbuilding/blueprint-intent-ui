@@ -20,8 +20,8 @@ test('rebrand: globals.css brand + surface tokens carry the Empower Building val
   ok(css.includes('--color-gold-light: #5cc4ff;'), 'brand light token is #5cc4ff')
   ok(css.includes('--color-gold-dark: #0284c7;'), 'brand dark token is #0284c7')
   ok(css.includes('--color-bh-black: #020817;'), 'near-black navy surface is #020817')
-  ok(css.includes('--color-bh-panel: #070e1c;'), 'panel surface is #070e1c')
-  ok(css.includes('--color-bh-card: #0c1629;'), 'card surface is #0c1629')
+  ok(css.includes('--color-bh-panel: #060e23;'), 'panel surface is #060e23')
+  ok(css.includes('--color-bh-card: #0f172e;'), 'card surface is #0f172e')
   ok(css.includes('--color-bh-border: #1e293b;'), 'border is #1e293b')
   ok(!css.includes('#b8860b'), 'old Barnhaus gold value is gone from the token block')
   ok(!css.includes('#daa520'), 'old Barnhaus gold-light value is gone from the token block')
@@ -157,9 +157,9 @@ function contrastRatio(hex1, hex2) {
 test('rebrand: WCAG AA contrast (>= 4.5:1) on the five required pairs', () => {
   const pairs = [
     ['body text (#f8fafc) on page ground (#020817)', '#f8fafc', '#020817'],
-    ['body text (#e2e8f0, slate-200) on a card (#0c1629)', '#e2e8f0', '#0c1629'],
+    ['body text (#e2e8f0, slate-200) on a card (#0f172e)', '#e2e8f0', '#0f172e'],
     ['button text (#020817, slate-950) on a main button (#29aeff brand)', '#020817', '#29aeff'],
-    ['link color (#5cc4ff, brand-light) on a card (#0c1629)', '#5cc4ff', '#0c1629'],
+    ['link color (#5cc4ff, brand-light) on a card (#0f172e)', '#5cc4ff', '#0f172e'],
     // #0284c7 (--color-gold-dark) is 4.10:1 on pure white — fine as a border/fill tint but not as
     // small text. Readable labels placed over white CAD sheets (CanvasStudio.tsx hotspot text) use
     // #1d4ed8 instead, which the brand audit names as the >=4.5:1 alternative for this exact case.
