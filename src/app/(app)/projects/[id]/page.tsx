@@ -306,7 +306,7 @@ export default async function ProjectPage({
             <span className="text-sm font-semibold text-white transition-colors group-hover:text-gold-light">
               Building shell — whole-house floorplan
             </span>
-            <span className="text-xs text-slate-500">Live 2D plan from the shell scan — click a room to open its intent.</span>
+            <span className="text-xs text-slate-400">Live 2D plan from the shell scan — click a room to open its intent.</span>
             <span className="ml-auto text-sm text-gold-light">Open floorplan →</span>
           </Link>
         )}
@@ -315,7 +315,7 @@ export default async function ProjectPage({
         <section className="card p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs uppercase tracking-wide text-slate-500">Process</span>
+              <span className="text-xs uppercase tracking-wide text-slate-400">Process</span>
               <span className="text-sm font-semibold text-white">{proc.title}</span>
               {proc.status === 'draft' && <Pill tone="outline">draft playbook</Pill>}
             </div>
@@ -331,7 +331,7 @@ export default async function ProjectPage({
                 <button className="btn-secondary">Change process</button>
               </form>
             ) : emitted > 0 ? (
-              <span className="text-xs text-slate-500">Set at Lock &amp; Emit; it cannot be changed now.</span>
+              <span className="text-xs text-slate-400">Set at Lock &amp; Emit; it cannot be changed now.</span>
             ) : null}
           </div>
           {proc.description && <p className="text-sm text-slate-400">{proc.description}</p>}
@@ -342,7 +342,7 @@ export default async function ProjectPage({
           )}
           {process_error && <p className="text-sm text-red-300">{process_error}</p>}
           {selectionDriven && emitted > 0 && (
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-400">
               The Draft 1 core set and the Custom Contract can be switched between at any time: each contract says which package it is.
               The other processes are set at the first Lock &amp; Emit.
             </p>
@@ -401,8 +401,8 @@ export default async function ProjectPage({
         {runPhases.length > 0 && (
           <section className="card p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs uppercase tracking-wide text-slate-500">Run phases</span>
-              <span className="text-xs text-slate-500">
+              <span className="text-xs uppercase tracking-wide text-slate-400">Run phases</span>
+              <span className="text-xs text-slate-400">
                 {runPhases.filter((p) => p.state === 'done').length}/{runPhases.length} done
                 {runnerPost && (
                   <>
@@ -424,13 +424,13 @@ export default async function ProjectPage({
                           ? 'bg-gold text-slate-950'
                           : p.state === 'failed'
                             ? 'bg-red-950 text-red-300'
-                            : 'bg-bh-border/40 text-slate-500')
+                            : 'bg-bh-border/40 text-slate-400')
                     }
                   >
                     {p.state}
                   </span>
                   <span className={p.state === 'done' ? 'text-slate-400' : 'text-white font-medium'}>{p.label}</span>
-                  {p.note && <span className="text-xs text-slate-500">{p.note}</span>}
+                  {p.note && <span className="text-xs text-slate-400">{p.note}</span>}
                 </li>
               ))}
             </ol>
@@ -444,8 +444,8 @@ export default async function ProjectPage({
         {(gates.length > 0 || carriedNewest.length > 0) && (
           <section className="card p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs uppercase tracking-wide text-slate-500">Sheet gates · emission v{emitted}</span>
-              <span className="text-xs text-slate-500">
+              <span className="text-xs uppercase tracking-wide text-slate-400">Sheet gates · emission v{emitted}</span>
+              <span className="text-xs text-slate-400">
                 {gates.length
                   ? `${gates.filter((g) => g.state === 'done').length}/${gates.length} passed · ${gates.filter((g) => g.state === 'failed').length} failed`
                   : `0 posted for v${emitted} yet`}
@@ -466,7 +466,7 @@ export default async function ProjectPage({
                             ? 'bg-red-950 text-red-300'
                             : g.state === 'doing'
                               ? 'bg-gold text-slate-950'
-                              : 'bg-bh-border/40 text-slate-500')
+                              : 'bg-bh-border/40 text-slate-400')
                       }
                     >
                       {g.state === 'done' ? 'pass' : g.state === 'failed' ? 'fail' : g.state}
@@ -478,7 +478,7 @@ export default async function ProjectPage({
                           proof
                         </a>
                       ) : (
-                        <span className="text-xs text-slate-500">{note}</span>
+                        <span className="text-xs text-slate-400">{note}</span>
                       ))}
                   </li>
                 )
@@ -490,13 +490,13 @@ export default async function ProjectPage({
                 (untouched cards only). Each sheet flips to v{emitted} when the runner re-runs it.
               </p>
             )}
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-slate-400">
               Failed gates block the wave from advancing — the worker cannot mark its own sheet closed. Gate rows survive re-emits
               (keyed to the emission they judged).
             </p>
             {carriedNewest.length > 0 && (
               <div className="border-t border-bh-border pt-2 space-y-1">
-                <span className="text-[11px] text-slate-500">Carried forward — untouched by the changes since v{emitted}</span>
+                <span className="text-[11px] text-slate-400">Carried forward — untouched by the changes since v{emitted}</span>
                 <ul className="space-y-1">
                   {carriedNewest.map((g) => {
                     const v = (g.phase_key.match(GATE_KEY) || [])[2]
@@ -506,7 +506,7 @@ export default async function ProjectPage({
                           {g.state === 'done' ? 'pass' : 'fail'} @v{v}
                         </span>
                         <span className="text-slate-400">{g.label || gateSheetOf(g.phase_key)}</span>
-                        <span className="text-[11px] text-slate-500">unchanged — not re-run, not re-written</span>
+                        <span className="text-[11px] text-slate-400">unchanged — not re-run, not re-written</span>
                       </li>
                     )
                   })}
@@ -520,8 +520,8 @@ export default async function ProjectPage({
             half of the contract gets the same card treatment the rooms have. */}
         <section className="card p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs uppercase tracking-wide text-slate-500">Sheet cards</span>
-            <span className="text-xs text-slate-500">
+            <span className="text-xs uppercase tracking-wide text-slate-400">Sheet cards</span>
+            <span className="text-xs text-slate-400">
               {board.filter((c) => gateState(c) === 'pass').length}/{board.length} gated · {sheetFacts.twoStory ? '2-story · ' : ''}
               {sheetFacts.glassWall ? 'glass wall · ' : ''}
               {sheetFacts.balcony ? 'balcony · ' : ''}
@@ -551,7 +551,7 @@ export default async function ProjectPage({
                                 ? 'bg-emerald-900/60 text-emerald-300'
                                 : gs === 'partial'
                                   ? 'bg-gold/20 text-gold-light'
-                                  : 'bg-bh-border/40 text-slate-500')}
+                                  : 'bg-bh-border/40 text-slate-400')}
                   >
                     {stale ? 'stale' : gs === 'fail' ? 'fail' : isSpecs ? (specConfirmed ? 'confirmed' : 'awaiting') : gs === 'pass' ? 'pass' : gs === 'partial' ? 'in gate' : c.track === 'terminal' ? 'last' : c.track === 'interiors' ? 'parallel' : c.track === 'mep' ? 'trade' : c.profile}
                   </span>
@@ -561,10 +561,10 @@ export default async function ProjectPage({
                       <span key={s} className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-bh-card text-slate-400">{s}</span>
                     ))}
                   </span>
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[11px] text-slate-400">
                     {c.deps.length ? 'after ' + c.deps.map((d) => cardTitle.get(d) || d).join(' + ') : c.track === 'terminal' ? 'terminal — own trigger' : c.track === 'mep' ? 'trade worker — own gate set' : 'independent'}
                   </span>
-                  <span className="ml-auto text-[11px] text-slate-500 truncate max-w-[220px]" title={c.note + ' — gate: ' + c.benchmark}>
+                  <span className="ml-auto text-[11px] text-slate-400 truncate max-w-[220px]" title={c.note + ' — gate: ' + c.benchmark}>
                     {c.note}
                   </span>
                   </Link>
@@ -590,7 +590,7 @@ export default async function ProjectPage({
               )
             })}
           </ol>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[11px] text-slate-400">
             Each card = one worker + one gate set ({`D1 additive`} cards are rescan/cleanup; D2 cards build from scratch). Deps are real
             dependencies, not just order. Gate results arrive here as the runner posts them (sheet@v{emitted || 'N'}). Cards settle
             green once the runner has been quiet 6+ h with every posted gate done — sheets it never produced read as not in scope;
@@ -633,17 +633,17 @@ export default async function ProjectPage({
                   className="group card p-4 hover:border-gold/50 transition-colors"
                 >
                   <div className="flex items-center justify-between gap-2 mb-3">
-                    <span className="text-[11px] font-mono text-slate-500">{r.section_code}</span>
+                    <span className="text-[11px] font-mono text-slate-400">{r.section_code}</span>
                     <Pill tone={REVIEW_STATE_TONE[r.review_state] || 'neutral'}>{r.review_state.replace('_', ' ')}</Pill>
                   </div>
                   <div className="text-sm font-medium text-white group-hover:text-gold-light transition-colors mb-3">
                     {r.name}
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
                     <span>{decisionsByRoom.get(r.id) || 0} decisions</span>
                     {gapsByRoom.get(r.id) ? (
                       <>
-                        <span className="text-slate-500">·</span>
+                        <span className="text-slate-400">·</span>
                         <span className="text-amber-400 font-medium" title={gapsByRoom.get(r.id)!.missingPieces.join(", ")}>
                           ⚠ {gapsByRoom.get(r.id)!.noDecisions ? "no decisions, evidence exists" : "gap: " + gapsByRoom.get(r.id)!.missingPieces.join(", ")}
                         </span>
@@ -651,7 +651,7 @@ export default async function ProjectPage({
                     ) : null}
                     {(fresh.staleByRoom.get(r.id) || 0) > 0 ? (
                       <>
-                        <span className="text-slate-500">·</span>
+                        <span className="text-slate-400">·</span>
                         <span
                           className="text-sky-400 font-medium"
                           title={'active lines from before the latest meeting (' + fresh.latestMeeting + ') — standing unconfirmed'}
@@ -662,13 +662,13 @@ export default async function ProjectPage({
                     ) : null}
                     {r.area_sf ? (
                       <>
-                        <span className="text-slate-500">·</span>
+                        <span className="text-slate-400">·</span>
                         <span className="text-slate-400">{Math.round(r.area_sf)} SF</span>
                       </>
                     ) : null}
                     {q ? (
                       <>
-                        <span className="text-slate-500">·</span>
+                        <span className="text-slate-400">·</span>
                         <span className={q.blocking ? 'text-red-400' : 'text-slate-400'}>
                           {q.blocking ? q.blocking + ' blocking' : q.open + ' open'} {q.open === 1 ? 'question' : 'questions'}
                         </span>
@@ -676,7 +676,7 @@ export default async function ProjectPage({
                     ) : null}
                     {o && o.pending + o.approved > 0 ? (
                       <>
-                        <span className="text-slate-500">·</span>
+                        <span className="text-slate-400">·</span>
                         <span
                           className={o.pending ? 'text-amber-400' : 'text-violet-300'}
                           title="2D outlines approved / total"
@@ -692,7 +692,7 @@ export default async function ProjectPage({
             })}
           </div>
           {total === 0 && (
-            <div className="text-sm text-slate-500 border border-dashed border-bh-border rounded-xl p-8 text-center">
+            <div className="text-sm text-slate-400 border border-dashed border-bh-border rounded-xl p-8 text-center">
               {proc.board === 'frame'
                 ? flow === 'lite'
                   ? 'No frame lines yet. Blueprint reads the catalog plan model, sizes the members by calculation, then pushes the frame board.'
@@ -707,7 +707,7 @@ export default async function ProjectPage({
         {/* delete */}
         <section id="delete" className="pt-4">
           <details className="text-sm" open={!!delete_error}>
-            <summary className="cursor-pointer text-xs text-slate-500 hover:text-red-300 transition-colors">
+            <summary className="cursor-pointer text-xs text-slate-400 hover:text-red-300 transition-colors">
               Delete this project…
             </summary>
             <form action={deleteProject} className="mt-3 card border-red-900/50 p-4 space-y-3 max-w-xl">
@@ -717,7 +717,7 @@ export default async function ProjectPage({
                 decision, question, redline note, inspo image, 2D outline and emitted contract. It cannot be undone. The
                 Revit model and Blueprint&apos;s own project files are not touched.
               </p>
-              <label className="block text-xs text-slate-500">
+              <label className="block text-xs text-slate-400">
                 Type the project name <span className="font-mono text-slate-300">{project.name}</span> to confirm
                 <input name="confirm_name" required autoComplete="off" className="field mt-1.5" />
               </label>

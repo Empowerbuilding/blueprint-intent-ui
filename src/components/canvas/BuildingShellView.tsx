@@ -236,7 +236,7 @@ export function BuildingShellView({ shell, intentRooms, onRoomClick, projectLabe
       <div className="flex flex-1 items-center justify-center rounded-xl border border-bh-border bg-bh-black p-10 text-center">
         <div className="max-w-md">
           <p className="text-sm font-semibold text-slate-300">No building shell on this project yet</p>
-          <p className="mt-2 text-xs leading-relaxed text-slate-500">
+          <p className="mt-2 text-xs leading-relaxed text-slate-400">
             The interactive whole-house floorplan appears once Blueprint runs a Revit Matrix / Shell
             Scan for this project. The Room Studio stays fully usable in the meantime.
           </p>
@@ -294,7 +294,7 @@ export function BuildingShellView({ shell, intentRooms, onRoomClick, projectLabe
           >
             −
           </button>
-          <span ref={zoomLabelRef} className="w-12 text-center text-[11px] tabular-nums text-slate-500">
+          <span ref={zoomLabelRef} className="w-12 text-center text-[11px] tabular-nums text-slate-400">
             100%
           </span>
           <button
@@ -311,7 +311,7 @@ export function BuildingShellView({ shell, intentRooms, onRoomClick, projectLabe
             Fit
           </button>
         </div>
-        <div className="ml-auto hidden items-center gap-3 text-[10px] text-slate-500 sm:flex">
+        <div className="ml-auto hidden items-center gap-3 text-[10px] text-slate-400 sm:flex">
           <span className="flex items-center gap-1.5">
             <span className="inline-block h-2.5 w-2.5 rounded-sm bg-emerald-500/40 ring-1 ring-emerald-500/60" />
             confirmed / 2D ✓
@@ -347,7 +347,7 @@ export function BuildingShellView({ shell, intentRooms, onRoomClick, projectLabe
           </div>
         )}
         {projectLabel && (
-          <div className="pointer-events-none absolute bottom-2 right-2 rounded-md border border-bh-border bg-bh-black/85 px-2 py-1 text-[10px] text-slate-500">
+          <div className="pointer-events-none absolute bottom-2 right-2 rounded-md border border-bh-border bg-bh-black/85 px-2 py-1 text-[10px] text-slate-400">
             {projectLabel} · {geom.levelLabel} · house shell v1
           </div>
         )}

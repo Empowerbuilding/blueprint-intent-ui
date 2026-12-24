@@ -143,7 +143,7 @@ function RuleForm({
 
       <div className="grid gap-4 md:grid-cols-2">
         <fieldset className="space-y-2 text-sm text-slate-300">
-          <legend className="text-[10px] uppercase tracking-wider text-slate-500 mb-1">Which rooms</legend>
+          <legend className="text-[10px] uppercase tracking-wider text-slate-400 mb-1">Which rooms</legend>
           <label className="flex items-center gap-2">
             <input type="radio" name="rooms_mode" value="all" defaultChecked={!named} className="accent-gold" />
             All rooms
@@ -164,11 +164,11 @@ function RuleForm({
                 placeholder="…and/or room numbers: 103, 104"
                 className="field !py-1.5 !text-sm"
               />
-              <span className="block text-[11px] text-slate-500">
+              <span className="block text-[11px] text-slate-400">
                 A name also covers its numbered rooms (Bath covers Bath 2) and combined names (Butler Pantry covers Butler
                 Pantry / Dining). It does not cover a different room that contains the word (Bath does not cover Master Bath).
               </span>
-              <span className="block text-[11px] text-slate-500">
+              <span className="block text-[11px] text-slate-400">
                 Names must match exactly (capitals do not matter). “Bath” does not cover “Bath 2”.
               </span>
             </span>
@@ -176,7 +176,7 @@ function RuleForm({
         </fieldset>
 
         <fieldset className="space-y-2 text-sm text-slate-300">
-          <legend className="text-[10px] uppercase tracking-wider text-slate-500 mb-1">Which drawings</legend>
+          <legend className="text-[10px] uppercase tracking-wider text-slate-400 mb-1">Which drawings</legend>
           {(['plan', 'elevation', 'section'] as const).map((t) => (
             <label key={t} className="flex items-center gap-2">
               <input
@@ -191,7 +191,7 @@ function RuleForm({
         </fieldset>
       </div>
 
-      <label className="block text-[10px] uppercase tracking-wider text-slate-500">
+      <label className="block text-[10px] uppercase tracking-wider text-slate-400">
         Shown to the reviewer when a drawing fails this rule
         <input
           name="description"
@@ -214,11 +214,11 @@ function RawForm({ rule }: { rule: Rule }) {
       <input type="hidden" name="rule_key" value={rule.rule_key} />
       <input type="hidden" name="rule_type" value={rule.rule_type} />
       {rule.active && <input type="hidden" name="active" value="on" />}
-      <label className="col-span-2 text-[10px] uppercase tracking-wider text-slate-500">
+      <label className="col-span-2 text-[10px] uppercase tracking-wider text-slate-400">
         Shown on failure
         <input name="description" defaultValue={rule.description || ''} className="field mt-1 normal-case tracking-normal" />
       </label>
-      <label className="text-[10px] uppercase tracking-wider text-slate-500">
+      <label className="text-[10px] uppercase tracking-wider text-slate-400">
         params (JSON)
         <textarea
           name="params"
@@ -227,7 +227,7 @@ function RawForm({ rule }: { rule: Rule }) {
           className="field mt-1 font-mono !text-xs normal-case tracking-normal"
         />
       </label>
-      <label className="text-[10px] uppercase tracking-wider text-slate-500">
+      <label className="text-[10px] uppercase tracking-wider text-slate-400">
         applies_to (JSON)
         <textarea
           name="applies_to"
@@ -280,7 +280,7 @@ export default async function ChecksPage({
         <p className="text-sm text-slate-400 leading-relaxed">
           Every 2D drawing Blueprint pushes is measured against these rules by plain code — no AI involved. A failure
           shows on the drawing in the room&apos;s 2D review.{' '}
-          <span className="text-slate-500">
+          <span className="text-slate-400">
             {activeCount} active {activeCount === 1 ? 'rule' : 'rules'} · rulebook v{latest}.
           </span>
         </p>
@@ -326,13 +326,13 @@ export default async function ChecksPage({
                 <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                   <div className="min-w-0 flex-1">
                     <div className="text-sm text-slate-100">{describeRule(r)}</div>
-                    <div className="text-xs text-slate-500 mt-1">{describeScope(r)}</div>
+                    <div className="text-xs text-slate-400 mt-1">{describeScope(r)}</div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <Pill tone={r.active ? 'green' : 'neutral'}>{r.active ? 'on' : 'off'}</Pill>
                     <form action={toggleRule}>
                       <input type="hidden" name="id" value={r.id} />
-                      <button className="text-[11px] text-slate-500 hover:text-white transition-colors">
+                      <button className="text-[11px] text-slate-400 hover:text-white transition-colors">
                         {r.active ? 'Turn off' : 'Turn on'}
                       </button>
                     </form>
@@ -341,7 +341,7 @@ export default async function ChecksPage({
                 <details className="mt-2">
                   <summary className="cursor-pointer text-xs text-slate-400 hover:text-gold-light">
                     Edit
-                    <span className="ml-2 font-mono text-[10px] text-slate-500">
+                    <span className="ml-2 font-mono text-[10px] text-slate-400">
                       {r.rule_key} · v{r.version} · {fmtDate(r.updated_at, tz)}
                     </span>
                   </summary>
@@ -355,7 +355,7 @@ export default async function ChecksPage({
                       </p>
                     )}
                     <details open={!fits}>
-                      <summary className="cursor-pointer text-[11px] text-slate-500 hover:text-slate-300">
+                      <summary className="cursor-pointer text-[11px] text-slate-400 hover:text-slate-300">
                         Advanced: raw JSON
                       </summary>
                       <div className="mt-3">
@@ -367,7 +367,7 @@ export default async function ChecksPage({
               </div>
             )
           })}
-          {rules.length === 0 && <div className="px-4 py-8 text-sm text-slate-500 text-center">No rules yet.</div>}
+          {rules.length === 0 && <div className="px-4 py-8 text-sm text-slate-400 text-center">No rules yet.</div>}
         </section>
 
         {/* ADD */}
@@ -387,7 +387,7 @@ export default async function ChecksPage({
           </div>
           {adding && addingInfo ? (
             <div className="card p-4 space-y-4">
-              <div className="text-xs text-slate-500">{addingInfo.says}.</div>
+              <div className="text-xs text-slate-400">{addingInfo.says}.</div>
               <RuleForm
                 ruleType={adding}
                 fields={{
@@ -399,7 +399,7 @@ export default async function ChecksPage({
               />
             </div>
           ) : (
-            <p className="text-xs text-slate-500">Pick the kind of rule to start.</p>
+            <p className="text-xs text-slate-400">Pick the kind of rule to start.</p>
           )}
         </section>
 
@@ -411,15 +411,15 @@ export default async function ChecksPage({
               <div key={v.version} className="card flex items-center justify-between px-4 py-2.5 text-sm">
                 <div className="flex items-center gap-3">
                   <span className="font-mono text-xs bg-slate-800 rounded px-2 py-0.5">v{v.version}</span>
-                  <span className="text-slate-500">{fmtDateTime(v.created_at, tz)}</span>
+                  <span className="text-slate-400">{fmtDateTime(v.created_at, tz)}</span>
                 </div>
-                <span className="text-xs text-slate-500">
+                <span className="text-xs text-slate-400">
                   {Array.isArray(v.snapshot) ? v.snapshot.length + ' rules' : '—'}
                 </span>
               </div>
             ))}
           </div>
-          <p className="text-xs text-slate-500 mt-2">
+          <p className="text-xs text-slate-400 mt-2">
             Every save records the full rulebook. Each drawing&apos;s check notes which version it ran against.
           </p>
         </details>

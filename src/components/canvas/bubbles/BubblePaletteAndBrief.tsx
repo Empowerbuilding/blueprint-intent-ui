@@ -337,7 +337,7 @@ export function BubblePaletteAndBrief({
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] text-slate-400">Plate Height (ft)</span>
           <div className="flex items-center gap-1.5">
-            <span className="text-[10px] text-slate-500">L1</span>
+            <span className="text-[10px] text-slate-400">L1</span>
             <input
               type="number"
               min={8}
@@ -356,7 +356,7 @@ export function BubblePaletteAndBrief({
             />
             {l2Storey && (
               <>
-                <span className="text-[10px] text-slate-500">L2</span>
+                <span className="text-[10px] text-slate-400">L2</span>
                 <input
                   type="number"
                   min={8}
@@ -447,7 +447,7 @@ export function BubblePaletteAndBrief({
                 className={`rounded px-1.5 py-0.5 text-[10px] border ${
                   on
                     ? 'border-gold/70 bg-gold/15 text-gold-light'
-                    : 'border-bh-border bg-bh-black text-slate-500 hover:text-slate-300'
+                    : 'border-bh-border bg-bh-black text-slate-400 hover:text-slate-300'
                 }`}
               >
                 {sw.replace(/_/g, ' ')}
@@ -466,7 +466,7 @@ export function BubblePaletteAndBrief({
           className="field text-xs py-1.5 resize-none"
         />
 
-        <p className="text-[10px] text-slate-500 leading-relaxed">
+        <p className="text-[10px] text-slate-400 leading-relaxed">
           Every plan & render comes from the real measured concept file. 2D exterior elevations are a later inspiration-driven step (today CONCEPT holds 2D floor plans, 3D massing / exterior & interior renders, check card, and building section).
         </p>
       </div>

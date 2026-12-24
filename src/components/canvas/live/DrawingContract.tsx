@@ -57,10 +57,10 @@ export function RoomContractBar({ contract, room, projectId }: { contract: Drawi
   const plan = resolvePlan(contract, room, projectId)
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" title="From the drawing contract: the templates and the engine this room is drawn with">
-      <span className="text-slate-500">Drawn with</span>
+      <span className="text-slate-400">Drawn with</span>
       {plan.pattern ? (
         <span className="text-slate-300">
-          <span className="text-slate-500">pattern </span>
+          <span className="text-slate-400">pattern </span>
           {plan.pattern}
         </span>
       ) : (
@@ -68,7 +68,7 @@ export function RoomContractBar({ contract, room, projectId }: { contract: Drawi
       )}
       {plan.settings && (
         <span className="text-slate-300">
-          <span className="text-slate-500">settings </span>
+          <span className="text-slate-400">settings </span>
           {plan.settings}
         </span>
       )}
@@ -112,13 +112,13 @@ export function DrawingContractView({
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-sm font-semibold text-white">Drawing Contract</span>
           {contract && <Pill tone="gold">v{contract.version}</Pill>}
-          {loading && <span className="text-slate-500">loading…</span>}
-          {contract && <span className="text-slate-500">written for {contract.project_code || contract.project_id.slice(0, 8)} · updated {contract.updated_utc.slice(0, 16).replace('T', ' ')} UTC</span>}
+          {loading && <span className="text-slate-400">loading…</span>}
+          {contract && <span className="text-slate-400">written for {contract.project_code || contract.project_id.slice(0, 8)} · updated {contract.updated_utc.slice(0, 16).replace('T', ' ')} UTC</span>}
           {error && <span className="text-amber-300">{error} — showing the parts that do not need it.</span>}
         </div>
         {contract?.design_principle && <p className="text-sm text-slate-300 leading-relaxed">{contract.design_principle}</p>}
         {contract && !sameProject && (
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-400">
             {projectLabel ? `${projectLabel} has no room bindings in this contract yet. ` : ''}
             The plan below matches this project&apos;s rooms to their room type; a room named in the contract keeps its own binding.
           </p>
@@ -166,7 +166,7 @@ export function DrawingContractView({
                   <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
                     {Object.entries(s.metrics).map(([k, v]) => (
                       <div key={k}>
-                        <dt className="text-slate-500">{human(k)}</dt>
+                        <dt className="text-slate-400">{human(k)}</dt>
                         <dd className="text-slate-200 font-semibold tabular-nums">{v}</dd>
                       </div>
                     ))}
@@ -176,7 +176,7 @@ export function DrawingContractView({
                   <dl className="grid grid-cols-3 gap-x-3 text-[11px]">
                     {Object.entries(s.library).map(([k, v]) => (
                       <div key={k}>
-                        <dt className="text-slate-500">{human(k)}</dt>
+                        <dt className="text-slate-400">{human(k)}</dt>
                         <dd className="text-slate-200 font-semibold tabular-nums">{v}</dd>
                       </div>
                     ))}
@@ -189,7 +189,7 @@ export function DrawingContractView({
                     ))}
                   </ul>
                 )}
-                {s && s.tools.length > 0 && <p className="text-[11px] text-slate-500">{s.tools.length} tools — see CAD engines below</p>}
+                {s && s.tools.length > 0 && <p className="text-[11px] text-slate-400">{s.tools.length} tools — see CAD engines below</p>}
               </li>
             )
           })}
@@ -202,7 +202,7 @@ export function DrawingContractView({
                 <span className="w-5 h-5 shrink-0 rounded border border-gold/50 text-gold-light text-[11px] flex items-center justify-center">{p.n}</span>
                 <div>
                   <div className="text-xs font-semibold text-slate-200">{p.title}</div>
-                  <div className="text-[11px] text-slate-500 leading-relaxed">{p.text}</div>
+                  <div className="text-[11px] text-slate-400 leading-relaxed">{p.text}</div>
                 </div>
               </li>
             ))}
@@ -219,10 +219,10 @@ export function DrawingContractView({
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <span className="text-white font-semibold text-lg tabular-nums">{plan.drawings}</span>
           <span className="text-slate-400">drawings</span>
-          <span className="text-slate-500">·</span>
+          <span className="text-slate-400">·</span>
           <span className="text-white font-semibold text-lg tabular-nums">{plan.workers}</span>
           <span className="text-slate-400">agents, one drawing or one group each</span>
-          {plan.skipped > 0 && <span className="text-slate-500">· {plan.skipped} rooms on the board are not drawn</span>}
+          {plan.skipped > 0 && <span className="text-slate-400">· {plan.skipped} rooms on the board are not drawn</span>}
           <Pill tone="outline" title="Nothing starts from this page. The plan is the small drawing contract; Blueprint's engine runs it.">
             plan only — nothing starts from here
           </Pill>
@@ -234,7 +234,7 @@ export function DrawingContractView({
                 <span className="text-sm font-semibold text-white">{b.label}</span>
                 {b.batched && <Pill tone="blue">grouped</Pill>}
               </div>
-              <div className="text-[11px] text-slate-500">
+              <div className="text-[11px] text-slate-400">
                 Engine: <span className="text-slate-300">{b.engine}</span>
               </div>
               <ul className="divide-y divide-bh-border/60">
@@ -246,7 +246,7 @@ export function DrawingContractView({
                     <span className="text-slate-400">
                       {r.plan.pattern ? (
                         <>
-                          <span className="text-slate-500">pattern </span>
+                          <span className="text-slate-400">pattern </span>
                           {r.plan.pattern}
                         </>
                       ) : (
@@ -254,7 +254,7 @@ export function DrawingContractView({
                       )}
                       {r.plan.settings && (
                         <>
-                          <span className="text-slate-500"> · settings </span>
+                          <span className="text-slate-400"> · settings </span>
                           {r.plan.settings}
                         </>
                       )}
@@ -275,7 +275,7 @@ export function DrawingContractView({
             </div>
           </div>
         )}
-        {plan.drawings === 0 && <p className="text-sm text-slate-500">No rooms on this board are marked for drawings yet.</p>}
+        {plan.drawings === 0 && <p className="text-sm text-slate-400">No rooms on this board are marked for drawings yet.</p>}
       </Section>
 
       {/* 3 — engines */}
@@ -290,7 +290,7 @@ export function DrawingContractView({
                     <div className="flex flex-wrap items-center gap-2">
                       <span className={'text-xs font-semibold ' + (e.group === 'banned' ? 'text-red-200' : 'text-slate-100')}>{e.name}</span>
                       {e.group === 'banned' && <Pill tone="red">blocked</Pill>}
-                      <span className="font-mono text-[10px] text-slate-500 break-all">{e.file}</span>
+                      <span className="font-mono text-[10px] text-slate-400 break-all">{e.file}</span>
                     </div>
                     <p className="text-[11px] text-slate-400 leading-relaxed mt-1">{e.role}</p>
                   </li>
@@ -312,15 +312,15 @@ export function DrawingContractView({
             <>
               <span>
                 <span className="text-white font-semibold tabular-nums">{stage2.library.validated_patterns ?? '—'}</span>
-                <span className="text-slate-500"> validated patterns</span>
+                <span className="text-slate-400"> validated patterns</span>
               </span>
               <span>
                 <span className="text-white font-semibold tabular-nums">{stage2.library.room_settings_count ?? '—'}</span>
-                <span className="text-slate-500"> settings files</span>
+                <span className="text-slate-400"> settings files</span>
               </span>
               <span>
                 <span className="text-white font-semibold tabular-nums">{stage2.library.new_patterns_proving ?? '—'}</span>
-                <span className="text-slate-500"> new patterns being proven</span>
+                <span className="text-slate-400"> new patterns being proven</span>
               </span>
             </>
           )}
@@ -330,7 +330,7 @@ export function DrawingContractView({
         </div>
         <div className="overflow-x-auto rounded-xl border border-bh-border">
           <table className="w-full text-xs">
-            <thead className="bg-bh-card text-slate-500 text-left">
+            <thead className="bg-bh-card text-slate-400 text-left">
               <tr>
                 <th className="px-3 py-2 font-semibold">Room type</th>
                 <th className="px-3 py-2 font-semibold">Pattern it draws from</th>
@@ -341,7 +341,7 @@ export function DrawingContractView({
             </thead>
             <tbody className="divide-y divide-bh-border/60">
               {Object.entries(ROOM_TYPE_PLANS).map(([role, p]) => (
-                <tr key={role} className={p.patternStatus === 'none' ? 'text-slate-500' : undefined}>
+                <tr key={role} className={p.patternStatus === 'none' ? 'text-slate-400' : undefined}>
                   <td className="px-3 py-1.5 text-slate-200">{roleLabel(role)}</td>
                   <td className="px-3 py-1.5 text-slate-300">{p.pattern || '—'}</td>
                   <td className="px-3 py-1.5">
@@ -361,7 +361,7 @@ export function DrawingContractView({
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="rounded-xl border border-bh-border bg-bh-card p-4 space-y-2">
             <div className="text-sm font-semibold text-slate-200">
-              Checks <span className="text-slate-500 font-normal">{gates.length ? `${passed}/${gates.length} passing` : 'not loaded'}</span>
+              Checks <span className="text-slate-400 font-normal">{gates.length ? `${passed}/${gates.length} passing` : 'not loaded'}</span>
             </div>
             <ul className="space-y-1.5 text-xs">
               {gates.map((g) => (
@@ -380,7 +380,7 @@ export function DrawingContractView({
                   <Pill tone={u.status === 'queued_next' ? 'amber' : 'violet'}>{u.id}</Pill>
                   <div className="min-w-0">
                     <div className="text-slate-300 leading-relaxed">{u.feature}</div>
-                    <div className="text-slate-500">
+                    <div className="text-slate-400">
                       {human(u.status)} · <span className="font-mono text-[10px]">{u.target.replace(/^standards\/rooms\/patterns\/|^automation\//, '')}</span>
                     </div>
                   </div>
@@ -400,7 +400,7 @@ export function DrawingContractView({
         {contract && contract.room_bindings.length > 0 && (
           <div className="overflow-x-auto rounded-xl border border-bh-border">
             <table className="w-full text-xs">
-              <thead className="bg-bh-card text-slate-500 text-left">
+              <thead className="bg-bh-card text-slate-400 text-left">
                 <tr>
                   <th className="px-3 py-2 font-semibold">Room</th>
                   <th className="px-3 py-2 font-semibold">Pattern</th>
@@ -436,8 +436,8 @@ export function DrawingContractView({
             {contract.proven_discipline_engines.map((d: DisciplineEngine) => (
               <div key={d.discipline} className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
                 <span className="text-slate-200 font-semibold">{DISCIPLINE_LABEL[d.discipline] ?? human(d.discipline)}</span>
-                <span className="text-slate-500">proven on {d.proven_on}</span>
-                <span className="font-mono text-[10px] text-slate-500 break-all">{d.engine_files.join(' · ')}</span>
+                <span className="text-slate-400">proven on {d.proven_on}</span>
+                <span className="font-mono text-[10px] text-slate-400 break-all">{d.engine_files.join(' · ')}</span>
               </div>
             ))}
           </div>

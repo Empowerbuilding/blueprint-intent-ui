@@ -125,7 +125,7 @@ export default async function StandardsPage({
                       }
                     >
                       {s.title}
-                      <span className="block text-[10px] text-slate-500 mt-0.5">
+                      <span className="block text-[10px] text-slate-400 mt-0.5">
                         v{s.version} · {fmtDate(s.updated_at, tz)}
                       </span>
                     </Link>
@@ -134,7 +134,7 @@ export default async function StandardsPage({
               </div>
             )
           })}
-          {standards.length === 0 && <div className="text-sm text-slate-500">No standards yet.</div>}
+          {standards.length === 0 && <div className="text-sm text-slate-400">No standards yet.</div>}
         </nav>
 
         {/* selected document */}
@@ -156,7 +156,7 @@ export default async function StandardsPage({
               <div>
                 <h2 className="text-lg font-semibold text-white">{current.title}</h2>
                 {current.description && <p className="text-sm text-slate-400 mt-1">{current.description}</p>}
-                <div className="text-[11px] text-slate-500 mt-2">
+                <div className="text-[11px] text-slate-400 mt-2">
                   Version {current.version} · updated {fmtDateTime(current.updated_at, tz)}
                   {current.source_path ? ' · Blueprint keeps a copy at ' + current.source_path : ''}
                   {current.stage ? ' · part of the ' + (STAGES[current.stage] || current.stage) + ' stage playbook' : ''}
@@ -175,17 +175,17 @@ export default async function StandardsPage({
                         <span className="text-red-400">−{diff.removed} lines</span>
                       </span>
                     </div>
-                    <Link href={here} className="text-xs text-slate-500 hover:text-white">
+                    <Link href={here} className="text-xs text-slate-400 hover:text-white">
                       Close
                     </Link>
                   </div>
                   <div className="max-h-[32rem] overflow-auto font-mono text-xs leading-relaxed">
                     {diff.added + diff.removed === 0 && (
-                      <div className="px-4 py-6 text-slate-500 font-sans">No text changed in this version.</div>
+                      <div className="px-4 py-6 text-slate-400 font-sans">No text changed in this version.</div>
                     )}
                     {diff.rows.map((row, i) =>
                       row.type === 'skip' ? (
-                        <div key={i} className="px-4 py-1 text-slate-500 bg-bh-panel/40">
+                        <div key={i} className="px-4 py-1 text-slate-400 bg-bh-panel/40">
                           ⋯ {row.count} unchanged {row.count === 1 ? 'line' : 'lines'}
                         </div>
                       ) : (
@@ -197,7 +197,7 @@ export default async function StandardsPage({
                               ? 'bg-emerald-950/40 text-emerald-200'
                               : row.type === 'del'
                                 ? 'bg-red-950/40 text-red-200'
-                                : 'text-slate-500')
+                                : 'text-slate-400')
                           }
                         >
                           {row.type === 'add' ? '+ ' : row.type === 'del' ? '− ' : '  '}
@@ -217,12 +217,12 @@ export default async function StandardsPage({
                     <HistoryRow key={v.id} v={v} current={current} here={here} tz={tz} />
                   ))}
                   {versions.length === 0 && (
-                    <div className="px-4 py-3 text-xs text-slate-500">No recorded versions for this document.</div>
+                    <div className="px-4 py-3 text-xs text-slate-400">No recorded versions for this document.</div>
                   )}
                 </div>
                 {versions.length > 4 && (
                   <details>
-                    <summary className="cursor-pointer text-xs text-slate-500 hover:text-slate-300">
+                    <summary className="cursor-pointer text-xs text-slate-400 hover:text-slate-300">
                       {versions.length - 4} older {versions.length - 4 === 1 ? 'version' : 'versions'}
                     </summary>
                     <div className="card divide-y divide-slate-800/60 mt-2">
@@ -250,7 +250,7 @@ export default async function StandardsPage({
                     className="field font-mono !text-xs leading-relaxed"
                   />
                   <div className="flex flex-wrap items-end gap-3">
-                    <label className="flex-1 min-w-[16rem] text-[10px] uppercase tracking-wider text-slate-500">
+                    <label className="flex-1 min-w-[16rem] text-[10px] uppercase tracking-wider text-slate-400">
                       What changed and why (kept in the history, sent to Blueprint)
                       <input
                         name="note"
@@ -281,7 +281,7 @@ function HistoryRow({ v, current, here, tz }: { v: VersionRow; current: Standard
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5 text-xs">
       <div className="min-w-0">
         <span className="font-mono text-gold-light">v{v.version}</span>
-        <span className="text-slate-500 ml-2">{fmtDateTime(v.created_at, tz)}</span>
+        <span className="text-slate-400 ml-2">{fmtDateTime(v.created_at, tz)}</span>
         <span className="ml-2">
           <Pill tone={v.edited_by ? 'gold' : 'blue'}>{v.edited_by ? 'edited in the app' : 'pushed by Blueprint'}</Pill>
         </span>
@@ -295,7 +295,7 @@ function HistoryRow({ v, current, here, tz }: { v: VersionRow; current: Standard
           <form action={restoreVersion}>
             <input type="hidden" name="id" value={current.id} />
             <input type="hidden" name="version" value={v.version} />
-            <button className="text-slate-500 hover:text-white transition-colors">Restore</button>
+            <button className="text-slate-400 hover:text-white transition-colors">Restore</button>
           </form>
         )}
       </div>

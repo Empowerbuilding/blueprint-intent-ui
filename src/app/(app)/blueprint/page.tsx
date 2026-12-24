@@ -227,7 +227,7 @@ export default async function BlueprintPage({
                       <span className="text-sm text-slate-100">{e.title}</span>
                     </div>
                     {e.detail && <div className="text-xs text-slate-400 mt-1">{e.detail}</div>}
-                    <div className="text-[11px] text-slate-500 mt-1">
+                    <div className="text-[11px] text-slate-400 mt-1">
                       {fmtTime(e.at, tz)}
                       {e.who === 'blueprint' ? ' · pushed by Blueprint' : e.who === 'person' ? ' · done in the app' : ''}
                       {e.by ? ' · ' + e.by : ''}
@@ -242,7 +242,7 @@ export default async function BlueprintPage({
           </section>
         ))}
         {shown.length === 0 && (
-          <div className="text-sm text-slate-500 border border-dashed border-bh-border rounded-xl p-10 text-center">
+          <div className="text-sm text-slate-400 border border-dashed border-bh-border rounded-xl p-10 text-center">
             Nothing recorded yet.
           </div>
         )}

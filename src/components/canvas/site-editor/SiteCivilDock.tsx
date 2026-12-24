@@ -81,7 +81,7 @@ export function SiteCivilDock({
           <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
             Quick Utility Presets
           </span>
-          <span className="text-[10px] text-slate-500">{snapshot.acreage.toFixed(2)} ac lot</span>
+          <span className="text-[10px] text-slate-400">{snapshot.acreage.toFixed(2)} ac lot</span>
         </div>
         <div className="grid grid-cols-3 gap-1.5">
           <button
@@ -130,7 +130,7 @@ export function SiteCivilDock({
               className="w-20 rounded-md border border-bh-border bg-bh-card px-2 py-1 text-xs text-slate-100 tabular-nums"
               aria-label="Study lot width in feet"
             />
-            <span className="text-xs text-slate-500">×</span>
+            <span className="text-xs text-slate-400">×</span>
             <input
               type="number"
               min={40}
@@ -140,7 +140,7 @@ export function SiteCivilDock({
               className="w-20 rounded-md border border-bh-border bg-bh-card px-2 py-1 text-xs text-slate-100 tabular-nums"
               aria-label="Study lot depth in feet"
             />
-            <span className="text-[11px] text-slate-500">ft</span>
+            <span className="text-[11px] text-slate-400">ft</span>
             <button
               type="button"
               className="btn-secondary-sm ml-auto"
@@ -235,7 +235,7 @@ export function SiteCivilDock({
           <div className="min-w-0">
             <span className="block text-[11px] text-slate-300">Finished Floor (F.F.E.)</span>
             {snapshot.groundElevationFt !== null && (
-              <span className="block text-[10px] text-slate-500">
+              <span className="block text-[10px] text-slate-400">
                 Natural grade ~{snapshot.groundElevationFt}&apos;
               </span>
             )}
@@ -249,7 +249,7 @@ export function SiteCivilDock({
               className="w-24 rounded-md border border-bh-border bg-bh-card px-2 py-1 text-xs text-right text-slate-100 tabular-nums"
               data-testid="ffe-datum-input"
             />
-            <span className="text-[11px] text-slate-500">ft</span>
+            <span className="text-[11px] text-slate-400">ft</span>
           </div>
         </div>
       </div>

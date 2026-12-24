@@ -36,7 +36,7 @@ function ProjectCard({ o }: { o: ProjectOverview }) {
             <Pill tone="outline">{progress.currentLabel}</Pill>
             {progress.stale && <Pill tone="red">contract out of date</Pill>}
           </div>
-          <div className="text-xs text-slate-500 mt-1">{progress.next.detail}</div>
+          <div className="text-xs text-slate-400 mt-1">{progress.next.detail}</div>
         </div>
         <Link href={progress.next.href} className="btn-primary shrink-0">
           {progress.next.label} →
@@ -57,16 +57,16 @@ function ProjectCard({ o }: { o: ProjectOverview }) {
                 }
                 className="group block py-2 text-sm"
               >
-                <span className="text-slate-500">{roomLabel(q.room_id)} — </span>
+                <span className="text-slate-400">{roomLabel(q.room_id)} — </span>
                 <span className="text-slate-200 group-hover:text-gold-light transition-colors">{q.question}</span>
                 {q.default_if_unanswered && (
-                  <span className="block text-xs text-slate-500 mt-0.5">Default if unanswered: {q.default_if_unanswered}</span>
+                  <span className="block text-xs text-slate-400 mt-0.5">Default if unanswered: {q.default_if_unanswered}</span>
                 )}
               </Link>
             ))}
           </div>
           {blocking.length > MAX_ROWS && (
-            <div className="text-xs text-slate-500 pt-2">+ {blocking.length - MAX_ROWS} more in this project</div>
+            <div className="text-xs text-slate-400 pt-2">+ {blocking.length - MAX_ROWS} more in this project</div>
           )}
         </div>
       )}
@@ -101,7 +101,7 @@ export default async function InboxPage() {
             <ProjectCard key={o.project.id} o={o} />
           ))}
           {onYou.length === 0 && (
-            <div className="text-sm text-slate-500 border border-dashed border-bh-border rounded-xl p-10 text-center">
+            <div className="text-sm text-slate-400 border border-dashed border-bh-border rounded-xl p-10 text-center">
               {all.length === 0 ? (
                 <>
                   No projects yet.{' '}
@@ -121,7 +121,7 @@ export default async function InboxPage() {
             <h2 className="section-title">Lessons to accept ({toAccept.length})</h2>
             <div className="card overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-3 p-4">
-                <div className="min-w-0 text-xs text-slate-500">
+                <div className="min-w-0 text-xs text-slate-400">
                   {isApprover
                     ? 'Blueprint proposed these. It does not work from a lesson until one of you accepts it.'
                     : 'Blueprint proposed these. They wait on ' + approverNames(approvers) + '.'}
@@ -134,11 +134,11 @@ export default async function InboxPage() {
                 {toAccept.slice(0, MAX_ROWS).map((l) => (
                   <Link key={l.id} href={'/blueprint/lessons#l-' + l.id} className="group block py-2 text-sm">
                     <span className="text-slate-200 group-hover:text-gold-light transition-colors break-words">{l.title}</span>
-                    {l.project_name && <span className="text-slate-500"> · {l.project_name}</span>}
+                    {l.project_name && <span className="text-slate-400"> · {l.project_name}</span>}
                   </Link>
                 ))}
               </div>
-              {toAccept.length > MAX_ROWS && <div className="text-xs text-slate-500 px-4 pb-3">+ {toAccept.length - MAX_ROWS} more</div>}
+              {toAccept.length > MAX_ROWS && <div className="text-xs text-slate-400 px-4 pb-3">+ {toAccept.length - MAX_ROWS} more</div>}
             </div>
           </section>
         )}
@@ -157,8 +157,8 @@ export default async function InboxPage() {
                     <span className="font-medium text-slate-200 group-hover:text-gold-light transition-colors">
                       {o.project.name}
                     </span>
-                    <span className="text-slate-500"> — {o.progress.next.label}</span>
-                    <span className="block text-xs text-slate-500 mt-0.5">{o.progress.next.detail}</span>
+                    <span className="text-slate-400"> — {o.progress.next.label}</span>
+                    <span className="block text-xs text-slate-400 mt-0.5">{o.progress.next.detail}</span>
                   </span>
                   <Pill tone="blue">{o.progress.currentLabel}</Pill>
                 </Link>

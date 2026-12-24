@@ -73,7 +73,7 @@ export default async function ProjectsPage({
         )}
 
         {all.length === 0 && (
-          <div className="text-slate-500 text-sm border border-dashed border-bh-border rounded-xl p-12 text-center">
+          <div className="text-slate-400 text-sm border border-dashed border-bh-border rounded-xl p-12 text-center">
             No projects yet. Create one and pick its process: Blueprint then pushes its board (rooms from the model scan, or
             frame lines from the engineer&apos;s set).
           </div>
@@ -93,7 +93,7 @@ export default async function ProjectsPage({
                 <Pill tone={progress.current === 'done' ? 'green' : 'outline'}>{progress.currentLabel}</Pill>
               </div>
               <div className="text-sm text-slate-400 mb-1">{project.client || '—'}</div>
-              <div className="text-xs text-slate-500 mb-4">{processOf(processes, project.process).title}</div>
+              <div className="text-xs text-slate-400 mb-4">{processOf(processes, project.process).title}</div>
 
               {/* five-dot progress */}
               <div className="flex items-center gap-1.5 mb-4" aria-label={'Stage: ' + progress.currentLabel}>
@@ -115,7 +115,7 @@ export default async function ProjectsPage({
                   {progress.stale && <Pill tone="red">contract out of date</Pill>}
                 </div>
                 <div className="text-sm text-slate-200 mt-2">{progress.next.label}</div>
-                <div className="text-xs text-slate-500 mt-2">
+                <div className="text-xs text-slate-400 mt-2">
                   Created{' '}
                   {fmtDate(project.created_at, tz)}
                 </div>

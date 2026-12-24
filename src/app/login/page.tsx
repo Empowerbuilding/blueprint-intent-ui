@@ -22,7 +22,7 @@ export default async function LoginPage({
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/empower-mark.png" alt="Empower Building" className="h-20 w-auto" />
           <div className="mt-6 text-center">
-            <div className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+            <div className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
               Empower Building
             </div>
             <div className="text-lg font-semibold text-white mt-1">Design Intent</div>
@@ -46,7 +46,7 @@ export default async function LoginPage({
             Sign in
           </button>
         </form>
-        <div className="mt-5 text-center text-xs text-slate-500">
+        <div className="mt-5 text-center text-xs text-slate-400">
           Accounts are set up by Empower Building.
         </div>
       </div>

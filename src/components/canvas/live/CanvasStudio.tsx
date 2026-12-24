@@ -1313,7 +1313,7 @@ export function CanvasStudio({
         )}
 
         {state && (
-          <div className="text-xs text-slate-500 min-w-0 flex items-center gap-2">
+          <div className="text-xs text-slate-400 min-w-0 flex items-center gap-2">
             <span className="text-slate-300 font-medium truncate">
               {state.project}
             </span>{' '}
@@ -1373,7 +1373,7 @@ export function CanvasStudio({
           <nav className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-y-auto lg:max-h-none rounded-xl border border-bh-border bg-bh-card p-2">
             {categories.map(([category, rooms]) => (
               <div key={category} className="flex lg:flex-col gap-1.5 shrink-0">
-                <div className="hidden lg:block text-[10px] uppercase tracking-[0.18em] text-slate-500 px-1 pt-1 pb-0.5">
+                <div className="hidden lg:block text-[10px] uppercase tracking-[0.18em] text-slate-400 px-1 pt-1 pb-0.5">
                   {category}
                 </div>
                 {rooms.map((r) => {
@@ -1408,7 +1408,7 @@ export function CanvasStudio({
                           </span>
                         )}
                       </span>
-                      <span className="block text-[10px] text-slate-500 truncate">
+                      <span className="block text-[10px] text-slate-400 truncate">
                         {(r.name ?? '').split('—')[1] ?? r.name}
                       </span>
                     </button>
@@ -1430,7 +1430,7 @@ export function CanvasStudio({
               headerToolbar={
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="font-semibold text-slate-200">{activeRoom?.code || activeRoom?.id}</span>
-                  <span className="text-slate-500 truncate flex-1 min-w-0">{activeRoom?.name}</span>
+                  <span className="text-slate-400 truncate flex-1 min-w-0">{activeRoom?.name}</span>
                   <ConceptStageSwitch
                     activeView="bubbles"
                     hasSheet={conceptHasSheet}
@@ -1452,7 +1452,7 @@ export function CanvasStudio({
           <section className="flex flex-col gap-2 min-w-0 lg:min-h-0">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="font-semibold text-slate-200">{activeRoom?.code || activeRoom?.id}</span>
-              <span className="text-slate-500 truncate flex-1 min-w-0">{activeRoom?.name}</span>
+              <span className="text-slate-400 truncate flex-1 min-w-0">{activeRoom?.name}</span>
               {isConceptStage && (
                 <ConceptStageSwitch
                   activeView="sheet"
@@ -1506,7 +1506,7 @@ export function CanvasStudio({
                 >
                   −
                 </button>
-                <span className="text-slate-500 tabular-nums w-10 text-center">{Math.round(zoom * 100)}%</span>
+                <span className="text-slate-400 tabular-nums w-10 text-center">{Math.round(zoom * 100)}%</span>
                 <button
                   className="btn-secondary-sm"
                   onClick={() => {
@@ -1701,7 +1701,7 @@ export function CanvasStudio({
                 </button>
               )}
             </div>
-            <p className="text-[10px] text-slate-500">
+            <p className="text-[10px] text-slate-400">
               drag to pan · wheel to zoom · overlays (Hotspots / CAD vectors) are opt-in toggles above
             </p>
             {notice && <Pill tone={notice.tone}>{notice.text}</Pill>}
@@ -1838,7 +1838,7 @@ export function CanvasStudio({
                   {activeRoom.change.updatedAt && (
                     <time
                       dateTime={activeRoom.change.updatedAt}
-                      className="ml-auto text-[11px] text-slate-500"
+                      className="ml-auto text-[11px] text-slate-400"
                     >
                       {formatOutcomeTimestamp(activeRoom.change.updatedAt)}
                     </time>
@@ -1895,13 +1895,13 @@ export function CanvasStudio({
               {inspectorTab === 'transcripts' && (
                 <div className="flex flex-col gap-2">
                   {(activeRoom?.transcripts ?? []).length === 0 && (
-                    <p className="text-xs text-slate-500">No transcript decisions on this room yet.</p>
+                    <p className="text-xs text-slate-400">No transcript decisions on this room yet.</p>
                   )}
                   {(activeRoom?.transcripts ?? []).map((t, i) => (
                     <div key={i} className="rounded-lg border border-bh-border bg-bh-black p-2.5">
                       <div className="flex items-center gap-2 mb-1">
                         <Pill tone={t.status === 'CONFIRMED' ? 'green' : 'amber'}>{t.status}</Pill>
-                        <span className="text-[10px] text-slate-500">{t.meeting}</span>
+                        <span className="text-[10px] text-slate-400">{t.meeting}</span>
                       </div>
                       <div className="text-[11px] font-semibold text-slate-300">{t.topic}</div>
                       <p className="text-xs text-slate-400 italic mt-1">“{t.quote}”</p>
@@ -1913,13 +1913,13 @@ export function CanvasStudio({
               {inspectorTab === 'shell' && activeRoom && (
                 <div className="flex flex-col gap-3 text-xs">
                   <div>
-                    <div className="text-[10px] uppercase tracking-[0.18em] text-slate-500 mb-1">Shell dimensions</div>
+                    <div className="text-[10px] uppercase tracking-[0.18em] text-slate-400 mb-1">Shell dimensions</div>
                     <div className="font-mono text-slate-300 bg-bh-black rounded-lg border border-bh-border p-2.5">
                       {activeRoom.shellAndNotes?.dimensions ?? '—'}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase tracking-[0.18em] text-slate-500 mb-1">Revit elements</div>
+                    <div className="text-[10px] uppercase tracking-[0.18em] text-slate-400 mb-1">Revit elements</div>
                     <div className="flex flex-wrap gap-1.5">
                       {(activeRoom.shellAndNotes?.revitElements ?? []).map((el) => (
                         <span key={el} className="pill pill-outline font-mono text-[10px]">{el}</span>
@@ -1927,7 +1927,7 @@ export function CanvasStudio({
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase tracking-[0.18em] text-slate-500 mb-1">Redline notes → resolutions</div>
+                    <div className="text-[10px] uppercase tracking-[0.18em] text-slate-400 mb-1">Redline notes → resolutions</div>
                     {(activeRoom.shellAndNotes?.planNotes ?? []).map((n, i) => (
                       <div key={i} className="rounded-lg border border-bh-border bg-bh-black p-2.5 mb-1.5">
                         <div className="text-slate-400">{n.note}</div>
@@ -1941,26 +1941,26 @@ export function CanvasStudio({
               {inspectorTab === 'standards' && activeRoom && (
                 <div className="flex flex-col gap-3 text-xs">
                   <div>
-                    <div className="text-[10px] uppercase tracking-[0.18em] text-slate-500 mb-1">Standard doc</div>
+                    <div className="text-[10px] uppercase tracking-[0.18em] text-slate-400 mb-1">Standard doc</div>
                     <div className="font-mono text-gold-light bg-bh-black rounded-lg border border-bh-border p-2.5">
                       {activeRoom.knowledgeBase?.standardDoc ?? '—'}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase tracking-[0.18em] text-slate-500 mb-1">Rules in force</div>
+                    <div className="text-[10px] uppercase tracking-[0.18em] text-slate-400 mb-1">Rules in force</div>
                     <ul className="list-disc pl-4 text-slate-400 space-y-1">
                       {(activeRoom.knowledgeBase?.rules ?? []).map((r, i) => <li key={i}>{r}</li>)}
                     </ul>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase tracking-[0.18em] text-slate-500 mb-1">
+                    <div className="text-[10px] uppercase tracking-[0.18em] text-slate-400 mb-1">
                       Pre-commanded Revit calls (queued — hold in place)
                     </div>
                     <table className="w-full text-[11px]">
                       <tbody className="text-slate-400">
                         {(activeRoom.knowledgeBase?.preCommandedRevitCalls ?? []).map((c) => (
                           <tr key={c.call} className="border-b border-bh-border/60">
-                            <td className="py-1 pr-2 text-slate-500 tabular-nums">#{c.call}</td>
+                            <td className="py-1 pr-2 text-slate-400 tabular-nums">#{c.call}</td>
                             <td className="py-1 pr-2 text-slate-300">{c.op}</td>
                             <td className="py-1 font-mono text-[10px]">{c.target}</td>
                           </tr>
@@ -1968,7 +1968,7 @@ export function CanvasStudio({
                       </tbody>
                     </table>
                   </div>
-                  <p className="text-[10px] text-slate-500">
+                  <p className="text-[10px] text-slate-400">
                     revitWrites stays 0 until the Revit hold lifts — these calls are display-only.
                   </p>
                 </div>
@@ -1982,7 +1982,7 @@ export function CanvasStudio({
       ) : null}
 
       {state && (
-        <p className="text-[10px] text-slate-500">
+        <p className="text-[10px] text-slate-400">
           {state.version} · generated {fmtStamp(state.generatedAt)}
           {state.constraints?.frozenRoomsProtected ? ' · frozen rooms protected' : ''}
         </p>
@@ -2073,7 +2073,7 @@ function SpecControls({
     return [...map.entries()]
   }, [room])
 
-  if (!room) return <p className="text-xs text-slate-500">No room selected.</p>
+  if (!room) return <p className="text-xs text-slate-400">No room selected.</p>
 
   return (
     <div className="flex flex-col gap-3">
@@ -2099,7 +2099,7 @@ function SpecControls({
               {selectedEl.label}
             </span>
             <button
-              className="text-[10px] text-slate-500 hover:text-slate-300"
+              className="text-[10px] text-slate-400 hover:text-slate-300"
               onClick={onClearSelected}
               title="Clear selection"
             >
@@ -2116,7 +2116,7 @@ function SpecControls({
             )}
           </div>
           {selectedEl.specKey && (
-            <p className="text-[10px] text-slate-500">
+            <p className="text-[10px] text-slate-400">
               drives spec: <span className="font-mono text-slate-300">{selectedEl.specKey}</span>
             </p>
           )}
@@ -2131,7 +2131,7 @@ function SpecControls({
         </div>
       )}
       {!locked && room.status && room.status !== 'approved' && (
-        <div className="flex items-center gap-2 text-[10px] text-slate-500">
+        <div className="flex items-center gap-2 text-[10px] text-slate-400">
           <Pill tone={room.status === 'draft' ? 'amber' : 'blue'}>{room.status}</Pill>
           <button className="btn-secondary-sm" disabled={lockBusy} onClick={onRelock}>
             Re-freeze
@@ -2141,7 +2141,7 @@ function SpecControls({
 
       {groups.map(([group, fields]) => (
         <div key={group}>
-          <div className="text-[10px] uppercase tracking-[0.18em] text-slate-500 mb-1.5">{group}</div>
+          <div className="text-[10px] uppercase tracking-[0.18em] text-slate-400 mb-1.5">{group}</div>
           <div className="flex flex-col gap-2">
             {fields.map(([key, field]) => (
               <label
@@ -2153,7 +2153,7 @@ function SpecControls({
               >
                 <span className="text-[11px] text-slate-400 flex-1 min-w-0 truncate" title={field.label}>
                   {field.label}
-                  {field.unit ? <span className="text-slate-500"> ({field.unit})</span> : null}
+                  {field.unit ? <span className="text-slate-400"> ({field.unit})</span> : null}
                 </span>
                 {field.type === 'select' ? (
                   <select

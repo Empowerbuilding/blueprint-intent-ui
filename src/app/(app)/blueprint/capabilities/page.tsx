@@ -57,7 +57,7 @@ export default async function CapabilitiesPage({ searchParams }: { searchParams:
         <section className="space-y-3">
           <h2 className="section-title">Machines</h2>
           {machines.length === 0 ? (
-            <div className="text-sm text-slate-500 border border-dashed border-bh-border rounded-xl p-6 text-center">
+            <div className="text-sm text-slate-400 border border-dashed border-bh-border rounded-xl p-6 text-center">
               No report yet. Blueprint sends one the next time it connects to a bridge.
             </div>
           ) : (
@@ -74,10 +74,10 @@ export default async function CapabilitiesPage({ searchParams }: { searchParams:
                       Bridge build <span className="font-mono text-gold-light">{m.latest.bridge_build}</span>
                       {m.latest.revit_version ? ' · Revit ' + m.latest.revit_version : ''}
                     </div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-[11px] text-slate-400">
                       Last confirmed {ago(m.latest.reported_at)} ({fmtDateTime(m.latest.reported_at, tz)})
                     </div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-[11px] text-slate-400">
                       On this build since {fmtDate(m.latest.first_reported_at, tz)}
                       {m.previousBuild ? ' · before that: ' + m.previousBuild : ''}
                     </div>
@@ -97,7 +97,7 @@ export default async function CapabilitiesPage({ searchParams }: { searchParams:
             </div>
           )}
           {builds.length === 1 && machines.length > 1 && uneven.length === 0 && (
-            <div className="text-xs text-slate-500">Every machine is on the same build with the same commands.</div>
+            <div className="text-xs text-slate-400">Every machine is on the same build with the same commands.</div>
           )}
         </section>
 
@@ -106,7 +106,7 @@ export default async function CapabilitiesPage({ searchParams }: { searchParams:
           <section className="space-y-3">
             <div>
               <h2 className="section-title">Commands</h2>
-              <p className="text-xs text-slate-500 mt-1">
+              <p className="text-xs text-slate-400 mt-1">
                 Grouped by what they do. <span className="text-emerald-400">proven</span> = run on a live model and
                 checked. No mark = the bridge lists it, but Blueprint has not proven it yet.
               </p>
@@ -136,7 +136,7 @@ export default async function CapabilitiesPage({ searchParams }: { searchParams:
                 <details key={group} className="px-4 py-2.5">
                   <summary className="cursor-pointer text-sm text-slate-200 hover:text-gold-light">
                     <span className="font-mono">{group}</span>
-                    <span className="ml-2 text-[11px] text-slate-500">
+                    <span className="ml-2 text-[11px] text-slate-400">
                       {rows.some((r) => r.proven) ? (rows.every((r) => r.proven) ? 'all proven' : 'some proven') : 'none proven yet'}
                       {rows.some((r) => r.missingOn.length) ? ' · differs between machines' : ''}
                       {rows.some((r) => r.mark) ? ' · ' + rows.filter((r) => r.mark).length + ' ' + (rows.filter((r) => r.mark).length === 1 ? 'does' : 'do') + ' not act' : ''}
@@ -157,15 +157,15 @@ export default async function CapabilitiesPage({ searchParams }: { searchParams:
                           </span>
                         ) : null}
                         {c.missingOn.length > 0 && <span className="ml-2 text-amber-400">not on {c.missingOn.map(machineLabel).join(', ')}</span>}
-                        {c.proven?.note && <span className="ml-2 text-slate-500">{c.proven.note}</span>}
-                        {c.description && <span className="block text-slate-500">{c.description}</span>}
+                        {c.proven?.note && <span className="ml-2 text-slate-400">{c.proven.note}</span>}
+                        {c.description && <span className="block text-slate-400">{c.description}</span>}
                       </li>
                     ))}
                   </ul>
                 </details>
               ))}
             </div>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-slate-400">
               Anything not listed here does not exist on any machine, whatever a document says.
               {machines.some((m) => commandNames(m.latest).length === 0) ? ' One machine reported an empty list.' : ''}
             </p>
@@ -176,7 +176,7 @@ export default async function CapabilitiesPage({ searchParams }: { searchParams:
         <section id="gaps" className="space-y-3 scroll-mt-24">
           <div>
             <h2 className="section-title">Gap log — open ({open.length})</h2>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-slate-400 mt-1">
               Things that were needed and could not be done, with what was done instead. Only {names} can close one.
             </p>
           </div>
@@ -190,11 +190,11 @@ export default async function CapabilitiesPage({ searchParams }: { searchParams:
                 <div className="text-sm text-slate-300 whitespace-pre-wrap break-words">{g.detail}</div>
                 {g.workaround && (
                   <div className="text-xs text-slate-400 break-words">
-                    <span className="text-slate-500">Done instead: </span>
+                    <span className="text-slate-400">Done instead: </span>
                     {g.workaround}
                   </div>
                 )}
-                <div className="text-[11px] text-slate-500 break-words">
+                <div className="text-[11px] text-slate-400 break-words">
                   Logged by {proposer(g.proposed_by)} · {fmtDate(g.created_at, tz)}
                   {g.project_name ? ' · ' + g.project_name : ''}
                   {g.source_ref ? ' · ' + g.source_ref : ''}
@@ -210,7 +210,7 @@ export default async function CapabilitiesPage({ searchParams }: { searchParams:
             </div>
           ))}
           {open.length === 0 && (
-            <div className="text-sm text-slate-500 border border-dashed border-bh-border rounded-xl p-6 text-center">No open gap.</div>
+            <div className="text-sm text-slate-400 border border-dashed border-bh-border rounded-xl p-6 text-center">No open gap.</div>
           )}
 
           <details>
@@ -225,7 +225,7 @@ export default async function CapabilitiesPage({ searchParams }: { searchParams:
 
           {closed.length > 0 && (
             <details>
-              <summary className="cursor-pointer text-xs text-slate-500 hover:text-gold-light">Closed ({closed.length})</summary>
+              <summary className="cursor-pointer text-xs text-slate-400 hover:text-gold-light">Closed ({closed.length})</summary>
               <div className="card divide-y divide-slate-800/60 mt-2">
                 {closed.map((g) => (
                   <div key={g.id} id={'g-' + g.id} className="px-4 py-3 scroll-mt-24">
@@ -233,14 +233,14 @@ export default async function CapabilitiesPage({ searchParams }: { searchParams:
                       <div className="min-w-0 text-sm text-slate-400 break-words">{g.title}</div>
                       <Pill tone="neutral">closed</Pill>
                     </div>
-                    <div className="text-[11px] text-slate-500 mt-1 break-words">
+                    <div className="text-[11px] text-slate-400 mt-1 break-words">
                       Closed by {whoLabel(g.closed_by_email, approvers)} · {fmtDate(g.closed_at, tz)}
                       {g.close_note ? ' · “' + g.close_note + '”' : ''}
                     </div>
                     {isApprover && (
                       <form action={reopenGap} className="mt-1">
                         <input type="hidden" name="gap_id" value={g.id} />
-                        <button className="text-[11px] text-slate-500 underline hover:text-gold-light">Reopen</button>
+                        <button className="text-[11px] text-slate-400 underline hover:text-gold-light">Reopen</button>
                       </form>
                     )}
                   </div>

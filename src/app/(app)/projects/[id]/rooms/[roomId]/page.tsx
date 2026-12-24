@@ -177,13 +177,13 @@ function LineEditor({ d, projectId, roomId, cancelHref, kinds }: { d: Decision; 
           <input type="hidden" name="project_id" value={projectId} />
           <input type="hidden" name="room_id" value={roomId} />
           <input type="hidden" name="decision_id" value={d.id} />
-          <label className="text-[11px] text-slate-500">
+          <label className="text-[11px] text-slate-400">
             Kind of work for this line{suggested ? ' — suggested, not saved until you save' : ''}
             <span className="block mt-1">
               <KindSelect kinds={kinds} value={d.kind || suggested} />
             </span>
           </label>
-          <label className="text-[11px] text-slate-500">
+          <label className="text-[11px] text-slate-400">
             Numbers, as name: value pairs — optional
             <input
               name="params"
@@ -199,7 +199,7 @@ function LineEditor({ d, projectId, roomId, cancelHref, kinds }: { d: Decision; 
         <input type="hidden" name="project_id" value={projectId} />
         <input type="hidden" name="room_id" value={roomId} />
         <input type="hidden" name="decision_id" value={d.id} />
-        <label className="sm:col-span-2 text-[11px] text-slate-500">
+        <label className="sm:col-span-2 text-[11px] text-slate-400">
           New wording for this line
           <textarea name="value" required rows={2} defaultValue={d.value} className="field mt-1" />
         </label>
@@ -216,8 +216,8 @@ function LineEditor({ d, projectId, roomId, cancelHref, kinds }: { d: Decision; 
         <input name="meeting_date" type="date" className="field" aria-label="Meeting date" />
         <div className="flex flex-wrap items-center gap-3 self-center">
           <button className="btn-primary-sm">Save — replaces this line only</button>
-          {d.kind && <span className="text-[11px] text-slate-500">The kind of work is kept; its numbers are cleared.</span>}
-          <Link href={cancelHref} className="text-[11px] text-slate-500 hover:text-gold-light">
+          {d.kind && <span className="text-[11px] text-slate-400">The kind of work is kept; its numbers are cleared.</span>}
+          <Link href={cancelHref} className="text-[11px] text-slate-400 hover:text-gold-light">
             Cancel
           </Link>
         </div>
@@ -227,7 +227,7 @@ function LineEditor({ d, projectId, roomId, cancelHref, kinds }: { d: Decision; 
         <input type="hidden" name="room_id" value={roomId} />
         <input type="hidden" name="decision_id" value={d.id} />
         <button className="btn-secondary-sm">Remove this line</button>
-        <span className="text-[11px] text-slate-500">It stays listed, crossed out, and can be put back.</span>
+        <span className="text-[11px] text-slate-400">It stays listed, crossed out, and can be put back.</span>
       </form>
     </div>
   )
@@ -459,7 +459,7 @@ export default async function RoomPage({
                     }
                     className={
                       'px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider transition-colors ' +
-                      (room.review_state === s ? 'bg-gold text-slate-950' : 'bg-bh-card text-slate-500 hover:text-white')
+                      (room.review_state === s ? 'bg-gold text-slate-950' : 'bg-bh-card text-slate-400 hover:text-white')
                     }
                   >
                     {s.replace('_', ' ')}
@@ -489,7 +489,7 @@ export default async function RoomPage({
                   }
                 >
                   {t.label}
-                  <span className={'ml-1.5 font-normal ' + (view === t.key ? 'text-slate-800' : 'text-slate-500')}>
+                  <span className={'ml-1.5 font-normal ' + (view === t.key ? 'text-slate-800' : 'text-slate-400')}>
                     {t.note}
                   </span>
                 </Link>
@@ -503,8 +503,8 @@ export default async function RoomPage({
               </Link>
             </div>
             {modelBits.length > 0 && (
-              <div className="text-[11px] text-slate-500 truncate" title="What exists in the model now (from the intake scan)">
-                <span className="text-slate-500">In the model now: </span>
+              <div className="text-[11px] text-slate-400 truncate" title="What exists in the model now (from the intake scan)">
+                <span className="text-slate-400">In the model now: </span>
                 {modelBits.join(' · ')}
               </div>
             )}
@@ -523,7 +523,7 @@ export default async function RoomPage({
                 <section id="typing" className="scroll-mt-32 space-y-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                     <h2 className="section-title">For the typed contract</h2>
-                    <span className="text-[11px] text-slate-500">
+                    <span className="text-[11px] text-slate-400">
                       {roomTyped && untypedLines + untypedNotes === 0
                         ? 'Nothing missing in this room'
                         : [
@@ -536,12 +536,12 @@ export default async function RoomPage({
                     </span>
                   </div>
                   {isHouse ? (
-                    <p className="text-xs text-slate-500">House-level lines only need a kind of work each. This section is not a room, so it has no role.</p>
+                    <p className="text-xs text-slate-400">House-level lines only need a kind of work each. This section is not a room, so it has no role.</p>
                   ) : (
                     <form action={setRoomTyping} className="card p-4 grid gap-4 sm:grid-cols-3 text-sm">
                       <input type="hidden" name="project_id" value={id} />
                       <input type="hidden" name="room_id" value={roomId} />
-                      <label className="text-[11px] text-slate-500">
+                      <label className="text-[11px] text-slate-400">
                         What this room is{roleGuess ? ' — suggested from its name, not saved yet' : ''}
                         <select name="role" defaultValue={room.role || roleGuess || ''} className="field mt-1">
                           <option value="">not chosen</option>
@@ -552,22 +552,22 @@ export default async function RoomPage({
                           ))}
                         </select>
                       </label>
-                      <label className="text-[11px] text-slate-500">
+                      <label className="text-[11px] text-slate-400">
                         Gets 2D drawings before it is built{room.needs_2d == null ? ' — suggested, not saved yet' : ''}
                         <select name="needs_2d" defaultValue={room.needs_2d == null ? (needs2dGuess ? 'yes' : 'no') : room.needs_2d ? 'yes' : 'no'} className="field mt-1">
                           <option value="yes">Yes — draw it first</option>
                           <option value="no">No — build from the decisions and defaults</option>
                         </select>
                       </label>
-                      <label className="flex items-start gap-2 text-[11px] text-slate-500 self-end">
+                      <label className="flex items-start gap-2 text-[11px] text-slate-400 self-end">
                         <input type="checkbox" name="shell_changed" defaultChecked={!!room.shell_changed} className="mt-0.5" />
                         <span>A decision moves this room&apos;s walls or changes its size (its drawings are made on the new shape)</span>
                       </label>
-                      <label className="text-[11px] text-slate-500">
+                      <label className="text-[11px] text-slate-400">
                         Level{room.level ? '' : scanLevel ? ' — from the model scan' : ' — not known yet'}
                         <input name="level" defaultValue={room.level || scanLevel} placeholder="e.g. Level 1.0" className="field mt-1" />
                       </label>
-                      <label className="text-[11px] text-slate-500 sm:col-span-2">
+                      <label className="text-[11px] text-slate-400 sm:col-span-2">
                         Interior sheet group{sheetGroupGuess ? ' — suggested from what the room is, not saved yet' : ''}
                         <input name="sheet_group" list="sheet-groups" defaultValue={room.sheet_group ?? sheetGroupGuess ?? ''} placeholder="empty = no interior sheet for this room" className="field mt-1" />
                         <datalist id="sheet-groups">
@@ -579,7 +579,7 @@ export default async function RoomPage({
                       </label>
                       <div className="sm:col-span-3 flex flex-wrap items-center gap-3">
                         <button className="btn-secondary-sm">{roomTyped ? 'Save' : 'Save for this room'}</button>
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-[11px] text-slate-400">
                           {roomTyped
                             ? 'Saved: ' + roleLabel(room.role || '') + ' · ' + (room.needs_2d ? '2D drawings first' : 'no 2D drawings') + (room.shell_changed ? ' · shape changes' : '') + (room.level ? ' · ' + room.level : '') + (room.sheet_group ? ' · sheet group ' + room.sheet_group : room.sheet_group === '' ? ' · no interior sheet' : '')
                             : 'Nothing is saved until you press Save. Marking the room confirmed saves the 2D answer suggested here; a changed dropdown needs Save.'}
@@ -596,7 +596,7 @@ export default async function RoomPage({
                 <section id="specs" className="scroll-mt-32 space-y-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                     <h2 className="section-title">Build specs</h2>
-                    <span className="text-[11px] text-slate-500">
+                    <span className="text-[11px] text-slate-400">
                       {specsConfirmed ? 'confirmed — the build basis for sections, details, materials and energy' : specFieldsSet + ' of ' + SPEC_FIELDS.length + ' fields set · unconfirmed'}
                     </span>
                   </div>
@@ -607,7 +607,7 @@ export default async function RoomPage({
                           <input type="hidden" name="project_id" value={id} />
                           <input type="hidden" name="room_id" value={roomId} />
                           <input type="hidden" name="key" value={f.key} />
-                          <label className="text-[11px] text-slate-500 flex-1">
+                          <label className="text-[11px] text-slate-400 flex-1">
                             {f.label}
                             <input name="value" defaultValue={specValues.get(f.key) || ''} placeholder={f.placeholder} className="field mt-1" />
                           </label>
@@ -617,7 +617,7 @@ export default async function RoomPage({
                     </div>
                     {specPackage ? (
                       <details className="border-t border-bh-border pt-3">
-                        <summary className="cursor-pointer select-none text-[11px] text-slate-500">
+                        <summary className="cursor-pointer select-none text-[11px] text-slate-400">
                           Full construction package — verbatim ({(specPackage.length / 1024).toFixed(1)} KB) · rides the contract as house.build_specs.fields.package · sections, details, materials and energy workers get this whole text
                         </summary>
                         <pre className="mt-2 max-h-[32rem] overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-bh-border bg-bh-black/40 p-3 text-[11px] leading-relaxed text-slate-300">{specPackage}</pre>
@@ -629,7 +629,7 @@ export default async function RoomPage({
                       <button className="btn-primary-sm" disabled={specFieldsSet === 0}>
                         {specsConfirmed ? 'Re-confirm after changes' : 'Confirm the spec block'}
                       </button>
-                      <span className="text-[11px] text-slate-500">
+                      <span className="text-[11px] text-slate-400">
                         {specsConfirmed
                           ? 'Confirmed. Any field change un-confirms it — the confirm never outlives what it confirmed.'
                           : 'Saving a field un-confirms. Confirm once — sections, details, materials and energy build from this block.'}
@@ -645,7 +645,7 @@ export default async function RoomPage({
               <section id="intent-image" className="scroll-mt-32 space-y-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <h2 className="section-title">Current 2D intent</h2>
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[11px] text-slate-400">
                     {canvasSheet
                       ? [
                           canvasSheet.roomVersion || '',
@@ -662,12 +662,12 @@ export default async function RoomPage({
                   <a href={'/projects/' + id + '/canvas'} className="block card p-2 hover:border-gold/40 transition-colors">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={sheetProxyUrl(canvasSheet.sheetFile)} alt={'Latest canvas sheet for ' + room.name} className="w-full rounded-md" draggable={false} />
-                    <span className="block text-[11px] text-slate-500 pt-1.5 px-1">
+                    <span className="block text-[11px] text-slate-400 pt-1.5 px-1">
                       The latest sheet — always current on this card; past versions never mix in. Click to open the studio.
                     </span>
                   </a>
                 ) : (
-                  <p className="card p-4 text-xs text-slate-500">
+                  <p className="card p-4 text-xs text-slate-400">
                     {engineDown
                       ? 'The canvas engine could not be reached — this card shows the sheet again as soon as it is back.'
                       : 'No canvas sheet for this room yet — draw it in the Canvas tab and it appears here automatically.'}
@@ -679,17 +679,17 @@ export default async function RoomPage({
               <section id="pack" className="scroll-mt-32 space-y-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <h2 className="section-title">Worker context pack</h2>
-                  <span className="text-[11px] text-slate-500">what this {isHouse ? 'house build' : 'room\u2019s'} worker reads · attached at Lock &amp; Emit</span>
+                  <span className="text-[11px] text-slate-400">what this {isHouse ? 'house build' : 'room\u2019s'} worker reads · attached at Lock &amp; Emit</span>
                 </div>
                 <div className="card p-4 space-y-3 text-sm">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs text-slate-500">Builds on</span>
+                    <span className="text-xs text-slate-400">Builds on</span>
                     <span className="px-2 py-0.5 rounded-md bg-gold/15 border border-gold/30 text-gold-light text-[11px] font-semibold">{WORKER_MODEL_DEFAULT}</span>
-                    <span className="text-[11px] text-slate-500">pinned in the contract — the runner must use this model (anthropic every time for now)</span>
+                    <span className="text-[11px] text-slate-400">pinned in the contract — the runner must use this model (anthropic every time for now)</span>
                   </div>
                   {!isHouse && (
                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="text-slate-500">This room:</span>
+                      <span className="text-slate-400">This room:</span>
                       {room.needs_2d === false ? (
                         <span className="px-2 py-0.5 rounded-md bg-bh-card border border-bh-border text-slate-300">open space — dimensioned on the plan, no interior sheet</span>
                       ) : room.sheet_group ? (
@@ -698,7 +698,7 @@ export default async function RoomPage({
                         <span className="px-2 py-0.5 rounded-md bg-bh-card border border-bh-border text-slate-300">{room.needs_2d === true ? 'interior sheet — group not set yet' : '2D answer not saved yet'}</span>
                       )}
                       {room.needs_2d === false && (
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-[11px] text-slate-400">
                           {hasModeledContent ? 'your call — this room has content, re-enable 2D if you want it modeled' : 'no modeled content (no casework, fixtures, decisions or inspo found) — not a miss' }
                         </span>
                       )}
@@ -707,7 +707,7 @@ export default async function RoomPage({
                   <div className="divide-y divide-bh-border">
                     {domainSlugs.length > 0 && (
                       <div className="pt-1.5 pb-1.5">
-                        <div className="text-[10px] uppercase tracking-wide text-slate-500 mb-1">Domain layer — shared by every interior worker</div>
+                        <div className="text-[10px] uppercase tracking-wide text-slate-400 mb-1">Domain layer — shared by every interior worker</div>
                         <div className="divide-y divide-bh-border">
                           {domainSlugs.map((s) => {
                             const d = packBySlug.get(s)
@@ -718,32 +718,32 @@ export default async function RoomPage({
                                   d ? (
                                     <span className="text-[11px] text-gold-light/80">learnings v{d.version}</span>
                                   ) : (
-                                    <span className="text-[11px] text-slate-500">not compiled yet — Learnings tab</span>
+                                    <span className="text-[11px] text-slate-400">not compiled yet — Learnings tab</span>
                                   )
                                 ) : d?.version != null ? (
                                   <span className="text-[11px] text-gold-light/80">v{d.version}</span>
                                 ) : (
                                   <span className="text-[11px] text-amber-500/80">not in library</span>
                                 )}
-                                <span className="text-[11px] text-slate-500 font-mono">{s}</span>
+                                <span className="text-[11px] text-slate-400 font-mono">{s}</span>
                               </div>
                             )
                           })}
                         </div>
                       </div>
                     )}
-                    <div className="text-[10px] uppercase tracking-wide text-slate-500 pt-1">Global layer — every worker</div>
+                    <div className="text-[10px] uppercase tracking-wide text-slate-400 pt-1">Global layer — every worker</div>
                     {packDocs.map((d) => (
                       <div key={d.slug} className="py-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
                         <span className="text-slate-200 text-xs font-medium flex-1 min-w-[180px] break-words">{d.title || d.slug}</span>
-                        <span className="text-[11px] text-slate-500">{d.category || 'standard'}</span>
-                        {d.version != null ? <span className="text-[11px] text-gold-light/80">v{d.version}</span> : <span className="text-[11px] text-slate-500">not in library</span>}
-                        <span className="text-[11px] text-slate-500 font-mono">{d.slug}</span>
+                        <span className="text-[11px] text-slate-400">{d.category || 'standard'}</span>
+                        {d.version != null ? <span className="text-[11px] text-gold-light/80">v{d.version}</span> : <span className="text-[11px] text-slate-400">not in library</span>}
+                        <span className="text-[11px] text-slate-400 font-mono">{d.slug}</span>
                       </div>
                     ))}
                   </div>
                   {!isHouse && !roomFile && room.role ? (
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-[11px] text-slate-400">
                       No room-specific file for {roleLabel(room.role)} yet — the pack carries the project standards only. When a room file for
                       this role is added to the standards library, it attaches here automatically.
                     </p>
@@ -758,7 +758,7 @@ export default async function RoomPage({
               <section id="decisions" className="scroll-mt-32 space-y-4">
                 <div>
                   <h2 className="section-title">What gets built here</h2>
-                  <p className="text-xs text-slate-500 mt-1">
+                  <p className="text-xs text-slate-400 mt-1">
                     {activeCount} decided · {openDefaults.length} built from defaults. Each line is changed or removed on
                     its own.
                   </p>
@@ -777,7 +777,7 @@ export default async function RoomPage({
                             Every line is changed or removed on its own. */}
                         <div className="flex items-start justify-between gap-x-4">
                           <span className="font-mono text-xs text-gold-light/80 min-w-0 break-words">{topic}</span>
-                          <span className="flex items-center gap-2 shrink-0 text-[11px] text-slate-500">
+                          <span className="flex items-center gap-2 shrink-0 text-[11px] text-slate-400">
                             {active.length > 1 ? active.length + ' lines' : null}
                             {active.length ? <Pill tone="green">decided</Pill> : <Pill tone="outline">all removed</Pill>}
                           </span>
@@ -788,7 +788,7 @@ export default async function RoomPage({
                               <div className="flex items-start justify-between gap-x-3">
                                 <div className="min-w-0">
                                   <div className="text-sm text-slate-100 break-words">{d.value}</div>
-                                  <div className="text-[11px] text-slate-500 break-words">
+                                  <div className="text-[11px] text-slate-400 break-words">
                                     {SOURCE_LABEL[d.source] || d.source}
                                     {d.source_ref ? ' · ' + d.source_ref : ''}
                                     {d.meeting_date ? ' · ' + d.meeting_date : ''}
@@ -800,7 +800,7 @@ export default async function RoomPage({
                                     ) : null}
                                   </div>
                                   {kinds.length > 0 && (
-                                    <div className={'text-[11px] break-words ' + (d.kind ? 'text-slate-500' : 'text-amber-400/80')}>
+                                    <div className={'text-[11px] break-words ' + (d.kind ? 'text-slate-400' : 'text-amber-400/80')}>
                                       {d.kind ? typedAs(d.kind) : 'no kind of work yet'}
                                     </div>
                                   )}
@@ -808,14 +808,14 @@ export default async function RoomPage({
                                 {editId !== d.id && (
                                   <Link
                                     href={here + '?view=decide&edit=' + d.id + '#d-' + d.id}
-                                    className="shrink-0 text-[11px] text-slate-500 hover:text-gold-light"
+                                    className="shrink-0 text-[11px] text-slate-400 hover:text-gold-light"
                                   >
                                     Change
                                   </Link>
                                 )}
                               </div>
                               {(replacedBy.get(d.id) || []).map((old) => (
-                                <div key={old.id} className="text-xs text-slate-500 mt-1 break-words">
+                                <div key={old.id} className="text-xs text-slate-400 mt-1 break-words">
                                   <span className="line-through">{old.value}</span>
                                   <span className="ml-2">
                                     (replaced · {old.meeting_date || 'earlier'} · {SOURCE_LABEL[old.source] || old.source})
@@ -832,7 +832,7 @@ export default async function RoomPage({
                           <div
                             key={d.id}
                             id={'d-' + d.id}
-                            className="mt-2 flex items-start justify-between gap-x-3 text-xs text-slate-500 scroll-mt-36"
+                            className="mt-2 flex items-start justify-between gap-x-3 text-xs text-slate-400 scroll-mt-36"
                           >
                             <div className="min-w-0 break-words">
                               <span className="line-through">{d.value}</span>
@@ -842,12 +842,12 @@ export default async function RoomPage({
                               <input type="hidden" name="project_id" value={id} />
                               <input type="hidden" name="room_id" value={roomId} />
                               <input type="hidden" name="decision_id" value={d.id} />
-                              <button className="text-[11px] text-slate-500 underline hover:text-gold-light">Put back</button>
+                              <button className="text-[11px] text-slate-400 underline hover:text-gold-light">Put back</button>
                             </form>
                           </div>
                         ))}
                         {stranded.map((d) => (
-                          <div key={d.id} className="text-xs text-slate-500 mt-1 break-words">
+                          <div key={d.id} className="text-xs text-slate-400 mt-1 break-words">
                             <span className="line-through">{d.value}</span>
                             <span className="ml-2">
                               (earlier wording · {d.meeting_date || 'earlier'} · {SOURCE_LABEL[d.source] || d.source})
@@ -867,12 +867,12 @@ export default async function RoomPage({
                                 <KindSelect kinds={kinds} value={suggestKind(topic, active.find((d) => !d.kind)?.value || '')} />
                               </span>
                               <button className="btn-secondary-sm">Save for these lines</button>
-                              <span className="text-[11px] text-slate-500">Suggested from the wording. Lines that already have a kind are left alone.</span>
+                              <span className="text-[11px] text-slate-400">Suggested from the wording. Lines that already have a kind are left alone.</span>
                             </form>
                           </details>
                         )}
                         <details className="mt-2">
-                          <summary className="cursor-pointer text-[11px] text-slate-500 hover:text-gold-light">
+                          <summary className="cursor-pointer text-[11px] text-slate-400 hover:text-gold-light">
                             Add a line to this topic
                           </summary>
                           <DecisionForm projectId={id} roomId={roomId} topic={topic} cta="Add line — nothing is replaced" kinds={kinds} />
@@ -885,20 +885,20 @@ export default async function RoomPage({
                     <div key={d.topic} className="px-4 py-3">
                       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
                         <div className="min-w-0">
-                          <span className="font-mono text-xs text-slate-500 mr-2">{d.topic}</span>
+                          <span className="font-mono text-xs text-slate-400 mr-2">{d.topic}</span>
                           <span className="text-sm text-slate-400">{d.value}</span>
                         </div>
                         <Pill tone="outline">default</Pill>
                       </div>
                       <details className="mt-1">
-                        <summary className="cursor-pointer text-[11px] text-slate-500 hover:text-gold-light">Override</summary>
+                        <summary className="cursor-pointer text-[11px] text-slate-400 hover:text-gold-light">Override</summary>
                         <DecisionForm projectId={id} roomId={roomId} topic={d.topic} cta="Save decision — overrides the default" kinds={kinds} />
                       </details>
                     </div>
                   ))}
 
                   {activeCount === 0 && openDefaults.length === 0 && (
-                    <div className="px-4 py-6 text-sm text-slate-500 text-center">Nothing recorded for this room yet.</div>
+                    <div className="px-4 py-6 text-sm text-slate-400 text-center">Nothing recorded for this room yet.</div>
                   )}
                 </div>
 
@@ -914,7 +914,7 @@ export default async function RoomPage({
               <section id="questions" className="scroll-mt-32 space-y-4">
                 <h2 className="section-title">
                   Open questions{' '}
-                  <span className="text-slate-500 normal-case tracking-normal font-normal">({unresolved.length} unanswered)</span>
+                  <span className="text-slate-400 normal-case tracking-normal font-normal">({unresolved.length} unanswered)</span>
                 </h2>
                 <div className="space-y-3">
                   {opens.map((q) => (
@@ -941,7 +941,7 @@ export default async function RoomPage({
                             <button className="btn-secondary">Answer</button>
                           </form>
                           {q.default_if_unanswered && (
-                            <form action={resolveOpen} className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                            <form action={resolveOpen} className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
                               <input type="hidden" name="project_id" value={id} />
                               <input type="hidden" name="room_id" value={roomId} />
                               <input type="hidden" name="id" value={q.id} />
@@ -955,7 +955,7 @@ export default async function RoomPage({
                     </div>
                   ))}
                   {!opens.length && (
-                    <div className="text-sm text-slate-500 border border-dashed border-bh-border rounded-xl p-4 text-center">
+                    <div className="text-sm text-slate-400 border border-dashed border-bh-border rounded-xl p-4 text-center">
                       No open questions for this room.
                     </div>
                   )}
@@ -985,11 +985,11 @@ export default async function RoomPage({
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <Pill tone="amber">{r.note_type.replace('_', ' ')}</Pill>
                         <span className="text-slate-200 min-w-0 break-words">{r.text}</span>
-                        {r.source_ref && <span className="text-xs text-slate-500 ml-auto shrink-0">{r.source_ref}</span>}
+                        {r.source_ref && <span className="text-xs text-slate-400 ml-auto shrink-0">{r.source_ref}</span>}
                       </div>
                       {kinds.length > 0 && (
                         <details className="mt-1">
-                          <summary className={'cursor-pointer text-[11px] hover:text-gold-light ' + (r.kind ? 'text-slate-500' : 'text-amber-400/80')}>
+                          <summary className={'cursor-pointer text-[11px] hover:text-gold-light ' + (r.kind ? 'text-slate-400' : 'text-amber-400/80')}>
                             {r.kind ? typedAs(r.kind) : 'no kind of work yet'}
                           </summary>
                           <form action={setRedlineKind} className="mt-2 flex flex-wrap items-center gap-3">
@@ -1006,7 +1006,7 @@ export default async function RoomPage({
                     </div>
                   ))}
                   {!redlines.length && (
-                    <div className="text-sm text-slate-500 border border-dashed border-bh-border rounded-xl p-4 text-center">
+                    <div className="text-sm text-slate-400 border border-dashed border-bh-border rounded-xl p-4 text-center">
                       No redline notes for this room.
                     </div>
                   )}
@@ -1034,7 +1034,7 @@ export default async function RoomPage({
               <section id="inspo" className="scroll-mt-32 space-y-4">
                 <div className="flex items-center justify-between">
                   <h2 className="section-title">
-                    Inspo <span className="text-slate-500">({images.length})</span>
+                    Inspo <span className="text-slate-400">({images.length})</span>
                   </h2>
                   <Link href={'/projects/' + id + '/images'} className="text-xs text-gold-light hover:text-gold">
                     Manage images →
@@ -1051,7 +1051,7 @@ export default async function RoomPage({
                   </div>
                 )}
                 {images.length > 0 && (
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-400">
                     Blueprint looks at these pictures when it draws this room in 2D, and uses the details listed under each one where the
                     decisions above leave the layout open. A decision always wins over a picture.
                   </p>
@@ -1064,13 +1064,13 @@ export default async function RoomPage({
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={inspoUrls.get(img.storage_path)} alt={img.notes || 'inspo'} className="w-full h-28 object-cover" />
                         ) : (
-                          <div className="h-28 flex items-center justify-center text-[11px] text-slate-500">image unavailable</div>
+                          <div className="h-28 flex items-center justify-center text-[11px] text-slate-400">image unavailable</div>
                         )}
-                        {img.notes && <div className="text-[11px] text-slate-500 px-2 py-1.5">{img.notes}</div>}
+                        {img.notes && <div className="text-[11px] text-slate-400 px-2 py-1.5">{img.notes}</div>}
                         <div className="px-2 pb-2 space-y-1.5">
                           {tidyLayoutDetails(img.layout_details).length ? (
                             <>
-                              <div className="text-[10px] uppercase tracking-wider text-slate-500">For the 2D drawing</div>
+                              <div className="text-[10px] uppercase tracking-wider text-slate-400">For the 2D drawing</div>
                               <ul className="list-disc pl-4 text-[11px] text-slate-300 space-y-0.5">
                                 {tidyLayoutDetails(img.layout_details).map((d) => (
                                   <li key={d}>{d}</li>
@@ -1078,7 +1078,7 @@ export default async function RoomPage({
                               </ul>
                             </>
                           ) : (
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[11px] text-slate-400">
                               {img.analyzed_at ? 'Nothing a floor plan can show was read from this picture.' : 'Not read for layout details yet.'}
                             </div>
                           )}
@@ -1086,7 +1086,7 @@ export default async function RoomPage({
                             <input type="hidden" name="image_id" value={img.id} />
                             <input type="hidden" name="project_id" value={id} />
                             <input type="hidden" name="room_id" value={roomId} />
-                            <button className="text-[11px] text-slate-500 hover:text-white transition-colors">
+                            <button className="text-[11px] text-slate-400 hover:text-white transition-colors">
                               ↻ {img.analyzed_at ? 'Read the picture again' : 'Read the picture'}
                             </button>
                           </form>
@@ -1095,7 +1095,7 @@ export default async function RoomPage({
                     ))}
                   </div>
                 ) : (
-                  <div className="text-sm text-slate-500 border border-dashed border-bh-border rounded-xl p-4 text-center">
+                  <div className="text-sm text-slate-400 border border-dashed border-bh-border rounded-xl p-4 text-center">
                     No inspo assigned to this room.
                   </div>
                 )}
@@ -1120,12 +1120,12 @@ export default async function RoomPage({
                   {is2dApproved ? (
                     <span className="text-xs text-violet-300">✓ This room is 2D approved (set from the canvas).</span>
                   ) : (
-                    <span className="text-xs text-slate-500">
+                    <span className="text-xs text-slate-400">
                       Approval status appears here once the room is ✓ approved in the canvas.
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] text-slate-500 leading-relaxed">
+                <p className="text-[11px] text-slate-400 leading-relaxed">
                   Earlier pushed drawings remain stored in the project&apos;s history; the old review cards are retired.
                 </p>
               </div>
@@ -1136,7 +1136,7 @@ export default async function RoomPage({
           <nav className="border-t border-bh-border pt-5 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div>
               {prev && (
-                <Link href={'/projects/' + id + '/rooms/' + prev.id + '?view=' + view} className="text-slate-500 hover:text-white">
+                <Link href={'/projects/' + id + '/rooms/' + prev.id + '?view=' + view} className="text-slate-400 hover:text-white">
                   ← {prev.section_code} {prev.name}
                 </Link>
               )}
@@ -1148,7 +1148,7 @@ export default async function RoomPage({
                 </Link>
               )}
               {next && (
-                <Link href={'/projects/' + id + '/rooms/' + next.id + '?view=' + view} className="text-slate-500 hover:text-white">
+                <Link href={'/projects/' + id + '/rooms/' + next.id + '?view=' + view} className="text-slate-400 hover:text-white">
                   {next.section_code} {next.name} →
                 </Link>
               )}

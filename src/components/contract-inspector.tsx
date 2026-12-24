@@ -94,7 +94,7 @@ export function ContractInspector({
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-bh-border/60">
         <div>
           <div className="flex items-center gap-2">
-            <span className="text-xs uppercase tracking-wide text-slate-500 font-mono">Contract Inspector</span>
+            <span className="text-xs uppercase tracking-wide text-slate-400 font-mono">Contract Inspector</span>
             <span className="text-xs font-mono px-2 py-0.5 rounded bg-slate-800 text-gold-light">
               v{version}
             </span>
@@ -216,7 +216,7 @@ export function ContractInspector({
             Standards pinned for this package at lock time:
           </div>
           {pinnedStandards.length === 0 ? (
-            <div className="text-xs text-slate-500 italic p-3 rounded bg-slate-900/50">No pinned standards for this selection.</div>
+            <div className="text-xs text-slate-400 italic p-3 rounded bg-slate-900/50">No pinned standards for this selection.</div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {pinnedStandards.map((std) => (
@@ -246,7 +246,7 @@ export function ContractInspector({
           </div>
 
           {Object.keys(itemsByRole).length === 0 ? (
-            <div className="text-xs text-slate-500 italic p-3 rounded bg-slate-900/50">No work items generated yet.</div>
+            <div className="text-xs text-slate-400 italic p-3 rounded bg-slate-900/50">No work items generated yet.</div>
           ) : (
             Object.entries(itemsByRole).map(([role, items]) => (
               <div key={role} className="space-y-1.5">
@@ -258,7 +258,7 @@ export function ContractInspector({
                   {items.map((item: any, idx: number) => (
                     <div key={idx} className="p-2 rounded bg-slate-900/60 border border-bh-border/40 text-xs flex flex-wrap items-center justify-between gap-2">
                       <div className="font-mono text-slate-200">
-                        <span className="text-slate-500 font-sans mr-2">[{item.kind}]</span>
+                        <span className="text-slate-400 font-sans mr-2">[{item.kind}]</span>
                         {item.family || item.label || 'Work Item'}
                       </div>
                       {item.target_view && (

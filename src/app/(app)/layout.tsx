@@ -32,7 +32,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/empower-mark.png" alt="Empower Building" className="h-9 w-auto" />
             <span className="leading-tight hidden lg:block">
-              <span className="block text-[9px] font-semibold uppercase tracking-[0.24em] text-slate-500">
+              <span className="block text-[9px] font-semibold uppercase tracking-[0.24em] text-slate-400">
                 Empower Building
               </span>
               <span className="block text-[17px] font-semibold text-white group-hover:text-gold-light transition-colors">
@@ -45,11 +45,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </div>
 
           <div className="order-2 flex items-center gap-1 sm:order-3 sm:gap-2 text-sm shrink-0">
-            <span className="text-xs text-slate-500 hidden md:block capitalize" title={email}>
+            <span className="text-xs text-slate-400 hidden md:block capitalize" title={email}>
               {name}
             </span>
             <form action={signOut}>
-              <button className="rounded-lg px-3 py-1.5 text-slate-500 hover:text-white transition-colors">
+              <button className="rounded-lg px-3 py-1.5 text-slate-400 hover:text-white transition-colors">
                 Sign out
               </button>
             </form>

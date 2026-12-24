@@ -37,7 +37,7 @@ function Row({ r, isApprover, tz, who }: { r: ModelRule; isApprover: boolean; tz
         <div className="min-w-0">
           <div className="text-sm text-slate-100 break-words">{r.description}</div>
           <div className="font-mono text-[11px] text-gold-light/80 break-all">{r.rule_key}</div>
-          <div className="text-[11px] text-slate-500 break-words">
+          <div className="text-[11px] text-slate-400 break-words">
             {kinds.length ? 'attached to: ' + kinds.join(', ') : 'attached to a build phase, not to a kind of work'}
             {' · '}
             <span className={r.checker_status === 'none' ? 'text-amber-400/80' : ''}>
@@ -65,7 +65,7 @@ function Row({ r, isApprover, tz, who }: { r: ModelRule; isApprover: boolean; tz
                   placeholder={n.value === null ? 'no value yet' : undefined}
                   className="field !w-24 !py-1 text-xs"
                 />
-                {n.unit && <span className="text-[11px] text-slate-500">{n.unit}</span>}
+                {n.unit && <span className="text-[11px] text-slate-400">{n.unit}</span>}
                 <button className="btn-secondary-sm">Save number</button>
               </form>
             ) : n.value === null ? (
@@ -83,7 +83,7 @@ function Row({ r, isApprover, tz, who }: { r: ModelRule; isApprover: boolean; tz
             .map((n) => ({ n, note: numberSource(r.params, n.key) }))
             .filter((x) => x.note)
             .map(({ n, note }) => (
-              <div key={'src-' + n.key} className={'text-[11px] break-words mt-1 ' + (note!.startsWith(UNREVIEWED) ? 'text-amber-400/80' : 'text-slate-500')}>
+              <div key={'src-' + n.key} className={'text-[11px] break-words mt-1 ' + (note!.startsWith(UNREVIEWED) ? 'text-amber-400/80' : 'text-slate-400')}>
                 {n.label}: {note}
               </div>
             ))}
@@ -137,7 +137,7 @@ function Row({ r, isApprover, tz, who }: { r: ModelRule; isApprover: boolean; tz
                       {c.department}: {c.rgb.join('/')}
                     </div>
                   )}
-                  <div className={'text-[11px] break-words ' + (c.source ? 'text-slate-500' : 'text-amber-400/80')}>
+                  <div className={'text-[11px] break-words ' + (c.source ? 'text-slate-400' : 'text-amber-400/80')}>
                     {c.source || 'No source is recorded for this colour.'}
                   </div>
                 </div>
@@ -169,7 +169,7 @@ function Row({ r, isApprover, tz, who }: { r: ModelRule; isApprover: boolean; tz
                   ) : (
                     <div className="text-[11px] text-slate-300 font-mono break-all">{f.folder}</div>
                   )}
-                  <div className={'text-[11px] break-words ' + (f.source ? 'text-slate-500' : 'text-amber-400/80')}>
+                  <div className={'text-[11px] break-words ' + (f.source ? 'text-slate-400' : 'text-amber-400/80')}>
                     {f.source || 'No source is recorded for this folder.'}
                   </div>
                 </div>
@@ -209,7 +209,7 @@ function Row({ r, isApprover, tz, who }: { r: ModelRule; isApprover: boolean; tz
                   ) : (
                     <div className="text-[11px] text-slate-300 font-mono break-all">{x.value}</div>
                   )}
-                  <div className={'text-[11px] break-words ' + (x.source && !x.source.startsWith(UNREVIEWED) ? 'text-slate-500' : 'text-amber-400/80')}>
+                  <div className={'text-[11px] break-words ' + (x.source && !x.source.startsWith(UNREVIEWED) ? 'text-slate-400' : 'text-amber-400/80')}>
                     {x.source || 'No source is recorded for this ' + l.spec.one + '.'}
                   </div>
                 </div>
@@ -241,7 +241,7 @@ function Row({ r, isApprover, tz, who }: { r: ModelRule; isApprover: boolean; tz
                 ) : (
                   <div className="text-[11px] text-slate-300 break-words">“{t.value}”</div>
                 )}
-                <div className={'text-[11px] break-words ' + (t.source ? 'text-slate-500' : 'text-amber-400/80')}>
+                <div className={'text-[11px] break-words ' + (t.source ? 'text-slate-400' : 'text-amber-400/80')}>
                   {t.source || 'No source is recorded for these words.'}
                 </div>
               </div>
@@ -280,7 +280,7 @@ function Row({ r, isApprover, tz, who }: { r: ModelRule; isApprover: boolean; tz
                       {x.accents.length ? ' · accents allowed: ' + x.accents.join(', ') : ' · no accent allowed'}
                     </div>
                   )}
-                  <div className={'text-[11px] break-words ' + (x.source && !x.source.startsWith(UNREVIEWED) ? 'text-slate-500' : 'text-amber-400/80')}>
+                  <div className={'text-[11px] break-words ' + (x.source && !x.source.startsWith(UNREVIEWED) ? 'text-slate-400' : 'text-amber-400/80')}>
                     {x.source || 'No source is recorded for this role.'}
                   </div>
                 </div>
@@ -289,7 +289,7 @@ function Row({ r, isApprover, tz, who }: { r: ModelRule; isApprover: boolean; tz
             </div>
           )}
           {(r.params_at || numbers.some((n) => n.value !== null) || (palette && palette.length > 0) || (folders && folders.length > 0) || listed || texts.length > 0 || (roles && roles.length > 0)) && (
-            <div className="text-[11px] text-slate-500 break-words">
+            <div className="text-[11px] text-slate-400 break-words">
               {r.params_at
                 ? (palette ? 'colour set by ' : folders ? 'folder list changed by ' : listed ? 'list changed by ' : roles ? 'role changed by ' : texts.length ? 'words changed by ' : 'number set by ') +
                   who(r.params_by) +
@@ -309,7 +309,7 @@ function Row({ r, isApprover, tz, who }: { r: ModelRule; isApprover: boolean; tz
             </div>
           )}
           {r.decided_at && (
-            <div className="text-[11px] text-slate-500 break-words">
+            <div className="text-[11px] text-slate-400 break-words">
               {r.status} by {who(r.decided_by_email)} · {fmtDate(r.decided_at, tz)}
               {r.decision_note ? ' — “' + r.decision_note + '”' : ''}
             </div>
@@ -317,7 +317,7 @@ function Row({ r, isApprover, tz, who }: { r: ModelRule; isApprover: boolean; tz
           {/* a check put back to proposed because its meaning changed: nobody has decided on it, the note says why it is here */}
           {!r.decided_at && r.decision_note && <div className="text-[11px] text-amber-400/80 break-words mt-1">{r.decision_note}</div>}
           {/* a wording edit that kept the acceptance: what changed */}
-          {r.change_note && <div className="text-[11px] text-slate-500 break-words mt-1">Last edit: {r.change_note}</div>}
+          {r.change_note && <div className="text-[11px] text-slate-400 break-words mt-1">Last edit: {r.change_note}</div>}
         </div>
         {isApprover && (
           <form action={decideModelRule} className="flex flex-wrap items-center gap-2 shrink-0">
@@ -381,12 +381,12 @@ export default async function ModelChecksPage({ searchParams }: { searchParams: 
             These are checked on the built model at the end of each build phase. {accepted.length} accepted · {proposed.length} to accept ·{' '}
             {retired.length} retired.
           </p>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-400">
             {isApprover ? 'You can accept, dismiss or retire a check.' : 'Only ' + names + ' can accept or retire a check.'} Only accepted checks
             are attached to work items in the typed contract. {noChecker} of the checks listed have no checker written yet: until one is
             written, the check is a name and proves nothing.
           </p>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-400">
             Where a check carries a number, such as a tolerance, {isApprover ? 'you can change it here' : names + ' can change it here'}. Blueprint is
             told, and a work order compiled with the old number has to be compiled again. The same goes for the room colours on the palette
             check, the texture folders and the material roles on the material checks, and the words of the site plan note. It also goes for
@@ -401,26 +401,26 @@ export default async function ModelChecksPage({ searchParams }: { searchParams: 
 
         <section className="space-y-3">
           <h2 className="section-title">
-            To accept <span className="text-slate-500 normal-case tracking-normal font-normal">({proposed.length})</span>
+            To accept <span className="text-slate-400 normal-case tracking-normal font-normal">({proposed.length})</span>
           </h2>
           <div className="card divide-y divide-slate-800/60">
             {proposed.map((r) => (
               <Row key={r.id} r={r} isApprover={isApprover} tz={tz} who={who} />
             ))}
-            {!proposed.length && <div className="px-4 py-6 text-sm text-slate-500 text-center">Nothing waiting.</div>}
+            {!proposed.length && <div className="px-4 py-6 text-sm text-slate-400 text-center">Nothing waiting.</div>}
           </div>
         </section>
 
         <section className="space-y-3">
           <h2 className="section-title">
-            Accepted <span className="text-slate-500 normal-case tracking-normal font-normal">({accepted.length})</span>
+            Accepted <span className="text-slate-400 normal-case tracking-normal font-normal">({accepted.length})</span>
           </h2>
           <div className="card divide-y divide-slate-800/60">
             {accepted.map((r) => (
               <Row key={r.id} r={r} isApprover={isApprover} tz={tz} who={who} />
             ))}
             {!accepted.length && (
-              <div className="px-4 py-6 text-sm text-slate-500 text-center">
+              <div className="px-4 py-6 text-sm text-slate-400 text-center">
                 No check is accepted yet, so no work item carries one. <Pill tone="outline">nothing in force</Pill>
               </div>
             )}
@@ -430,7 +430,7 @@ export default async function ModelChecksPage({ searchParams }: { searchParams: 
         {retired.length > 0 && (
           <section className="space-y-3">
             <h2 className="section-title">
-              Retired or dismissed <span className="text-slate-500 normal-case tracking-normal font-normal">({retired.length})</span>
+              Retired or dismissed <span className="text-slate-400 normal-case tracking-normal font-normal">({retired.length})</span>
             </h2>
             <div className="card divide-y divide-slate-800/60">
               {retired.map((r) => (

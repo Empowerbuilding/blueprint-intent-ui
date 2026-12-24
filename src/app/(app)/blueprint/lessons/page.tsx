@@ -25,7 +25,7 @@ import { Pill } from '@/components/pill'
 function Meta({ l, approvers, tz }: { l: Lesson; approvers: Approver[]; tz: string }) {
   const day = (iso: string | null) => fmtDate(iso, tz)
   return (
-    <div className="text-[11px] text-slate-500 break-words">
+    <div className="text-[11px] text-slate-400 break-words">
       Proposed by {proposerLabel(l, approvers)} · {day(l.created_at)}
       {l.project_name ? ' · ' + l.project_name : ''}
       {l.source_ref ? ' · ' + l.source_ref : ''}
@@ -63,7 +63,7 @@ export default async function LessonsPage({ searchParams }: { searchParams: Prom
           Lessons are accepted automatically: what {names} teach, and what Blueprint finds itself (marked &ldquo;own
           finding&rdquo;, not reviewed by a person). Nothing waits for a click. Only {names} can retire a lesson. Blueprint
           works from the accepted list and nothing else.
-          {!isApprover && <span className="block mt-1 text-slate-500">You are signed in without approval rights, so this page is read-only for decisions.</span>}
+          {!isApprover && <span className="block mt-1 text-slate-400">You are signed in without approval rights, so this page is read-only for decisions.</span>}
         </p>
 
         {err && <div className="bg-red-950/50 border border-red-900 rounded-xl p-4 text-sm text-red-300">{err}</div>}
@@ -81,12 +81,12 @@ export default async function LessonsPage({ searchParams }: { searchParams: Prom
                 </div>
                 {l.what_happened && (
                   <div>
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">What happened</div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">What happened</div>
                     <div className="text-sm text-slate-300 whitespace-pre-wrap break-words mt-0.5">{l.what_happened}</div>
                   </div>
                 )}
                 <div>
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     What Blueprint would do from now on
                   </div>
                   <div className="text-sm text-slate-100 whitespace-pre-wrap break-words mt-0.5">{l.proposed_rule}</div>
@@ -98,7 +98,7 @@ export default async function LessonsPage({ searchParams }: { searchParams: Prom
                 <div className="border-t border-bh-border bg-bh-black/30 p-4 grid gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
                   <form action={acceptLesson} className="space-y-2">
                     <input type="hidden" name="lesson_id" value={l.id} />
-                    <label className="block text-[11px] text-slate-500">
+                    <label className="block text-[11px] text-slate-400">
                       Rule as accepted — reword it if you want
                       <textarea name="accepted_rule" required rows={3} defaultValue={l.proposed_rule} className="field mt-1" />
                     </label>
@@ -107,7 +107,7 @@ export default async function LessonsPage({ searchParams }: { searchParams: Prom
                   </form>
                   <form action={dismissLesson} className="space-y-2">
                     <input type="hidden" name="lesson_id" value={l.id} />
-                    <label className="block text-[11px] text-slate-500">
+                    <label className="block text-[11px] text-slate-400">
                       Or dismiss it — say why
                       <textarea name="decision_note" required rows={3} placeholder="Why this is not a rule to keep" className="field mt-1" />
                     </label>
@@ -115,7 +115,7 @@ export default async function LessonsPage({ searchParams }: { searchParams: Prom
                   </form>
                 </div>
               ) : (
-                <div className="border-t border-bh-border px-4 py-3 text-xs text-slate-500">Waiting on {names} to accept or dismiss.</div>
+                <div className="border-t border-bh-border px-4 py-3 text-xs text-slate-400">Waiting on {names} to accept or dismiss.</div>
               )}
             </div>
           ))}
@@ -135,7 +135,7 @@ export default async function LessonsPage({ searchParams }: { searchParams: Prom
                   ))}
                 </select>
                 <button className="btn-primary-sm">Add the lesson</button>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-[11px] text-slate-400">
                   {isApprover ? 'It is accepted at once.' : 'It waits for ' + names + '.'}
                 </span>
               </div>
@@ -147,7 +147,7 @@ export default async function LessonsPage({ searchParams }: { searchParams: Prom
         <section className="space-y-3">
           <div>
             <h2 className="section-title">Accepted ({accepted.length})</h2>
-            <p className="text-xs text-slate-500 mt-1">These are what Blueprint works from.</p>
+            <p className="text-xs text-slate-400 mt-1">These are what Blueprint works from.</p>
           </div>
           {accepted.length > 0 && (
             <div className="card divide-y divide-slate-800/60">
@@ -161,7 +161,7 @@ export default async function LessonsPage({ searchParams }: { searchParams: Prom
                     </span>
                   </div>
                   <div className="text-xs text-slate-400 mt-1 break-words">{l.title}</div>
-                  <div className="text-[11px] text-slate-500 mt-1 break-words">
+                  <div className="text-[11px] text-slate-400 mt-1 break-words">
                     Accepted by {whoLabel(l.decided_by_email, approvers)} · {day(l.accepted_at)}
                     {l.accepted_rule !== l.proposed_rule ? ' · reworded on accept' : ''}
                     {l.decision_note ? ' · “' + l.decision_note + '”' : ''}
@@ -170,7 +170,7 @@ export default async function LessonsPage({ searchParams }: { searchParams: Prom
                   </div>
                   {isApprover && (
                     <details className="mt-1">
-                      <summary className="cursor-pointer text-[11px] text-slate-500 hover:text-gold-light">Retire</summary>
+                      <summary className="cursor-pointer text-[11px] text-slate-400 hover:text-gold-light">Retire</summary>
                       <form action={retireLesson} className="mt-2 flex flex-wrap items-center gap-2">
                         <input type="hidden" name="lesson_id" value={l.id} />
                         <input name="decision_note" required placeholder="Why it no longer applies" className="field flex-1 min-w-[220px]" />
@@ -183,7 +183,7 @@ export default async function LessonsPage({ searchParams }: { searchParams: Prom
             </div>
           )}
           {accepted.length === 0 && (
-            <div className="text-sm text-slate-500 border border-dashed border-bh-border rounded-xl p-6 text-center">
+            <div className="text-sm text-slate-400 border border-dashed border-bh-border rounded-xl p-6 text-center">
               No lesson has been accepted yet.
             </div>
           )}
@@ -192,7 +192,7 @@ export default async function LessonsPage({ searchParams }: { searchParams: Prom
         {/* DISMISSED + RETIRED */}
         {closed.length > 0 && (
           <details>
-            <summary className="cursor-pointer text-xs text-slate-500 hover:text-gold-light">
+            <summary className="cursor-pointer text-xs text-slate-400 hover:text-gold-light">
               Dismissed and retired ({closed.length})
             </summary>
             <div className="card divide-y divide-slate-800/60 mt-2">
@@ -202,8 +202,8 @@ export default async function LessonsPage({ searchParams }: { searchParams: Prom
                     <div className="min-w-0 text-sm text-slate-400 break-words">{l.title}</div>
                     <Pill tone="neutral">{l.status}</Pill>
                   </div>
-                  <div className="text-xs text-slate-500 mt-1 whitespace-pre-wrap break-words">{l.accepted_rule || l.proposed_rule}</div>
-                  <div className="text-[11px] text-slate-500 mt-1 break-words">
+                  <div className="text-xs text-slate-400 mt-1 whitespace-pre-wrap break-words">{l.accepted_rule || l.proposed_rule}</div>
+                  <div className="text-[11px] text-slate-400 mt-1 break-words">
                     {l.status === 'retired' ? 'Retired' : 'Dismissed'} by {whoLabel(l.decided_by_email, approvers)} · {day(l.decided_at)}
                     {l.decision_note ? ' · “' + l.decision_note + '”' : ''}
                   </div>

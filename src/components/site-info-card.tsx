@@ -166,7 +166,7 @@ export function SiteInfoCard({
     <section className="card p-5 space-y-5" data-testid="site-info-card">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-          <span className="text-xs uppercase tracking-wide text-slate-500">Site information</span>
+          <span className="text-xs uppercase tracking-wide text-slate-400">Site information</span>
           <span
             className={
               'pill ' +
@@ -182,7 +182,7 @@ export function SiteInfoCard({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-slate-500">
+          <span className="text-xs text-slate-400">
             Private to this project · for the A100.2 site plan
           </span>
           <Link
@@ -200,7 +200,7 @@ export function SiteInfoCard({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">1. Lot address</span>
           {info.address.updated_at && (
-            <span className="text-[11px] text-slate-500">
+            <span className="text-[11px] text-slate-400">
               Saved {formatCentralStamp(info.address.updated_at)}
               {info.address.updated_by ? ` by ${info.address.updated_by}` : ''}
             </span>
@@ -208,7 +208,7 @@ export function SiteInfoCard({
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
           <label className="block sm:col-span-5 min-w-0">
-            <span className="block text-[11px] text-slate-500 mb-1">Street</span>
+            <span className="block text-[11px] text-slate-400 mb-1">Street</span>
             <input
               name="street"
               value={street}
@@ -223,7 +223,7 @@ export function SiteInfoCard({
             />
           </label>
           <label className="block sm:col-span-3 min-w-0">
-            <span className="block text-[11px] text-slate-500 mb-1">City</span>
+            <span className="block text-[11px] text-slate-400 mb-1">City</span>
             <input
               name="city"
               value={city}
@@ -238,7 +238,7 @@ export function SiteInfoCard({
             />
           </label>
           <label className="block sm:col-span-2 min-w-0">
-            <span className="block text-[11px] text-slate-500 mb-1">State</span>
+            <span className="block text-[11px] text-slate-400 mb-1">State</span>
             <input
               name="state"
               value={stateVal}
@@ -253,7 +253,7 @@ export function SiteInfoCard({
             />
           </label>
           <label className="block sm:col-span-2 min-w-0">
-            <span className="block text-[11px] text-slate-500 mb-1">ZIP</span>
+            <span className="block text-[11px] text-slate-400 mb-1">ZIP</span>
             <input
               name="zip"
               value={zip}
@@ -355,7 +355,7 @@ function DocSlotPanel({
             <span className="pill pill-outline">None yet</span>
           )}
         </div>
-        <p className="text-xs text-slate-500 leading-relaxed">{hint}</p>
+        <p className="text-xs text-slate-400 leading-relaxed">{hint}</p>
 
         {doc && (
           <div className="rounded-lg border border-bh-border/80 bg-bh-panel p-3 space-y-2.5 min-w-0">

@@ -66,7 +66,7 @@ export function CatalogStartPicker({
           className="field flex-1 min-w-[200px] text-xs py-1.5"
         />
         <div className="flex items-center gap-1 text-[11px]">
-          <span className="text-slate-500">Storeys:</span>
+          <span className="text-slate-400">Storeys:</span>
           {([null, 1, 2] as const).map((st) => (
             <button
               key={String(st)}
@@ -83,7 +83,7 @@ export function CatalogStartPicker({
           ))}
         </div>
         <div className="flex items-center gap-1 text-[11px]">
-          <span className="text-slate-500">Beds:</span>
+          <span className="text-slate-400">Beds:</span>
           {([null, 2, 3, 4] as const).map((bd) => (
             <button
               key={String(bd)}
@@ -130,7 +130,7 @@ export function CatalogStartPicker({
                 <span>{plan.baths} ba</span>
                 <span>·</span>
                 <span>{plan.storeys === 2 ? '2 storeys' : '1 storey'}</span>
-                <span className="ml-auto text-slate-500">
+                <span className="ml-auto text-slate-400">
                   {Math.round(plan.width_ft)}×{Math.round(plan.depth_ft)} ft
                 </span>
               </div>
@@ -138,7 +138,7 @@ export function CatalogStartPicker({
           )
         })}
         {filtered.length === 0 && (
-          <div className="col-span-full py-4 text-center text-xs text-slate-500">
+          <div className="col-span-full py-4 text-center text-xs text-slate-400">
             No catalog plans matched your search.
           </div>
         )}

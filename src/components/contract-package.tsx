@@ -340,7 +340,7 @@ export function ContractPackage({
         </span>
         <span className="text-sm font-medium text-slate-100">{g.label}</span>
       </div>
-      <span className="text-xs text-slate-500 text-right shrink-0">{g.detail}</span>
+      <span className="text-xs text-slate-400 text-right shrink-0">{g.detail}</span>
     </div>
   )
 
@@ -356,7 +356,7 @@ export function ContractPackage({
           {s.version == null ? ' — missing' : ' v' + s.version}
         </span>
       ))}
-      {standards.length === 0 && <span className="text-[11px] text-slate-500">no pinned standard named yet</span>}
+      {standards.length === 0 && <span className="text-[11px] text-slate-400">no pinned standard named yet</span>}
     </span>
   )
   const row = (itemKey: string, on: boolean, onChange: () => void, body: ReactNode, opts?: { disabled?: boolean; dataCard?: string }) => {
@@ -410,7 +410,7 @@ export function ContractPackage({
             </span>
           )}
         </span>
-        {c.note && <span className="block text-xs text-slate-500 mt-0.5">{c.note}</span>}
+        {c.note && <span className="block text-xs text-slate-400 mt-0.5">{c.note}</span>}
         {pins(c.standards)}
       </>,
       { disabled: off, dataCard: c.key },
@@ -440,7 +440,7 @@ export function ContractPackage({
           <button
             type="button"
             onClick={() => setRooms([])}
-            className="text-slate-500 hover:text-slate-300 hover:underline"
+            className="text-slate-400 hover:text-slate-300 hover:underline"
           >
             Clear
           </button>
@@ -570,7 +570,7 @@ export function ContractPackage({
           <button
             type="button"
             onClick={() => setCards([])}
-            className="text-slate-500 hover:text-slate-300 hover:underline"
+            className="text-slate-400 hover:text-slate-300 hover:underline"
           >
             Clear
           </button>
@@ -591,8 +591,8 @@ export function ContractPackage({
           </div>
           {builders.length > 0 && (
             <section className="space-y-1.5">
-              <h3 className="text-xs uppercase tracking-wide text-slate-500">Builders — model &amp; cross-sheet</h3>
-              <p className="text-xs text-slate-500">Builders work on the 3D model, schedules and assets rather than one sheet. Unticked = not part of this contract.</p>
+              <h3 className="text-xs uppercase tracking-wide text-slate-400">Builders — model &amp; cross-sheet</h3>
+              <p className="text-xs text-slate-400">Builders work on the 3D model, schedules and assets rather than one sheet. Unticked = not part of this contract.</p>
               <div className="space-y-1.5">
                 {builders.map((b) =>
                   row(
@@ -601,7 +601,7 @@ export function ContractPackage({
                     () => toggle('builder', b.key),
                     <>
                       <span className="text-sm font-medium text-white">{b.title}</span>
-                      <span className="block text-xs text-slate-500 mt-0.5">{b.note}</span>
+                      <span className="block text-xs text-slate-400 mt-0.5">{b.note}</span>
                       {pins(b.standards)}
                     </>,
                   ),
@@ -633,7 +633,7 @@ export function ContractPackage({
                 <h2 className="section-title">Package — what this contract runs</h2>
                 {selectionDriven && (
                   <span className="flex flex-wrap items-center gap-1 text-xs">
-                    <span className="text-slate-500 mr-1">Package</span>
+                    <span className="text-slate-400 mr-1">Package</span>
                     <form action={switchProcess}>
                       <input type="hidden" name="process" value={D1_BUILD} />
                       <input type="hidden" name="back" value={`/projects/${projectId}/emit`} />
@@ -661,7 +661,7 @@ export function ContractPackage({
               )}
               {!showRoomMenu && conceptRows.length > 0 && (
                 <div className="space-y-1.5" data-concept-menu>
-                  <h3 className="text-xs uppercase tracking-wide text-slate-500">Concept &amp; massing</h3>
+                  <h3 className="text-xs uppercase tracking-wide text-slate-400">Concept &amp; massing</h3>
                   <div className="space-y-1.5">
                     {conceptRows.map((r) => {
                       const on = pickedRooms.includes(r.section_code)
@@ -718,15 +718,15 @@ export function ContractPackage({
               )}
               {cards.length > 0 && (
                 <div className="space-y-1.5">
-                  <h3 className="text-xs uppercase tracking-wide text-slate-500">Sheet / page cards</h3>
+                  <h3 className="text-xs uppercase tracking-wide text-slate-400">Sheet / page cards</h3>
                   <div className="space-y-1.5">{cards.map(renderSheetCardRow)}</div>
                 </div>
               )}
 
               {builders.length > 0 && (
                 <div className="space-y-1.5">
-                  <h3 className="text-xs uppercase tracking-wide text-slate-500">Builders — model &amp; cross-sheet</h3>
-                  <p className="text-xs text-slate-500">Builders work on the 3D model, schedules and assets rather than one sheet. Unticked = not part of this contract.</p>
+                  <h3 className="text-xs uppercase tracking-wide text-slate-400">Builders — model &amp; cross-sheet</h3>
+                  <p className="text-xs text-slate-400">Builders work on the 3D model, schedules and assets rather than one sheet. Unticked = not part of this contract.</p>
                   <div className="space-y-1.5">
                     {builders.map((b) =>
                       row(
@@ -735,7 +735,7 @@ export function ContractPackage({
                         () => toggle('builder', b.key),
                         <>
                           <span className="text-sm font-medium text-white">{b.title}</span>
-                          <span className="block text-xs text-slate-500 mt-0.5">{b.note}</span>
+                          <span className="block text-xs text-slate-400 mt-0.5">{b.note}</span>
                           {pins(b.standards)}
                         </>,
                       ),
@@ -749,7 +749,7 @@ export function ContractPackage({
                 (byRooms ? (
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-xs uppercase tracking-wide text-slate-500">Rooms for the room-by-room work</h3>
+                      <h3 className="text-xs uppercase tracking-wide text-slate-400">Rooms for the room-by-room work</h3>
                       <span className="flex gap-1.5">
                         <button
                           type="button"
@@ -766,7 +766,7 @@ export function ContractPackage({
                         <button
                           type="button"
                           onClick={() => setRooms(pickedRooms.filter((r) => isConcept(r)))}
-                          className="text-xs text-slate-500 hover:text-slate-300"
+                          className="text-xs text-slate-400 hover:text-slate-300"
                         >
                           None
                         </button>
@@ -783,7 +783,7 @@ export function ContractPackage({
                             () => toggle('room', r.section_code),
                             <span className="flex items-center justify-between gap-2 text-sm">
                               <span className="text-slate-200 truncate">
-                                <span className="font-mono text-xs text-slate-500 mr-1.5">{r.section_code}</span>
+                                <span className="font-mono text-xs text-slate-400 mr-1.5">{r.section_code}</span>
                                 {r.name}
                               </span>
                               {r.review_state === 'unreviewed' && <span className="text-[11px] text-amber-400 shrink-0">unreviewed</span>}
@@ -796,7 +796,7 @@ export function ContractPackage({
                 ) : (
                   selectionDriven &&
                   conceptRows.length === 0 && (
-                    <p className="text-xs text-slate-500">Rooms: none. Tick Interior Room Sheets or the Targeted 3D Room Builder to pick rooms.</p>
+                    <p className="text-xs text-slate-400">Rooms: none. Tick Interior Room Sheets or the Targeted 3D Room Builder to pick rooms.</p>
                   )
                 ))}
 

@@ -142,7 +142,7 @@ export function ThreeStageStudio({
           <span className="px-2 py-0.5 rounded bg-blue-950/80 border border-blue-800 text-blue-300 text-xs font-mono">
             {data.reference}
           </span>
-          <span className="text-slate-500 text-xs">vs</span>
+          <span className="text-slate-400 text-xs">vs</span>
           <span className="px-2 py-0.5 rounded bg-emerald-950/80 border border-emerald-800 text-emerald-300 text-xs font-mono">
             {data.project}
           </span>
@@ -181,7 +181,7 @@ export function ThreeStageStudio({
       {/* Mode Selector */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-bh-card/80 p-3 rounded-xl border border-bh-border">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs uppercase tracking-wider text-slate-500 mr-1">Stage View:</span>
+          <span className="text-xs uppercase tracking-wider text-slate-400 mr-1">Stage View:</span>
           <button
             onClick={() => setMode('A')}
             className={`px-3 py-1 text-xs font-medium rounded-md border transition-all ${
@@ -246,7 +246,7 @@ export function ThreeStageStudio({
                 ? `3-Stage Board — ${activeCategory.title}`
                 : `${data.stages[mode as 'A' | 'B' | 'C']?.label || mode} — ${activeCategory.title}`}
             </span>
-            <span className="font-mono text-[11px] text-slate-500">
+            <span className="font-mono text-[11px] text-slate-400">
               {(mediaToDisplay.bytes / 1024).toFixed(0)} KB
             </span>
           </div>
@@ -378,7 +378,7 @@ export function ThreeStageStudio({
       <div className="card p-4 bg-slate-900/40 border-bh-border text-xs text-slate-400 space-y-1">
         <div className="font-semibold text-slate-300">Runbook &amp; Gate Scan Notes:</div>
         <p className="leading-relaxed">{data.scan.note}</p>
-        <div className="text-[11px] text-slate-500 pt-1">
+        <div className="text-[11px] text-slate-400 pt-1">
           Collected {data.scan.text_collected} text notes ({data.scan.text_notes_total} total in model view set). Generated {data.generated_utc}.
         </div>
       </div>

@@ -76,7 +76,7 @@ export default async function DefaultsPage({
             only, open the room and use <span className="text-slate-200">Override</span> on that line. To change it for
             every project from now on, change it here.
           </p>
-          <p className="text-xs text-slate-500 leading-relaxed">
+          <p className="text-xs text-slate-400 leading-relaxed">
             {canEdit
               ? 'You can change this list. Every change is kept below with who and when, and Blueprint is told.'
               : 'Only ' + names + ' can change this list.'}{' '}
@@ -116,19 +116,19 @@ export default async function DefaultsPage({
         {groups.map((g) => (
           <section key={g.scope.key} className="space-y-3">
             <h2 className="section-title">
-              {g.scope.label} <span className="text-slate-500">({g.rows.length})</span>
+              {g.scope.label} <span className="text-slate-400">({g.rows.length})</span>
             </h2>
             <div className="card divide-y divide-slate-800/60">
               {g.rows.map((d) => (
                 <div key={d.id} id={'d-' + d.id} className="px-4 py-2.5 text-sm scroll-mt-24">
                   <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
                     <div className="min-w-0 break-words">
-                      <span className="font-mono text-xs text-slate-500 mr-2">{d.topic}</span>
+                      <span className="font-mono text-xs text-slate-400 mr-2">{d.topic}</span>
                       <span className="text-slate-300">{d.value}</span>
                     </div>
                     <span className="flex items-center gap-3 shrink-0">
                       {canEdit && edit !== d.id && (
-                        <Link href={'/rulebook/defaults?edit=' + d.id + '#d-' + d.id} className="text-[11px] text-slate-500 hover:text-gold-light">
+                        <Link href={'/rulebook/defaults?edit=' + d.id + '#d-' + d.id} className="text-[11px] text-slate-400 hover:text-gold-light">
                           Change
                         </Link>
                       )}
@@ -136,7 +136,7 @@ export default async function DefaultsPage({
                     </span>
                   </div>
                   {d.updated_by_email && (
-                    <div className="text-[11px] text-slate-500 mt-0.5">
+                    <div className="text-[11px] text-slate-400 mt-0.5">
                       changed by {whoLabel(d.updated_by_email, approvers)} · {fmtDate(d.updated_at, tz)}
                     </div>
                   )}
@@ -144,7 +144,7 @@ export default async function DefaultsPage({
                     <div className="mt-2 rounded-lg border border-bh-border bg-bh-black/40 p-3 space-y-3">
                       <form action={saveDefault} className="grid gap-3">
                         <input type="hidden" name="default_id" value={d.id} />
-                        <label className="text-[11px] text-slate-500">
+                        <label className="text-[11px] text-slate-400">
                           What gets built for “{d.topic}” when nobody decides
                           <textarea name="value" required rows={2} defaultValue={d.value} className="field mt-1" />
                         </label>
@@ -152,7 +152,7 @@ export default async function DefaultsPage({
                           <ScopeSelect value={d.scope} />
                           <input name="note" placeholder="Why — optional" className="field flex-1 min-w-[200px]" />
                           <button className="btn-primary-sm">Save default</button>
-                          <Link href={'/rulebook/defaults#d-' + d.id} className="text-[11px] text-slate-500 hover:text-gold-light">
+                          <Link href={'/rulebook/defaults#d-' + d.id} className="text-[11px] text-slate-400 hover:text-gold-light">
                             Cancel
                           </Link>
                         </div>
@@ -160,7 +160,7 @@ export default async function DefaultsPage({
                       <form action={toggleDefault} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-bh-border pt-3">
                         <input type="hidden" name="default_id" value={d.id} />
                         <button className="btn-secondary-sm">Turn this default off</button>
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-[11px] text-slate-400">
                           Nothing is built by default for it any more. It stays listed below and can be turned back on.
                         </span>
                       </form>
@@ -172,7 +172,7 @@ export default async function DefaultsPage({
           </section>
         ))}
         {on.length === 0 && (
-          <div className="text-sm text-slate-500 border border-dashed border-bh-border rounded-xl p-6 text-center">
+          <div className="text-sm text-slate-400 border border-dashed border-bh-border rounded-xl p-6 text-center">
             No default is in force.
           </div>
         )}
@@ -180,12 +180,12 @@ export default async function DefaultsPage({
         {off.length > 0 && (
           <section id="off" className="space-y-3 scroll-mt-24">
             <h2 className="section-title">
-              Turned off <span className="text-slate-500">({off.length})</span>
+              Turned off <span className="text-slate-400">({off.length})</span>
             </h2>
             <div className="card divide-y divide-slate-800/60">
               {off.map((d) => (
                 <div key={d.id} id={'d-' + d.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-4 py-2.5 text-sm">
-                  <div className="min-w-0 break-words text-slate-500">
+                  <div className="min-w-0 break-words text-slate-400">
                     <span className="font-mono text-xs mr-2">{d.topic}</span>
                     <span className="line-through">{d.value}</span>
                     <span className="ml-2 text-[11px]">({scopeLabel(d.scope)})</span>
@@ -193,7 +193,7 @@ export default async function DefaultsPage({
                   {canEdit && (
                     <form action={toggleDefault} className="shrink-0">
                       <input type="hidden" name="default_id" value={d.id} />
-                      <button className="text-[11px] text-slate-500 underline hover:text-gold-light">Turn back on</button>
+                      <button className="text-[11px] text-slate-400 underline hover:text-gold-light">Turn back on</button>
                     </form>
                   )}
                 </div>
@@ -209,18 +209,18 @@ export default async function DefaultsPage({
               {history.map((h) => (
                 <div key={h.id} className="px-4 py-2.5 text-xs">
                   <div className="text-slate-300 break-words">
-                    <span className="font-mono text-slate-500 mr-2">{h.topic}</span>
+                    <span className="font-mono text-slate-400 mr-2">{h.topic}</span>
                     {h.action === 'added' && <>added: {h.new_value}</>}
                     {h.action === 'changed' && (
                       <>
-                        <span className="line-through text-slate-500">{h.old_value}</span> → {h.new_value}
+                        <span className="line-through text-slate-400">{h.old_value}</span> → {h.new_value}
                         {h.old_scope !== h.new_scope ? ' (' + scopeLabel(h.old_scope) + ' → ' + scopeLabel(h.new_scope) + ')' : ''}
                       </>
                     )}
                     {h.action === 'turned_off' && <>turned off (was: {h.old_value})</>}
                     {h.action === 'turned_on' && <>turned back on: {h.new_value}</>}
                   </div>
-                  <div className="text-[11px] text-slate-500 mt-0.5 break-words">
+                  <div className="text-[11px] text-slate-400 mt-0.5 break-words">
                     {whoLabel(h.changed_by_email, approvers)} · {fmtDateTime(h.changed_at, tz)}
                     {h.note ? ' · “' + h.note + '”' : ''}
                   </div>
@@ -228,7 +228,7 @@ export default async function DefaultsPage({
               ))}
             </div>
           ) : (
-            <div className="text-sm text-slate-500 border border-dashed border-bh-border rounded-xl p-6 text-center">
+            <div className="text-sm text-slate-400 border border-dashed border-bh-border rounded-xl p-6 text-center">
               No change yet. The list is as it was when it moved into the app.
             </div>
           )}

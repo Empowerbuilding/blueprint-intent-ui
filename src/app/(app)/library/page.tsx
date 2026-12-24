@@ -24,7 +24,7 @@ export default async function LibraryPage() {
   return (
     <main>
       <PageHeader back="/canvas" backLabel="Canvas" eyebrow="Reference" title="Component library">
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-slate-400">
           what exists to pull from — pre-plan component pulls here before the cards run
         </span>
       </PageHeader>
@@ -33,7 +33,7 @@ export default async function LibraryPage() {
           <section key={d.slug} className="card p-5 space-y-3">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <h2 className="section-title">{d.title}</h2>
-              <span className="text-[11px] text-slate-500">
+              <span className="text-[11px] text-slate-400">
                 v{d.version} · updated {d.updated_at ? new Date(String(d.updated_at)).toISOString().slice(0, 10) : '—'} ·{' '}
                 <span className="font-mono">{d.slug}</span>
               </span>
@@ -43,7 +43,7 @@ export default async function LibraryPage() {
             </pre>
           </section>
         ))}
-        <p className="text-[11px] text-slate-500">
+        <p className="text-[11px] text-slate-400">
           The library is versioned with every learnings update — the cards&apos; context packs always resolve the live version, and
           runners can pin an exact one via <span className="font-mono">/api/standards?slug&amp;version</span>.
         </p>

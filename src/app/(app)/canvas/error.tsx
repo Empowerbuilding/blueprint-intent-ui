@@ -27,7 +27,7 @@ export default function CanvasError({
           is unaffected. Try again below; if it keeps happening, report it and it will be fixed.
         </p>
         {error.digest && (
-          <p className="mt-3 font-mono text-[10px] text-slate-500">digest: {error.digest}</p>
+          <p className="mt-3 font-mono text-[10px] text-slate-400">digest: {error.digest}</p>
         )}
         <div className="mt-5 flex gap-2">
           <button className="btn-primary" onClick={reset}>

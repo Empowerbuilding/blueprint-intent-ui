@@ -38,7 +38,7 @@ export default async function LearningsPage() {
   return (
     <main>
       <PageHeader back="/canvas" backLabel="Canvas" eyebrow="Lessons ledger" title="Learnings">
-        <span className="text-xs text-slate-500">{lessons.length} accepted lessons · auto-learned live, vetoed here · compiled into the cards&apos; domain layer</span>
+        <span className="text-xs text-slate-400">{lessons.length} accepted lessons · auto-learned live, vetoed here · compiled into the cards&apos; domain layer</span>
       </PageHeader>
 
       <div className="app-container py-8 space-y-6">
@@ -51,7 +51,7 @@ export default async function LearningsPage() {
             <section key={domain} className="card p-5 space-y-3">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <h2 className="section-title">{domain === 'interiors' ? 'Interior workers' : domain === 'exterior' ? 'Exterior workers' : domain === 'site' ? 'Site' : 'Global — every worker'}</h2>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-[11px] text-slate-400">
                   {mine.length} lesson{mine.length === 1 ? '' : 's'} ·{' '}
                   {doc ? (
                     <>
@@ -67,7 +67,7 @@ export default async function LearningsPage() {
                   <input type="hidden" name="domain" value={domain} />
                   <button className="btn-secondary-sm">{doc ? 'Recompile from the ledger' : 'Compile the domain doc'}</button>
                 </form>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-[11px] text-slate-400">
                   Compiles {mine.length} accepted lesson{mine.length === 1 ? '' : 's'} verbatim into {learningsSlug(domain)} (versioned, pin-able) — the domain layer of every interior
                   {domain === 'global' ? '' : ' ' + domain} worker&apos;s pack. Mid-run learns feed the NEXT compile + re-emit.
                 </span>
@@ -81,25 +81,25 @@ export default async function LearningsPage() {
                 {mine.slice(0, 60).map((l) => (
                   <li key={l.id} className="py-2 text-sm space-y-0.5">
                     <div className="text-slate-200 font-medium">{l.title || 'Untitled lesson'}</div>
-                    {l.what_happened && <div className="text-xs text-slate-500">{l.what_happened}</div>}
+                    {l.what_happened && <div className="text-xs text-slate-400">{l.what_happened}</div>}
                     {(l.accepted_rule || l.proposed_rule) && (
                       <div className="text-xs text-slate-400">
-                        <span className="text-slate-500">Rule:</span> {l.accepted_rule || l.proposed_rule}
+                        <span className="text-slate-400">Rule:</span> {l.accepted_rule || l.proposed_rule}
                       </div>
                     )}
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-[11px] text-slate-400">
                       {[l.source, l.source_ref, l.project_name, l.kind].filter(Boolean).join(' · ')}
                     </div>
                   </li>
                 ))}
-                {mine.length > 60 && <li className="py-2 text-xs text-slate-500">…and {mine.length - 60} more (compile to see them in the doc)</li>}
-                {mine.length === 0 && <li className="py-2 text-xs text-slate-500">No accepted lessons in this domain yet.</li>}
+                {mine.length > 60 && <li className="py-2 text-xs text-slate-400">…and {mine.length - 60} more (compile to see them in the doc)</li>}
+                {mine.length === 0 && <li className="py-2 text-xs text-slate-400">No accepted lessons in this domain yet.</li>}
               </ul>
             </section>
           )
         })}
 
-        <p className="text-[11px] text-slate-500">
+        <p className="text-[11px] text-slate-400">
           The ledger (intent_lessons) is the single capture store — auto-learned live via /api/lessons with full provenance, vetoed (retired) here or by an
           approver. The compiled docs are projections: versioned, pin-able, and the compile is what a card&apos;s domain layer attaches. Graduation
           (promote a mature lesson into its real standard file, then retire the row) keeps the docs bounded — promote-first always, so a failed

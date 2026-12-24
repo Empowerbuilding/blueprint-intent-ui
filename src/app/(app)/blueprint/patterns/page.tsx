@@ -94,8 +94,8 @@ export default async function PatternsPage() {
             {/* the whole drawing vocabulary at a glance */}
             <section className="card p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs uppercase tracking-wide text-slate-500">Drawing vocabulary · live from the engine</span>
-                <span className="text-xs text-slate-500">
+                <span className="text-xs uppercase tracking-wide text-slate-400">Drawing vocabulary · live from the engine</span>
+                <span className="text-xs text-slate-400">
                   {lib.patternCount} patterns · {lib.totalSettingsKeys} settings keys · {lib.primitiveCount} primitives ·{' '}
                   {lib.roomSettingsFileCount} settings files
                 </span>
@@ -103,9 +103,9 @@ export default async function PatternsPage() {
               <p className="text-sm text-slate-400 leading-relaxed">
                 Every 2D intent PNG is one of these stencils evaluated against the room&apos;s intent keys — deterministic
                 Python geometry, no AI image-gen anywhere in the chain. Library cards below are the engine&apos;s own
-                renders. <span className="text-slate-500">CONVERTED</span> = proven on a real room;{' '}
-                <span className="text-slate-500">DRAFT</span> = drawn but not yet proven;{' '}
-                <span className="text-slate-500">PENDING</span> = awaiting review.
+                renders. <span className="text-slate-400">CONVERTED</span> = proven on a real room;{' '}
+                <span className="text-slate-400">DRAFT</span> = drawn but not yet proven;{' '}
+                <span className="text-slate-400">PENDING</span> = awaiting review.
               </p>
             </section>
 
@@ -116,7 +116,7 @@ export default async function PatternsPage() {
                     <span className="text-sm font-semibold text-white">{p.title || p.name || p.id}</span>
                     <Pill tone={statusTone(p.status)}>{String(p.status || '?').toLowerCase()}</Pill>
                   </div>
-                  <div className="flex flex-wrap gap-x-2 gap-y-1 text-[11px] text-slate-500">
+                  <div className="flex flex-wrap gap-x-2 gap-y-1 text-[11px] text-slate-400">
                     <span className="font-mono">{p.id}</span>
                     <span>· {p.type}</span>
                     <span>· {p.mode}</span>
@@ -136,7 +136,7 @@ export default async function PatternsPage() {
                   {p.description ? <p className="text-xs text-slate-400 leading-relaxed">{p.description}</p> : null}
                   {Array.isArray(p.tunableSettings) && p.tunableSettings.length > 0 ? (
                     <details className="text-xs">
-                      <summary className="cursor-pointer text-slate-500 hover:text-slate-300">
+                      <summary className="cursor-pointer text-slate-400 hover:text-slate-300">
                         {p.tunableSettings.length} tunable settings (settings file: {p.settingsType})
                       </summary>
                       <ul className="mt-2 space-y-1 max-h-56 overflow-y-auto pr-1">
@@ -145,7 +145,7 @@ export default async function PatternsPage() {
                             <span className="font-mono text-slate-400 truncate">{s.key}</span>
                             <span className="text-slate-300 whitespace-nowrap">
                               {String(s.value)}
-                              {s.unit ? <span className="text-slate-500">{s.unit}</span> : null}
+                              {s.unit ? <span className="text-slate-400">{s.unit}</span> : null}
                             </span>
                           </li>
                         ))}

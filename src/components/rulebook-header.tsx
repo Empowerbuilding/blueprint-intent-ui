@@ -13,7 +13,7 @@ export function RulebookHeader({ active }: { active: (typeof TABS)[number]['key'
   return (
     <header className="border-b border-bh-border bg-bh-panel/40">
       <div className="app-container pt-5">
-        <Link href="/canvas" className="text-xs text-slate-500 hover:text-white transition-colors">
+        <Link href="/canvas" className="text-xs text-slate-400 hover:text-white transition-colors">
           ← Canvas
         </Link>
         <h1 className="text-xl font-semibold text-white">Rulebook</h1>
@@ -31,7 +31,7 @@ export function RulebookHeader({ active }: { active: (typeof TABS)[number]['key'
               }
             >
               {t.label}
-              <span className="hidden md:inline ml-2 text-xs font-normal text-slate-500">{t.note}</span>
+              <span className="hidden md:inline ml-2 text-xs font-normal text-slate-400">{t.note}</span>
             </Link>
           ))}
         </nav>

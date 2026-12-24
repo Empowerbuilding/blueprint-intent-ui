@@ -172,4 +172,59 @@ test('rebrand: WCAG AA contrast (>= 4.5:1) on the five required pairs', () => {
   ok(read('src/components/canvas/live/CanvasStudio.tsx').includes('text-[#1d4ed8]'), 'the hotspot label over white sheets actually uses the #1d4ed8 on-white blue, not the raw #0284c7 token')
 })
 
+// ---------------------------------------------------------------------------
+// 8. no text utility uses slate-500/600/700 in src/, apart from a named allow-list
+//    (job intentrebrand1c, 24 December 2026: gray text matches the Empower Building
+//    website's one muted gray, slate-400 / #94a3b8)
+// ---------------------------------------------------------------------------
+// Allow-list: file -> reason. Empty today — every text-color slate-500/600/700 use in
+// src/ was moved to slate-400. If a future change needs an exception (e.g. dark text that
+// must stay on a bright surface darker than slate-400 can reach), add it here by file and
+// reason instead of silently leaving a slate-500/600/700 text color in source.
+const SLATE_TEXT_ALLOW_LIST = {
+  // 'src/components/example.tsx': 'reason it must stay darker than slate-400',
+}
+
+function walk(dir) {
+  const out = []
+  for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+    const rel = path.posix.join(dir, entry.name)
+    if (entry.isDirectory()) out.push(...walk(rel))
+    else if (/\.(tsx?|css)$/.test(entry.name)) out.push(rel)
+  }
+  return out
+}
+
+test('rebrand: no text-color slate-500/600/700 remains in src/, apart from the named allow-list', () => {
+  // matches text-slate-N, placeholder:text-slate-N, hover:text-slate-N, group-hover:text-slate-N,
+  // focus:text-slate-N, dark:text-slate-N — but not bg-/border-/divide-/ring-/shadow-/accent-/decoration-
+  const textSlatePattern = /(^|[^-a-zA-Z])(text|placeholder:text|hover:text|group-hover:text|focus:text|dark:text)-slate-(500|600|700)\b/
+  const offenders = []
+  for (const file of walk('src')) {
+    if (SLATE_TEXT_ALLOW_LIST[file]) continue
+    const lines = read(file).split('\n')
+    lines.forEach((line, i) => {
+      if (textSlatePattern.test(line)) offenders.push(file + ':' + (i + 1) + ': ' + line.trim())
+    })
+  }
+  ok(offenders.length === 0, 'no text-slate-500/600/700 (or placeholder:/hover:/group-hover:/focus:/dark: variants) outside the allow-list, found:\n' + offenders.join('\n'))
+})
+
+// ---------------------------------------------------------------------------
+// 9. contrast: #94a3b8 (slate-400, the Empower Building website's muted-text gray) is
+//    >= 4.5:1 on the card (#0f172e), the panel (#060e23) and the page ground (#020817)
+//    (job intentrebrand1c, 24 December 2026)
+// ---------------------------------------------------------------------------
+test('rebrand: slate-400 (#94a3b8) muted text clears 4.5:1 on card, panel and page ground', () => {
+  const pairs = [
+    ['slate-400 on the card (#0f172e)', '#94a3b8', '#0f172e'],
+    ['slate-400 on the panel (#060e23)', '#94a3b8', '#060e23'],
+    ['slate-400 on the page ground (#020817)', '#94a3b8', '#020817'],
+  ]
+  for (const [label, fg, bg] of pairs) {
+    const ratio = contrastRatio(fg, bg)
+    ok(ratio >= 4.5, label + ': ' + ratio.toFixed(2) + ':1 (want >= 4.5:1)')
+  }
+})
+
 await run()

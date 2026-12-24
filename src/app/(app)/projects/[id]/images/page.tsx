@@ -48,10 +48,10 @@ export default async function ImagesPage({
         // eslint-disable-next-line @next/next/no-img-element
         <img src={urls.get(img.storage_path)} alt={img.notes || 'inspo'} className="w-full h-40 object-cover" />
       ) : (
-        <div className="h-40 flex items-center justify-center text-xs text-slate-500">image unavailable</div>
+        <div className="h-40 flex items-center justify-center text-xs text-slate-400">image unavailable</div>
       )}
       <div className="p-3 space-y-2">
-        <div className="text-xs text-slate-500">
+        <div className="text-xs text-slate-400">
           {state === 'assigned'
             ? `→ ${roomName.get(img.room_id!) || 'room'}`
             : state === 'parked'
@@ -105,12 +105,12 @@ export default async function ImagesPage({
         <section className="space-y-4">
           <div className="flex items-center gap-2">
             <h2 className="section-title">Unassigned ({unassigned.length})</h2>
-            <span className="text-xs text-slate-500">every image must be assigned or parked before Lock &amp; Emit</span>
+            <span className="text-xs text-slate-400">every image must be assigned or parked before Lock &amp; Emit</span>
           </div>
           {unassigned.length ? (
             grid(unassigned.map((i) => card(i, 'unassigned')))
           ) : (
-            <div className="text-sm text-slate-500 border border-dashed border-bh-border rounded-xl p-6 text-center">
+            <div className="text-sm text-slate-400 border border-dashed border-bh-border rounded-xl p-6 text-center">
               All clean — nothing waiting on assignment.
             </div>
           )}
@@ -121,7 +121,7 @@ export default async function ImagesPage({
           {assigned.length ? (
             grid(assigned.map((i) => card(i, 'assigned')))
           ) : (
-            <div className="text-sm text-slate-500 border border-dashed border-bh-border rounded-xl p-6 text-center">
+            <div className="text-sm text-slate-400 border border-dashed border-bh-border rounded-xl p-6 text-center">
               Nothing assigned yet.
             </div>
           )}
@@ -132,7 +132,7 @@ export default async function ImagesPage({
           {parked.length ? (
             grid(parked.map((i) => card(i, 'parked')))
           ) : (
-            <div className="text-sm text-slate-500 border border-dashed border-bh-border rounded-xl p-6 text-center">
+            <div className="text-sm text-slate-400 border border-dashed border-bh-border rounded-xl p-6 text-center">
               Nothing parked.
             </div>
           )}

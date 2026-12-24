@@ -23,13 +23,13 @@ export function PageHeader({
           {back && (
             <Link
               href={back}
-              className="text-xs text-slate-500 hover:text-white transition-colors"
+              className="text-xs text-slate-400 hover:text-white transition-colors"
             >
               ← {backLabel || 'Back'}
             </Link>
           )}
           {eyebrow && (
-            <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500 mt-1">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-400 mt-1">
               {eyebrow}
             </div>
           )}

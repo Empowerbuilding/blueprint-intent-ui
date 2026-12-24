@@ -12,7 +12,7 @@ export function BlueprintHeader({ active, toAccept }: { active: 'changes' | 'les
   return (
     <header className="border-b border-bh-border bg-bh-panel/40">
       <div className="app-container pt-5">
-        <Link href="/canvas" className="text-xs text-slate-500 hover:text-white transition-colors">
+        <Link href="/canvas" className="text-xs text-slate-400 hover:text-white transition-colors">
           ← Canvas
         </Link>
         <h1 className="text-xl font-semibold text-white">Blueprint</h1>
@@ -28,7 +28,7 @@ export function BlueprintHeader({ active, toAccept }: { active: 'changes' | 'les
               }
             >
               {t.label}
-              <span className={'ml-2 text-xs font-normal ' + (t.key === 'lessons' && toAccept ? 'text-gold-light' : 'hidden md:inline text-slate-500')}>
+              <span className={'ml-2 text-xs font-normal ' + (t.key === 'lessons' && toAccept ? 'text-gold-light' : 'hidden md:inline text-slate-400')}>
                 {t.note}
               </span>
             </Link>

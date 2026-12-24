@@ -61,12 +61,12 @@ export function EmitProcessSteps({ projectId, processTitle, approval, board, loc
                 </span>
                 <span className="block text-[11px] opacity-80">{s.detail}</span>
               </span>
-              {i < steps.length - 1 && <span className="text-slate-500">→</span>}
+              {i < steps.length - 1 && <span className="text-slate-400">→</span>}
             </li>
           ))}
         </ol>
         {!approval.asked ? (
-          <div className="text-xs text-slate-500" data-approval-not-asked>
+          <div className="text-xs text-slate-400" data-approval-not-asked>
             Canvas approval is not asked before this lock: {approval.why}.
           </div>
         ) : waiting > 0 ? (
