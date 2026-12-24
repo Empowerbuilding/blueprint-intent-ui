@@ -23,8 +23,8 @@ export default function ProjectCanvasError({
         <h1 className="text-lg font-semibold text-white mb-2">Canvas hit an unexpected error</h1>
         <p className="text-sm text-slate-400 leading-relaxed">
           The studio tab failed to render for this project. This is a bug, not your session — the
-          rest of the app is unaffected. Try again below; if it keeps happening, say so in the
-          portal (barnhaus-codie-intent-app) and Codie will fix it.
+          rest of the app is unaffected. Try again below; if it keeps happening, report it and it
+          will be fixed.
         </p>
         {error.digest && (
           <p className="mt-3 font-mono text-[10px] text-slate-500">digest: {error.digest}</p>

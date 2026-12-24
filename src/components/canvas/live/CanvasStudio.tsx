@@ -1491,7 +1491,7 @@ export function CanvasStudio({
                 <button
                   className={`btn-secondary-sm ${showHotspots ? 'border-gold text-gold-light' : ''}`}
                   onClick={() => setShowHotspots((v) => !v)}
-                  title="Gold hotspot regions — click one to jump to its spec control"
+                  title="Hotspot regions — click one to jump to its spec control"
                 >
                   Hotspots ({activeRoom?.hotspots?.length})
                 </button>

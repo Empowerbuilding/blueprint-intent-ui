@@ -7,7 +7,7 @@ import { TimeZone } from '@/components/time-zone'
 import { viewerTimeZone } from '@/lib/time'
 import Link from 'next/link'
 
-// Global app shell — Barnhaus logo + the four areas, persistent across every page.
+// Global app shell — Empower Building logo + the four areas, persistent across every page.
 // Per-page context (back links, titles, actions) lives in each page's PageHeader.
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -30,10 +30,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             className="order-1 flex items-center gap-3.5 group shrink-0"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo-mark.png" alt="Barnhaus Steel Builders" className="h-11 w-auto" />
+            <img src="/empower-mark.png" alt="Empower Building" className="h-9 w-auto" />
             <span className="leading-tight hidden lg:block">
               <span className="block text-[9px] font-semibold uppercase tracking-[0.24em] text-slate-500">
-                Barnhaus Steel Builders
+                Empower Building
               </span>
               <span className="block text-[17px] font-semibold text-white group-hover:text-gold-light transition-colors">
                 Design Intent
