@@ -2,7 +2,7 @@
 
 The authoring + review surface for Blueprint D2 intent contracts. Humans confirm what they mean before the AI builds — spec: `plans/work-order-ui/PLAN.md` (in the claw-workspace repo).
 
-**Users:** Mitch + Michael · **Stack:** Next.js 16 + Supabase (Barnhaus Design OS) + Tailwind · **Deploy:** Coolify (pending) → `intent.barnhaussteelbuilders.com`
+**Users:** Mitch + Michael · **Stack:** Next.js 16 + Supabase (Barnhaus Design OS) + Tailwind · **Deploy:** Coolify (pending) → `intent.empowerbuilding.ai`
 
 ## What it does
 - **Project → room board (B1–B18 + HOUSE)** with a review-state gate: every room must be `confirmed` (or defaults accepted) before Lock & Emit

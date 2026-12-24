@@ -13,7 +13,7 @@
   --color-bh-panel: #1c1c1c;
   --color-bh-card: #252525;
   --color-bh-border: #333333;
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
 }
 
 body {
