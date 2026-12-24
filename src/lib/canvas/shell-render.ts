@@ -136,11 +136,11 @@ export interface Ctx2D {
   scale(x: number, y: number): void
 }
 
-// ---- palette (Barnhaus obsidian sheet, matches site customizer) -----------
+// ---- palette (Empower navy-blue sheet) -------------------------------------
 
-const SHEET_BG = '#0c0c0c'
-const GRID_1FT = '#141414'
-const GRID_5FT = 'rgba(212, 175, 55, 0.085)'
+const SHEET_BG = '#020817'
+const GRID_1FT = '#0b1528'
+const GRID_5FT = 'rgba(41, 174, 255, 0.10)'
 
 const ZONE_FILL: Record<string, string> = {
   living: 'rgba(243, 213, 155, 0.09)',
@@ -267,12 +267,12 @@ function drawRoomFills(
       ctx.stroke()
     }
   }
-  // hovered room outline (gold)
+  // hovered room outline (brand blue)
   if (opts.hoverRoom) {
     const r = rooms.find((x) => String(x.number ?? '').trim().toLowerCase() === opts.hoverRoom)
     if (r) {
       pathPoly(ctx, r.polygon, P)
-      ctx.strokeStyle = 'rgba(212, 175, 55, 0.85)'
+      ctx.strokeStyle = 'rgba(41, 174, 255, 0.85)'
       ctx.lineWidth = 2
       ctx.stroke()
     }
@@ -379,7 +379,7 @@ function drawOpenings(
     ctx.lineTo(halfPx, 0)
     ctx.stroke()
 
-    const col = subKind === 'window' ? '#7cc8f8' : '#e8c468'
+    const col = subKind === 'window' ? '#7cc8f8' : '#29aeff'
     ctx.strokeStyle = col
     ctx.lineWidth = 1.5
     const jT = hostPx * 0.5
@@ -730,7 +730,7 @@ function drawRoomLabels(
     ctx.fillStyle = 'rgba(236, 229, 213, 0.96)'
     ctx.fillText(line1, cx, cy - (w3 ? 9 : 7))
     ctx.font = '600 9.5px sans-serif'
-    ctx.fillStyle = 'rgba(212, 175, 55, 0.85)'
+    ctx.fillStyle = 'rgba(41, 174, 255, 0.85)'
     ctx.fillText(line2, cx, cy + (w3 ? 2 : 5))
     if (statusTag) {
       ctx.fillStyle = tint.chip
@@ -747,7 +747,7 @@ function drawRoomLabels(
 // ---- dimensions ------------------------------------------------------------
 
 function dimLine(ctx: Ctx2D, x1: number, y1: number, x2: number, y2: number, label: string) {
-  ctx.strokeStyle = 'rgba(212, 175, 55, 0.75)'
+  ctx.strokeStyle = 'rgba(41, 174, 255, 0.75)'
   ctx.lineWidth = 1
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke()
   const tick = (x: number, y: number, dx: number, dy: number) => {
@@ -771,10 +771,10 @@ function dimLine(ctx: Ctx2D, x1: number, y1: number, x2: number, y2: number, lab
     ctx.translate(0, -7)
   }
   const tw = ctx.measureText(label).width + 10
-  ctx.fillStyle = 'rgba(12, 12, 12, 0.9)'
+  ctx.fillStyle = 'rgba(2, 8, 23, 0.9)'
   roundRectPath(ctx, -tw / 2, -8, tw, 15, 3)
   ctx.fill()
-  ctx.fillStyle = '#e8c468'
+  ctx.fillStyle = '#5cc4ff'
   ctx.fillText(label, 0, 0)
   ctx.restore()
 }
@@ -821,10 +821,10 @@ function drawDims(
     const outward = horiz
       ? [0, (my < view.h / 2 ? -1 : 1) * 13]
       : [(mx < view.w / 2 ? -1 : 1) * 13, 0]
-    ctx.fillStyle = 'rgba(12, 12, 12, 0.88)'
+    ctx.fillStyle = 'rgba(2, 8, 23, 0.88)'
     roundRectPath(ctx, mx + outward[0] - tw / 2, my + outward[1] - 8, tw, 14, 3)
     ctx.fill()
-    ctx.fillStyle = 'rgba(232, 196, 104, 0.95)'
+    ctx.fillStyle = 'rgba(92, 196, 255, 0.95)'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillText(lbl, mx + outward[0], my + outward[1])

@@ -1606,7 +1606,7 @@ export function CanvasStudio({
                             e.stopPropagation()
                             focusSpec(h.specKey)
                           }}
-                          className="absolute rounded border border-gold-light/40 bg-gold/10 hover:bg-gold/40 text-[9px] leading-tight text-gold-light/90 hover:text-gold-light px-1 truncate"
+                          className="absolute rounded border border-[#0284c7]/50 bg-[#0284c7]/10 hover:bg-[#0284c7]/40 text-[9px] leading-tight text-[#0284c7] hover:text-[#38bdf8] px-1 truncate"
                           style={{
                             left: `${h.xPct}%`,
                             top: `${h.yPct}%`,
@@ -1631,9 +1631,9 @@ export function CanvasStudio({
                       {roomVectors.elements.map((el) => {
                         const lit = hoveredEl === el.id || selectedEl?.id === el.id
                         const shapeProps = {
-                          fill: el.fill ?? '#daa520',
+                          fill: el.fill ?? '#0284c7',
                           fillOpacity: lit ? 0.32 : el.fill ? 0.18 : 0.05,
-                          stroke: lit ? '#ffd873' : (el.stroke ?? '#daa520'),
+                          stroke: lit ? '#38bdf8' : (el.stroke ?? '#0284c7'),
                           strokeWidth: lit ? 6 : 4,
                           vectorEffect: 'non-scaling-stroke' as const,
                           style: { pointerEvents: 'auto' as const, cursor: 'pointer' },

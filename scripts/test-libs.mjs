@@ -842,7 +842,7 @@ function recCtx() {
   return { ctx, ops }
 }
 // opening colours only (walls / grid / sheet use other styles)
-const isOp = (o) => ['#0c0c0c', '#e8c468', '#7cc8f8'].includes(o.style) || /^rgba\(165, 225, 250/.test(o.style)
+const isOp = (o) => ['#020817', '#29aeff', '#7cc8f8'].includes(o.style) || /^rgba\(165, 225, 250/.test(o.style)
 const drawOne = (opening, host = { thickness_ft: 0.5 }) => {
   const hostWall = { id: 77, is_exterior: false, p1: [0, 0], p2: [20, 0], ...host }
   const geom = { levelKey: '1', levelLabel: 'Level 1', walls: [hostWall], openings: [{ id: 1, loc: [10, 0], width_ft: 3, host_wall_id: 77, ...opening }],
@@ -853,27 +853,27 @@ const drawOne = (opening, host = { thickness_ft: 0.5 }) => {
 }
 const near = (a, b) => Math.abs(a - b) < 1e-6
 const arcsOf = (ops) => ops.filter((o) => o.op === 'arc')
-const cuts = (ops) => ops.filter((o) => o.style === '#0c0c0c')
+const cuts = (ops) => ops.filter((o) => o.style === '#020817')
 
 const plain = (extra) => ({ category: 'door', family_name: 'Door-Interior-Single-1_Panel-Wood', ...extra })
 eq('draw: a plain single door draws exactly one 90° swing arc, the old 0.82-width leaf with no scan orientation',
   (() => { const a = arcsOf(drawOne(plain())); return [a.length, near(a[0].r, 30 * 0.82), near(a[0].a1, Math.PI / 2)] })(), [1, true, true])
 eq('draw: no scan orientation keeps the hinge at the -halfPx jamb and the swing toward local +Y (model -Y)',
-  (() => { const o = drawOne(plain()); const leaf = o.filter((x) => x.style === '#e8c468' && (x.op === 'moveTo' || x.op === 'lineTo')).slice(0, 2); return [leaf[0].x, leaf[0].y, leaf[1].x, near(leaf[1].y, 30 * 0.82)] })(),
+  (() => { const o = drawOne(plain()); const leaf = o.filter((x) => x.style === '#29aeff' && (x.op === 'moveTo' || x.op === 'lineTo')).slice(0, 2); return [leaf[0].x, leaf[0].y, leaf[1].x, near(leaf[1].y, 30 * 0.82)] })(),
   [-15, 0, -15, true])
 eq('draw: a cased opening draws jambs and never a leaf or an arc (the 12 ft swing bug)',
   [arcsOf(drawOne({ category: 'door', family_name: 'Int-Opening-Craftsman_Casing_1726', width_ft: 12 })).length,
-   drawOne({ category: 'door', family_name: 'Int-Opening-Craftsman_Casing_1726', width_ft: 12 }).filter((x) => x.style === '#e8c468' && x.op === 'lineTo').length >= 2],
+   drawOne({ category: 'door', family_name: 'Int-Opening-Craftsman_Casing_1726', width_ft: 12 }).filter((x) => x.style === '#29aeff' && x.op === 'lineTo').length >= 2],
   [0, true])
 eq('draw: a wide cased opening (>= 5 ft) adds the faint dashed header lines; a narrow one does not',
   [drawOne({ category: 'door', family_name: 'archway', width_ft: 6 }).some((x) => x.op === 'stroke' && x.dash.length === 2 && x.alpha === 0.5),
    drawOne({ category: 'door', family_name: 'archway', width_ft: 4 }).some((x) => x.op === 'stroke' && x.dash.length === 2 && x.alpha === 0.5)],
   [true, false])
 eq('draw: a pocket door draws a leaf slab and a dashed pocket, never an arc',
-  (() => { const o = drawOne({ category: 'door', family_name: 'Door-Interior-Single-Pocket-2_Panel_Wood' }); return [arcsOf(o).length, o.filter((x) => x.op === 'fillRect' && x.fill === '#e8c468').length, o.some((x) => x.op === 'strokeRect' && x.dash.length === 2)] })(),
+  (() => { const o = drawOne({ category: 'door', family_name: 'Door-Interior-Single-Pocket-2_Panel_Wood' }); return [arcsOf(o).length, o.filter((x) => x.op === 'fillRect' && x.fill === '#29aeff').length, o.some((x) => x.op === 'strokeRect' && x.dash.length === 2)] })(),
   [0, 1, true])
 eq('draw: the pocket side follows pocket_vec — leaf from the centre into the wall on the pocket side',
-  (() => { const leaf = (v) => drawOne({ category: 'door', family_name: 'Pocket_Door', pocket_vec: v }).find((x) => x.op === 'fillRect' && x.fill === '#e8c468'); return [leaf([1, 0]).x, leaf([-1, 0]).x, leaf(undefined).x] })(),
+  (() => { const leaf = (v) => drawOne({ category: 'door', family_name: 'Pocket_Door', pocket_vec: v }).find((x) => x.op === 'fillRect' && x.fill === '#29aeff'); return [leaf([1, 0]).x, leaf([-1, 0]).x, leaf(undefined).x] })(),
   [0, -30, 0])
 eq('draw: a shower glass door draws a glass line with an ajar tick and never an arc',
   [arcsOf(drawOne({ category: 'door', family_name: 'Frameless_Glass_shower_door_19168' })).length,
@@ -881,7 +881,7 @@ eq('draw: a shower glass door draws a glass line with an ajar tick and never an 
   [0, true])
 eq('draw: a sliding door draws jambs + the two offset panel lines and never an arc',
   [arcsOf(drawOne({ category: 'door', family_name: 'Door-Interior-Double-Sliding-2_Panel_Wood' })).length,
-   drawOne({ category: 'door', family_name: 'Door-Interior-Double-Sliding-2_Panel_Wood' }).filter((x) => x.style === '#e8c468' && (x.y === -2 || x.y === 2)).length],
+   drawOne({ category: 'door', family_name: 'Door-Interior-Double-Sliding-2_Panel_Wood' }).filter((x) => x.style === '#29aeff' && (x.y === -2 || x.y === 2)).length],
   [0, 4])
 eq('draw: a double door draws two leaves and two arcs that meet at the centre',
   (() => { const o = drawOne({ category: 'door', family_name: 'Door-Exterior-Double-Full Glass-Wood_Clad' }); const a = arcsOf(o); return [a.length, a[0].x, a[1].x, a[0].r, a[1].r] })(),
@@ -897,22 +897,22 @@ eq('draw: a window draws a frame across the host wall thickness with one centre 
   })(),
   [-2.5, 5, 0, 4])
 eq('draw: with scan orientation the single-door leaf is the full door width and jambs close the cut',
-  (() => { const o = drawOne(plain({ swing_vec: [0, -1] })); return [near(arcsOf(o)[0].r, 30), o.filter((x) => x.style === '#e8c468' && x.op === 'moveTo' && (x.x === -15 || x.x === 15) && x.y === -2.5).length] })(),
+  (() => { const o = drawOne(plain({ swing_vec: [0, -1] })); return [near(arcsOf(o)[0].r, 30), o.filter((x) => x.style === '#29aeff' && x.op === 'moveTo' && (x.x === -15 || x.x === 15) && x.y === -2.5).length] })(),
   [true, 2])
 eq('draw: swing_vec picks the swing side (local +Y = model -Y)',
-  (() => { const tip = (v) => drawOne(plain({ swing_vec: v })).find((x) => x.op === 'lineTo' && x.style === '#e8c468' && x.lw === 1.5); return [tip([0, -1]).y, tip([0, 1]).y] })(),
+  (() => { const tip = (v) => drawOne(plain({ swing_vec: v })).find((x) => x.op === 'lineTo' && x.style === '#29aeff' && x.lw === 1.5); return [tip([0, -1]).y, tip([0, 1]).y] })(),
   [30, -30])
 eq('draw: facing is used for the swing side when there is no swing_vec',
-  (() => { const tip = (v) => drawOne(plain({ facing: v })).find((x) => x.op === 'lineTo' && x.style === '#e8c468' && x.lw === 1.5); return [tip([0, -1]).y, tip([0, 1]).y] })(),
+  (() => { const tip = (v) => drawOne(plain({ facing: v })).find((x) => x.op === 'lineTo' && x.style === '#29aeff' && x.lw === 1.5); return [tip([0, -1]).y, tip([0, 1]).y] })(),
   [30, -30])
 eq('draw: hinge_vec picks the hinge jamb (leaf starts there, arc sweeps back to the centre)',
-  (() => { const start = (v) => drawOne(plain({ hinge_vec: v })).find((x) => x.op === 'moveTo' && x.style === '#e8c468' && x.y === 0); return [start([1, 0]).x, start([-1, 0]).x] })(),
+  (() => { const start = (v) => drawOne(plain({ hinge_vec: v })).find((x) => x.op === 'moveTo' && x.style === '#29aeff' && x.y === 0); return [start([1, 0]).x, start([-1, 0]).x] })(),
   [15, -15])
 eq('draw: Revit hand alone puts the hinge on the -hand end',
-  (() => { const start = (v) => drawOne(plain({ hand: v })).find((x) => x.op === 'moveTo' && x.style === '#e8c468' && x.y === 0); return [start([1, 0]).x, start([-1, 0]).x] })(),
+  (() => { const start = (v) => drawOne(plain({ hand: v })).find((x) => x.op === 'moveTo' && x.style === '#29aeff' && x.y === 0); return [start([1, 0]).x, start([-1, 0]).x] })(),
   [-15, 15])
 eq('draw: hinge_vec beats hand when the scan writes both',
-  (() => { const start = drawOne(plain({ hand: [1, 0], hinge_vec: [1, 0] })).find((x) => x.op === 'moveTo' && x.style === '#e8c468' && x.y === 0); return start.x })(),
+  (() => { const start = drawOne(plain({ hand: [1, 0], hinge_vec: [1, 0] })).find((x) => x.op === 'moveTo' && x.style === '#29aeff' && x.y === 0); return start.x })(),
   15)
 eq('draw: the wall cut is sized to the host wall thickness (not a fixed width)',
   [cuts(drawOne(plain()))[0].lw, cuts(drawOne(plain(), { thickness_ft: 1.0 }))[0].lw, cuts(drawOne(plain(), { thickness_ft: 0.2 }))[0].lw],

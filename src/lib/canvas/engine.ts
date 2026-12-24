@@ -212,7 +212,7 @@ export async function engineViewCrop(
     const contentType = res.headers.get('content-type') || 'image/png'
     const rawCache = res.headers.get('cache-control') || ''
     const cacheControl = /immutable/i.test(rawCache)
-      ? 'public, max-age=31536000, immutable'
+      ? 'private, max-age=31536000, immutable'
       : rawCache || undefined
     const body = await res.arrayBuffer()
     return { ok: true, body, contentType, cacheControl }
@@ -260,7 +260,7 @@ export async function engineSheet(
     // forward it so redraws at a NEW filename cache forever and old ones never go stale.
     const rawCache = res.headers.get('cache-control') || ''
     const cacheControl = /immutable/i.test(rawCache)
-      ? 'public, max-age=31536000, immutable'
+      ? 'private, max-age=31536000, immutable'
       : rawCache || undefined
     const body = await res.arrayBuffer()
     return { ok: true, body, contentType, cacheControl }
