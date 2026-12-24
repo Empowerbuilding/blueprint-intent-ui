@@ -91,3 +91,39 @@ body {
 @layer utilities {
   .app-container { @apply mx-auto w-full max-w-7xl px-6; }
 }
+
+/* print: white paper, dark ink, no dark UI chrome blocks. Covers BRIEF.md
+   preview, Drawing Contract, Standards, Room Card and Sheet Card printing. */
+@media print {
+  html, body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .card {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+    box-shadow: none !important;
+  }
+  .section-title { color: #334155 !important; }
+  a { color: #0369a1 !important; }
+  /* sticky nav, redraw bar and interactive controls add nothing on paper */
+  header.sticky,
+  [data-print-hide],
+  .btn-primary,
+  .btn-primary-sm,
+  .btn-secondary,
+  .btn-secondary-sm,
+  .btn-danger-sm,
+  .btn-success-sm,
+  form button[type='submit'] {
+    display: none !important;
+  }
+  * {
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+  .card, section, article {
+    break-inside: avoid;
+  }
+}
