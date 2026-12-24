@@ -17,7 +17,7 @@ import { ROOM_TYPE_PLANS, bindingForRoom, buildDrawPlan, contractEngines, engine
 import { deriveCardImpact, cardAcceptsKind, cardsForLine } from '../src/lib/change-orders.ts'
 import { domainOfLesson, compileDomainDoc, learningsSlug } from '../src/lib/learnings.ts'
 import { ROOM_FILE_BY_ROLE, roomFileForRole, SHEET_CARD_DOC_SLUGS, sheetCardPackFor, domainOfRole, domainPackForRole as domainPackOfRole } from '../src/lib/context-pack.ts'
-import { BUILDERS, CUSTOM, D1_BUILD, D1_TO_D2, D1_TO_D2_DEFERRED_CARDS, D1_TO_D2_DEFERRED_NOTE, D1_CORE_CARDS, SHEET_CARDS, cardDisabledReason, cardsAllowed, cardsShown, defaultRoomMenuSelection, defaultSelection, describeSelection, gateRoomIds, isCardDisabled, needsRooms, offersBuilders, offersCards, offersSheetCards, pinnedSlugs, resolveRoomMenuSelection, resolveSelection, selectionFromContract } from '../src/lib/contract-selection.ts'
+import { BUILDERS, BUILDING_SECTIONS_CARD, CUSTOM, D1_BUILD, D1_TO_D2, D1_TO_D2_DEFERRED_CARDS, D1_TO_D2_DEFERRED_NOTE, D1_CORE_CARDS, SHEET_CARDS, buildingSectionsLock, cardDisabledReason, cardsAllowed, cardsShown, defaultRoomMenuSelection, defaultSelection, describeSelection, gateRoomIds, isCardDisabled, needsRooms, offersBuilders, offersCards, offersSheetCards, pinnedSlugs, resolveRoomMenuSelection, resolveSelection, selectionFromContract } from '../src/lib/contract-selection.ts'
 import { buildBriefMd } from '../src/lib/emit.ts'
 import { normalizeLevel, normalizeShell, levelGeometry, intentRoomStatus, formatFtIn, roomNumberMatches, roomSpanLabel, classifyOpening, openingKindLabel, openingWidthFt, openingModelAngle, openingOrientation, isGlassPanelWall, wallThicknessFt } from '../src/lib/canvas/shell-types.ts'
 import { fitCamera, makeProjector, pointInPoly, hitRoom, drawShell } from '../src/lib/canvas/shell-render.ts'
@@ -1532,6 +1532,59 @@ eq('concept: suggestNeeds2d returns true for CONCEPT even when name starts with 
   eq('sheetpick4: defaultRoomMenuSelection preserves sheet-only d1_to_d2 selection without re-ticking all rooms',
     defaultRoomMenuSelection(D1_TO_D2, { process: 'd1_to_d2', selected_sheet_cards: ['a105-a106'], selected_builders: [], selected_rooms: [] }, ['106', '113'], 'rooms'),
     { process: 'd1_to_d2', selected_sheet_cards: ['a105-a106'], selected_builders: [], selected_rooms: [] })
+
+  // sectionsdefer2: Building Sections (a106-4) readiness lock on d1_to_d2
+  const secRooms = ['HOUSE', 'SITE', 'CONCEPT', '101', '106', '113']
+  const lockAllMissing = buildingSectionsLock(D1_TO_D2, [], secRooms)
+  const lockOneMissing = buildingSectionsLock(D1_TO_D2, ['101', '113'], secRooms)
+  const lockAllPicked = buildingSectionsLock(D1_TO_D2, ['101', '106', '113'], secRooms)
+  const lockUnusedBuiltArg = buildingSectionsLock(D1_TO_D2, ['101'], secRooms, ['106', '113'])
+  const lockNoBoardRooms = buildingSectionsLock(D1_TO_D2, [], ['HOUSE', 'SITE'])
+  const lockCustom = buildingSectionsLock(CUSTOM, [], secRooms)
+  eq('sectionsdefer2: buildingSectionsLock locks when 1 or all rooms are missing (naming count), unlocks when every room is picked, and never locks custom', [
+    BUILDING_SECTIONS_CARD,
+    [lockAllMissing.locked, lockAllMissing.totalRooms, lockAllMissing.missingCount, lockAllMissing.missingRooms, Boolean(lockAllMissing.reason && lockAllMissing.reason.includes('3 rooms missing'))],
+    [lockOneMissing.locked, lockOneMissing.totalRooms, lockOneMissing.missingCount, lockOneMissing.missingRooms, Boolean(lockOneMissing.reason && lockOneMissing.reason.includes('1 room missing'))],
+    lockAllPicked,
+    [lockUnusedBuiltArg.locked, lockUnusedBuiltArg.missingCount],
+    [lockNoBoardRooms.locked, lockNoBoardRooms.totalRooms, Boolean(lockNoBoardRooms.reason && lockNoBoardRooms.reason.includes('0 rooms on the board'))],
+    lockCustom,
+    isCardDisabled(D1_TO_D2, 'a106-4'),
+    isCardDisabled(D1_TO_D2, 'a105-a106'),
+    D1_TO_D2_DEFERRED_CARDS.map((k) => isCardDisabled(D1_TO_D2, k)),
+  ], [
+    'a106-4',
+    [true, 3, 3, ['101', '106', '113'], true],
+    [true, 3, 1, ['106'], true],
+    { locked: false, totalRooms: 3, missingRooms: [], missingCount: 0, reason: null },
+    [true, 2],
+    [true, 0, true],
+    { locked: false, totalRooms: 0, missingRooms: [], missingCount: 0, reason: null },
+    false,
+    false,
+    [true, true, true],
+  ])
+
+  const secKnown3 = { rooms: ['101', '106', '113', 'SITE', 'HOUSE'], last: null, board: 'rooms' }
+  const refAllMissing = resolveSelection(D1_TO_D2, { cards: ['a106-4'], rooms: [] }, secKnown3)
+  const refOneMissing = resolveRoomMenuSelection(D1_TO_D2, { cards: ['a106-4'], rooms: ['101', '113'] }, secKnown3)
+  const okAllPicked = resolveSelection(D1_TO_D2, { cards: ['a106-4'], rooms: ['101', '106', '113'] }, secKnown3)
+  const okCustomZeroRooms = resolveSelection(CUSTOM, { cards: ['a106-4'], rooms: [] }, secKnown3)
+  eq('sectionsdefer2: resolveSelection refuses a106-4 on d1_to_d2 when rooms are missing (naming page, count, and fix) and accepts when all rooms are picked or on custom', [
+    refAllMissing.ok,
+    !refAllMissing.ok && refAllMissing.errors[0].includes('Building Sections') && refAllMissing.errors[0].includes('a106-4') && refAllMissing.errors[0].includes('3 rooms missing'),
+    refOneMissing.ok,
+    !refOneMissing.ok && refOneMissing.errors[0].includes('Building Sections') && refOneMissing.errors[0].includes('a106-4') && refOneMissing.errors[0].includes('1 room missing'),
+    okAllPicked,
+    okCustomZeroRooms,
+  ], [
+    false,
+    true,
+    false,
+    true,
+    { ok: true, selection: { process: 'd1_to_d2', selected_sheet_cards: ['a106-4'], selected_builders: [], selected_rooms: ['101', '106', '113'] } },
+    { ok: true, selection: { process: 'custom', selected_sheet_cards: ['a106-4'], selected_builders: [], selected_rooms: [] } },
+  ])
 
   // WorkItem.board_card stamping + ContractV2 selection fields
   const bcBuilt = buildContractV2({

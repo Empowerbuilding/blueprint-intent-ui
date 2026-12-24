@@ -1,4 +1,4 @@
-// Contract selection (2026-12-13, Michael via Blueprint; updated 2026-12-21 sheetpick4app):
+// Contract selection (2026-12-13, Michael via Blueprint; updated 2026-12-21 sheetpick4app, 2026-12-24 sectionsdefer2):
 // which sheet cards, builders and rooms one Lock & Emit compiles.
 //
 // Processes that pick sheet cards:
@@ -8,6 +8,8 @@
 //   d1_to_d2 — Draft 1 to Draft 2. Optional sheet-card + room selection: room-only, sheet-only (except
 //              room-by-room cards like a107), sheet + rooms, or whole house. The 3 MEP trade cards
 //              (a108-1, a109-1, a110) are greyed out / deferred to Draft 2 to Draft 3 or Custom Contract.
+//              Building Sections (a106-4) is locked on d1_to_d2 while any room of the project is missing
+//              from the contract, and unlocks when every room is in the contract (Mitch, 2026-12-24).
 // The 8 builders can also be added to a Draft 1 to Draft 2 / Draft 2 to Draft 3 contract.
 //
 // The choice rides on the emitted contract (intent.json and intent_v2.json) so the runner never re-derives it:
@@ -24,11 +26,12 @@
 // scripts/test-libs.mjs imports this file directly.
 
 import { MEP_TRADE_DOC_SLUGS, SHEET_CARD_DOC_SLUGS } from './context-pack.ts'
-import { isConceptSection } from './vocab.ts'
+import { isConceptSection, isSiteSection } from './vocab.ts'
 
 export const D1_BUILD = 'd1_build'
 export const CUSTOM = 'custom'
 export const D1_TO_D2 = 'd1_to_d2'
+export const BUILDING_SECTIONS_CARD = 'a106-4'
 
 /** MEP trade sheet cards deferred out of Draft 1 to Draft 2 (Mitch, 2026-12-21: greyed out on d1_to_d2) */
 export const D1_TO_D2_DEFERRED_CARDS: string[] = ['a108-1', 'a109-1', 'a110']
@@ -345,6 +348,70 @@ export function isRoomInEmission(
   return true
 }
 
+export type ProjectRoomRef = string | { section_code: string; role?: string | null }
+
+export type BuildingSectionsLock = {
+  locked: boolean
+  totalRooms: number
+  missingRooms: string[]
+  missingCount: number
+  reason: string | null
+}
+
+/**
+ * Readiness lock for Building Sections (a106-4) on Draft 1 to Draft 2 (Mitch, 2026-12-24):
+ * locked while one or more rooms of the project are missing from this contract; unlocked when every room is in it.
+ */
+export function buildingSectionsLock(
+  process: string | null | undefined,
+  pickedRooms: readonly string[],
+  projectRooms: readonly ProjectRoomRef[],
+  _alreadyBuiltRooms?: readonly string[] | null,
+): BuildingSectionsLock {
+  if (String(process || '').trim() !== D1_TO_D2) {
+    return { locked: false, totalRooms: 0, missingRooms: [], missingCount: 0, reason: null }
+  }
+  // Second way to unlock (not active yet): rooms that an earlier run has already built in the model
+  // (_alreadyBuiltRooms, supplied once the model readiness check lands) will count as built here too.
+  void _alreadyBuiltRooms
+
+  const seen = new Set<string>()
+  const houseRooms: string[] = []
+  for (const entry of projectRooms) {
+    const raw = typeof entry === 'string' ? { section_code: entry } : entry
+    const code = String(raw?.section_code ?? '').trim()
+    if (!code || seen.has(code)) continue
+    if (isHouseCode(code) || isSiteSection(code, raw?.role) || isConceptSection(code, raw?.role)) continue
+    seen.add(code)
+    houseRooms.push(code)
+  }
+  if (houseRooms.length === 0) {
+    return {
+      locked: true,
+      totalRooms: 0,
+      missingRooms: [],
+      missingCount: 0,
+      reason: 'Needs every room built out first (0 rooms on the board yet). Push the room scan and tick all the rooms in this contract.',
+    }
+  }
+  const contract = {
+    process: D1_TO_D2,
+    selected_rooms: pickedRooms.map((code) => String(code).trim()).filter(Boolean),
+  }
+  const missingRooms = houseRooms.filter((code) => !isRoomInEmission(contract, { section_code: code }))
+  if (missingRooms.length === 0) {
+    return { locked: false, totalRooms: houseRooms.length, missingRooms: [], missingCount: 0, reason: null }
+  }
+  const countWord = `${missingRooms.length} ${missingRooms.length === 1 ? 'room' : 'rooms'} missing`
+  return {
+    locked: true,
+    totalRooms: houseRooms.length,
+    missingRooms,
+    missingCount: missingRooms.length,
+    reason: `Needs every room built out first (${countWord}). Tick all the rooms in this contract, or build the rooms first.`,
+  }
+}
+
 /** M5: Sorted non-HOUSE room codes included in a stored emission (legacy emissions include every room). */
 export function emittedRoomCodes(emission: unknown): string[] | null {
   if (!emission || typeof emission !== 'object' || Array.isArray(emission)) return null
@@ -564,9 +631,24 @@ function resolveD1ToD2Selection(
   }
 
   const allowed = cardsAllowed(D1_TO_D2).map((c) => c.key)
+  const cleanBoardRooms = known.rooms.map((r) => String(r).trim()).filter(Boolean)
+  const validPickedRooms = pickedRooms.filter((r) => !isHouseCode(r) && cleanBoardRooms.includes(r))
   for (const k of pickedCards) {
     if (isCardDisabled(D1_TO_D2, k)) {
       errors.push(`"${titleOf('card', k)}" (${k}) is deferred on Draft 1 to Draft 2 (${D1_TO_D2_DEFERRED_NOTE}): untick it, or switch to Draft 2 to Draft 3 or Custom Contract`)
+    } else if (k === BUILDING_SECTIONS_CARD) {
+      const sections = buildingSectionsLock(D1_TO_D2, validPickedRooms, cleanBoardRooms)
+      if (sections.locked) {
+        const missingDetail =
+          sections.totalRooms === 0
+            ? '0 rooms on the board yet'
+            : `${sections.missingCount} ${sections.missingCount === 1 ? 'room' : 'rooms'} missing from this contract`
+        const actionDetail =
+          sections.totalRooms === 0
+            ? `push the room scan and tick all the rooms in this contract, or untick "${titleOf('card', k)}"`
+            : `tick all ${sections.totalRooms} ${sections.totalRooms === 1 ? 'room' : 'rooms'} in this contract, build the missing ${sections.missingCount === 1 ? 'room' : 'rooms'} first, or untick "${titleOf('card', k)}"`
+        errors.push(`"${titleOf('card', k)}" (${k}) is locked on Draft 1 to Draft 2 (${missingDetail}): ${actionDetail}`)
+      }
     } else if (!allowed.includes(k)) {
       errors.push(`"${titleOf('card', k)}" is not a sheet card Draft 1 to Draft 2 offers`)
     }

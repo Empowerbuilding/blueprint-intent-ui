@@ -3,8 +3,11 @@
 import { useState, type ReactNode } from 'react'
 import { EmitButton } from '@/components/emit-button'
 import {
+  BUILDING_SECTIONS_CARD,
   CUSTOM,
   D1_BUILD,
+  D1_TO_D2,
+  buildingSectionsLock,
   cardDisabledReason,
   describeSelection,
   isCardDisabled,
@@ -137,26 +140,55 @@ export function ContractPackage({
   const conceptRows = rooms.filter((r) => isConcept(r.section_code))
   const interiorPickerRooms = rooms.filter((r) => !isHouse(r.section_code) && !isConcept(r.section_code))
 
-  const isCardOff = (c: PackageCard): boolean => Boolean(c.disabled || isCardDisabled(processKey, c.key))
-  const cardDeferredNote = (c: PackageCard): string | null => c.disabledReason ?? cardDisabledReason(processKey, c.key)
+  const initialRooms = defaults ? defaults.selected_rooms : showRoomMenu ? menuRooms.map((r) => r.section_code) : []
+  const initialSectionsLock = buildingSectionsLock(processKey, initialRooms, rooms)
+  const initialOffKeys = new Set(
+    cards
+      .filter((c) =>
+        c.key === BUILDING_SECTIONS_CARD && processKey === D1_TO_D2
+          ? isCardDisabled(processKey, c.key) || initialSectionsLock.locked
+          : Boolean(c.disabled || isCardDisabled(processKey, c.key)),
+      )
+      .map((c) => c.key),
+  )
+
+  const [pickedCards, setCards] = useState<string[]>(
+    (defaults?.selected_sheet_cards || []).filter(
+      (k) => !initialOffKeys.has(k) && !isCardDisabled(processKey, k) && !(k === BUILDING_SECTIONS_CARD && initialSectionsLock.locked),
+    ),
+  )
+  const [pickedBuilders, setBuilders] = useState<string[]>(defaults?.selected_builders || [])
+  const [pickedRooms, setRooms] = useState<string[]>(initialRooms)
+
+  const sectionsLock = buildingSectionsLock(processKey, pickedRooms, rooms)
+  const isCardOff = (c: PackageCard): boolean =>
+    c.key === BUILDING_SECTIONS_CARD && processKey === D1_TO_D2
+      ? isCardDisabled(processKey, c.key) || sectionsLock.locked
+      : Boolean(c.disabled || isCardDisabled(processKey, c.key))
+  const cardDeferredNote = (c: PackageCard): string | null =>
+    c.key === BUILDING_SECTIONS_CARD && processKey === D1_TO_D2
+      ? cardDisabledReason(processKey, c.key) ?? sectionsLock.reason
+      : c.disabledReason ?? cardDisabledReason(processKey, c.key)
   const enabledCards = cards.filter((c) => !isCardOff(c))
   const disabledCardKeys = new Set(cards.filter(isCardOff).map((c) => c.key))
-  const isKeyOff = (key: string) => disabledCardKeys.has(key) || isCardDisabled(processKey, key)
-
-  const [pickedCards, setCards] = useState<string[]>((defaults?.selected_sheet_cards || []).filter((k) => !isKeyOff(k)))
-  const [pickedBuilders, setBuilders] = useState<string[]>(defaults?.selected_builders || [])
-  const [pickedRooms, setRooms] = useState<string[]>(
-    defaults ? defaults.selected_rooms : showRoomMenu ? menuRooms.map((r) => r.section_code) : [],
-  )
+  const isKeyOff = (key: string) =>
+    disabledCardKeys.has(key) || isCardDisabled(processKey, key) || (key === BUILDING_SECTIONS_CARD && sectionsLock.locked)
 
   const selectionDriven = processKey === D1_BUILD || processKey === CUSTOM
   const byRooms = needsRooms({ selected_sheet_cards: pickedCards, selected_builders: pickedBuilders })
+
+  const applyRooms = (nextRooms: string[]) => {
+    setRooms(nextRooms)
+    if (buildingSectionsLock(processKey, nextRooms, rooms).locked && pickedCards.includes(BUILDING_SECTIONS_CARD)) {
+      setCards(pickedCards.filter((k) => k !== BUILDING_SECTIONS_CARD))
+    }
+  }
 
   const toggle = (kind: 'card' | 'builder' | 'room', key: string) => {
     if (kind === 'card' && isKeyOff(key)) return
     const flip = (list: string[]) => (list.includes(key) ? list.filter((k) => k !== key) : [...list, key])
     if (kind === 'room') {
-      setRooms(flip(pickedRooms))
+      applyRooms(flip(pickedRooms))
       return
     }
     const nextCards = kind === 'card' ? flip(pickedCards) : pickedCards
@@ -432,14 +464,14 @@ export function ContractPackage({
           </span>
           <button
             type="button"
-            onClick={() => setRooms(menuRooms.map((r) => r.section_code))}
+            onClick={() => applyRooms(menuRooms.map((r) => r.section_code))}
             className="text-gold-light hover:underline"
           >
             All rooms
           </button>
           <button
             type="button"
-            onClick={() => setRooms([])}
+            onClick={() => applyRooms([])}
             className="text-slate-400 hover:text-slate-300 hover:underline"
           >
             Clear
@@ -550,7 +582,7 @@ export function ContractPackage({
         <div>
           <h2 className="section-title">House sheets in this emission</h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Tick house sheets on their own, rooms on their own, or both together. MEP trade sheets are deferred to Draft 2 to Draft 3 / Custom Contract.
+            Tick house sheets on their own, rooms on their own, or both together. MEP trade sheets are deferred to Draft 2 to Draft 3 / Custom Contract. Building Sections unlock when every room of the project is ticked in this contract.
           </p>
         </div>
         <div className="flex items-center gap-3 text-xs">

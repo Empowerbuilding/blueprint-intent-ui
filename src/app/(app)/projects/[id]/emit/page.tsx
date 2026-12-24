@@ -21,7 +21,9 @@ import { hydrateMatrix } from '@/lib/canvas-matrix'
 import { EmitProcessSteps } from '@/components/emit-process-steps'
 import {
   BUILDERS,
+  BUILDING_SECTIONS_CARD,
   D1_BUILD,
+  buildingSectionsLock,
   cardDisabledReason,
   cardsShown,
   isCardDisabled,
@@ -223,16 +225,27 @@ export default async function EmitPage({
     }
   })
   const pinned = (slug: string) => ({ slug, version: liveVersion.get(slug) ?? null })
-  const packageCards: PackageCard[] = shownCards.map((c) => ({
-    key: c.key,
-    title: c.title,
-    sheets: c.sheets,
-    note: c.note,
-    standards: c.standards.map(pinned),
-    needsRooms: c.needsRooms === true,
-    disabled: isCardDisabled(processKey, c.key),
-    disabledReason: cardDisabledReason(processKey, c.key),
-  }))
+  const sectionsLock = buildingSectionsLock(
+    processKey,
+    defaults?.selected_rooms || [],
+    ((v2Rooms || rooms || []) as { section_code: string; role?: string | null }[]).map((r) => ({
+      section_code: String(r.section_code),
+      role: r.role ?? null,
+    })),
+  )
+  const packageCards: PackageCard[] = shownCards.map((c) => {
+    const sectionsLocked = c.key === BUILDING_SECTIONS_CARD && sectionsLock.locked
+    return {
+      key: c.key,
+      title: c.title,
+      sheets: c.sheets,
+      note: c.note,
+      standards: c.standards.map(pinned),
+      needsRooms: c.needsRooms === true,
+      disabled: isCardDisabled(processKey, c.key) || sectionsLocked,
+      disabledReason: cardDisabledReason(processKey, c.key) ?? (sectionsLocked ? sectionsLock.reason : null),
+    }
+  })
   const packageBuilders: PackageBuilder[] = pickBuilders
     ? BUILDERS.map((b) => ({ key: b.key, title: b.title, note: b.note, standards: b.standards.map(pinned) }))
     : []
