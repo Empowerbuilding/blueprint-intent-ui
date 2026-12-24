@@ -302,7 +302,7 @@ export default async function ProjectPage({
             href={'/projects/' + id + '/canvas'}
             className="card flex flex-wrap items-center gap-x-3 gap-y-1 p-4 transition-colors hover:border-gold/50 group"
           >
-            <span className="pill pill-gold text-[11px]">Page 1</span>
+            <span className="pill border-gold/50 text-gold-light text-[11px]">Page 1</span>
             <span className="text-sm font-semibold text-white transition-colors group-hover:text-gold-light">
               Building shell — whole-house floorplan
             </span>

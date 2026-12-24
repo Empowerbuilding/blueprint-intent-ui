@@ -111,7 +111,7 @@ export function ContractInspector({
 
         <div className="flex items-center gap-2">
           {isPreflightVerified ? (
-            <span className="pill pill-gold flex items-center gap-1.5 font-medium">
+            <span className="pill pill-green flex items-center gap-1.5 font-medium">
               <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
               ✓ Process live · pinned standards in the library
             </span>

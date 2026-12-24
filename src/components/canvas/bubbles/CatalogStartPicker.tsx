@@ -40,7 +40,7 @@ export function CatalogStartPicker({
       <div className="flex flex-wrap items-center gap-2 justify-between">
         <div>
           <div className="text-xs font-semibold text-gold-light">
-            Start from a Barnhaus Catalog Plan ({CATALOG_PLANS_55.length} Plans)
+            Start from a Catalog Plan ({CATALOG_PLANS_55.length} Plans)
           </div>
           <div className="text-[11px] text-slate-400">
             Opens any catalog floor plan directly as editable room bubbles and outlines ($0).
