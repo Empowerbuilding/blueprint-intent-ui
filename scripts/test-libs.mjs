@@ -475,7 +475,7 @@ eq('inspo: one detail of one picture as the drawing treated it: used, not used w
     [['room-kitchens', 'design-build-standard', 'd2-graphic-standard', 'detailed-2d-drawings'], ['design-build-standard', 'd2-graphic-standard', 'detailed-2d-drawings']])
   eq('pack: the house worker carries the project standards, the playbook and the library; the model is pinned on the contract',
     [built.contract.house.context_pack?.map((p) => p.slug), built.contract.worker_model],
-    [['design-build-standard', 'd2-graphic-standard', 'detailed-2d-drawings', 'd2-playbook', 'component-library', 'library-index'], 'anthropic/claude-fable-5-2'])
+    [['design-build-standard', 'd2-graphic-standard', 'detailed-2d-drawings', 'd2-playbook', 'component-library', 'library-index'], 'anthropic/claude-opus-5-6'])
   const pinned = buildContractV2({ ...base, standards: [{ slug: 'room-kitchens', title: 'Room file: Kitchens', version: 6 }] })
   eq('pack: version pins and titles attach when the live standards rows are passed',
     pinned.contract.rooms.find((r) => r.section_code === '201').context_pack.find((p) => p.slug === 'room-kitchens'),

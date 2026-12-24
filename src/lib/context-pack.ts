@@ -15,7 +15,7 @@ import type { RoomRole } from './vocab.ts'
 import { DOMAIN_DOC_SLUGS, type LessonDomain } from './learnings.ts'
 
 /** the model the contract pins for every build worker. Anthropic every time for now (Michael 2026-12-02). */
-export const WORKER_MODEL_DEFAULT = 'anthropic/claude-fable-5-2'
+export const WORKER_MODEL_DEFAULT = 'anthropic/claude-opus-5-6'
 
 // room-specific files that exist in the standards library (slug 'room-*').
 // No entry = no room-specific file yet: the card says so plainly; nothing is invented.

@@ -150,7 +150,7 @@ export function ContractInspector({
           <div className="font-semibold flex items-center gap-1">
             <span>ℹ</span> Worker Model
           </div>
-          <div className="text-[11px] text-gold-light mt-0.5 font-mono truncate">claude-fable-5-2</div>
+          <div className="text-[11px] text-gold-light mt-0.5 font-mono truncate">claude-opus-5-6</div>
         </div>
       </div>
 
