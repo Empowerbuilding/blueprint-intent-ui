@@ -24,7 +24,10 @@ const {
   D1_TO_D2,
   D1_TO_D2_DEFERRED_CARDS,
   D1_TO_D2_DEFERRED_NOTE,
+  D1_TO_D2_HOUSE_FIRST_CARDS,
+  D1_TO_D2_HOUSE_FIRST_NOTE,
   SHEET_CARDS,
+  cardDisabledReason,
   cardsAllowed,
   cardsShown,
   isCardDisabled,
@@ -410,9 +413,18 @@ test('Lock & Emit UI (EmitPage SSR + ContractPackage): d1_to_d2 renders House Sh
     ok(html.includes('data-sheet-cards-menu') && html.includes('House sheets in this emission'), 'House sheets column rendered')
     ok(html.includes('data-room-menu') && html.includes('Rooms in this emission'), 'Rooms column rendered')
 
-    // All 17 cards rendered: 14 enabled + 3 MEP disabled with caption
+    // All 17 cards rendered: 13 enabled (incl. a105-a106 Exterior Elevations) + 4 disabled (3 MEP + a106-4 Building Sections)
+    const allowedKeys = cardsAllowed(D1_TO_D2).map((c) => c.key)
     eq(cardsShown(D1_TO_D2).length, 17)
-    eq(cardsAllowed(D1_TO_D2).length, 14)
+    eq(allowedKeys.length, 13)
+    ok(allowedKeys.includes('a105-a106'), 'Exterior Elevations (a105-a106) stays allowed on d1_to_d2')
+    ok(!allowedKeys.includes('a106-4'), 'Building Sections (a106-4) is excluded from cardsAllowed(D1_TO_D2)')
+    ok(D1_TO_D2_DEFERRED_CARDS.every((k) => !allowedKeys.includes(k)), 'all 3 MEP cards are excluded from cardsAllowed(D1_TO_D2)')
+
+    const cardLabelHtml = (cardKey) => {
+      const m = new RegExp(`<label[^>]*data-sheet-card="${cardKey}"[^>]*>[\\s\\S]*?<\\/label>`).exec(html)
+      return m ? m[0] : ''
+    }
     for (const c of SHEET_CARDS) {
       const wantDisabled = isCardDisabled(D1_TO_D2, c.key)
       ok(
@@ -420,8 +432,19 @@ test('Lock & Emit UI (EmitPage SSR + ContractPackage): d1_to_d2 renders House Sh
         `card ${c.key} disabled attribute mismatch`,
       )
     }
-    eq((html.match(/data-card-deferred/g) || []).length, 3)
-    ok(html.includes(D1_TO_D2_DEFERRED_NOTE), 'renders deferred caption on greyed-out MEP cards')
+    const deferredBadges = [...html.matchAll(/<span[^>]*data-card-deferred[^>]*>([^<]*)<\/span>/g)].map((m) => m[1])
+    eq(deferredBadges.length, 4)
+    eq(deferredBadges.filter((txt) => txt === D1_TO_D2_DEFERRED_NOTE).length, 3)
+    eq(deferredBadges.filter((txt) => txt === D1_TO_D2_HOUSE_FIRST_NOTE).length, 1)
+    ok(cardLabelHtml('a106-4').includes('data-card-disabled="true"') && cardLabelHtml('a106-4').includes(D1_TO_D2_HOUSE_FIRST_NOTE), 'a106-4 renders disabled with house-first caption')
+    ok(cardLabelHtml('a105-a106').includes('data-card-disabled="false"') && !cardLabelHtml('a105-a106').includes('data-card-deferred'), 'a105-a106 renders enabled without disabled caption')
+    for (const mepKey of D1_TO_D2_DEFERRED_CARDS) {
+      ok(cardLabelHtml(mepKey).includes('data-card-disabled="true"') && cardLabelHtml(mepKey).includes(D1_TO_D2_DEFERRED_NOTE), `${mepKey} renders disabled with MEP deferred caption`)
+    }
+    ok(
+      html.includes('Building Sections need the whole house modelled first and are not offered on Draft 1 to Draft 2.'),
+      'renders Building Sections house-first explanation sentence in House sheets header',
+    )
 
     // Sheet-only selection in ContractPackage on d1_to_d2 enables Lock & Emit button despite unreviewed/unapproved room 106!
     const packRec = d1ToD2PackV6(false)
@@ -434,7 +457,7 @@ test('Lock & Emit UI (EmitPage SSR + ContractPackage): d1_to_d2 renders House Sh
       standards: c.standards.map((slug) => ({ slug, version: 2 })),
       needsRooms: c.needsRooms === true,
       disabled: isCardDisabled(D1_TO_D2, c.key),
-      disabledReason: isCardDisabled(D1_TO_D2, c.key) ? D1_TO_D2_DEFERRED_NOTE : null,
+      disabledReason: cardDisabledReason(D1_TO_D2, c.key),
     }))
     const pkgRooms = [
       { section_code: 'HOUSE', name: 'House-Level', review_state: 'confirmed', blocking: 0, needs_2d: null, canvasApproved: false, waiting: null, v2Errors: [] },
@@ -554,6 +577,69 @@ test('board_card stamping from SheetCardPage addDecision + ROOM_FILE_BY_ROLE roo
       ],
       ['room-foyers', 'room-foyers', 'room-workshops', 'room-media-bars', 'room-media-bars', 'room-commercial-bars', true],
     )
+  } finally {
+    restore()
+    selectDb(null)
+  }
+})
+
+test('sectionsdefer1: Building Sections (a106-4) is refused on d1_to_d2 (resolveSelection, buildAndEmit, POST /api/emit) with house-first note and accepted on custom, while Exterior Elevations (a105-a106) and MEP cards stay as before', async () => {
+  eq(D1_TO_D2_HOUSE_FIRST_CARDS, ['a106-4'])
+  eq([isCardDisabled(D1_TO_D2, 'a106-4'), cardDisabledReason(D1_TO_D2, 'a106-4')], [true, D1_TO_D2_HOUSE_FIRST_NOTE])
+  eq([isCardDisabled(CUSTOM, 'a106-4'), cardDisabledReason(CUSTOM, 'a106-4'), cardsAllowed(CUSTOM).some((c) => c.key === 'a106-4')], [false, null, true])
+  eq([isCardDisabled(D1_TO_D2, 'a105-a106'), cardDisabledReason(D1_TO_D2, 'a105-a106'), cardsAllowed(D1_TO_D2).some((c) => c.key === 'a105-a106')], [false, null, true])
+
+  const rSel = resolveSelection(D1_TO_D2, { cards: ['a106-4'], rooms: [] }, { rooms: ['101', 'HOUSE'], last: null })
+  const rMenu = resolveRoomMenuSelection(D1_TO_D2, { cards: ['a106-4'], rooms: [] }, { rooms: ['101', 'HOUSE'], last: null, board: 'rooms' })
+  eq([rSel.ok, rMenu.ok], [false, false])
+  ok(
+    rSel.errors[0].includes('Building Sections') &&
+      rSel.errors[0].includes('a106-4') &&
+      rSel.errors[0].includes(D1_TO_D2_HOUSE_FIRST_NOTE) &&
+      rSel.errors[0].includes('not offered on Draft 1 to Draft 2') &&
+      !rSel.errors[0].includes('Draft 2 to Draft 3'),
+    rSel.errors[0],
+  )
+  eq(rMenu.errors, rSel.errors)
+
+  // Accepted on custom via resolveSelection and buildAndEmit
+  const rCustom = resolveSelection(CUSTOM, { cards: ['a106-4'], rooms: [] }, { rooms: ['101', 'HOUSE'], last: null })
+  eq(rCustom, { ok: true, selection: { process: 'custom', selected_sheet_cards: ['a106-4'], selected_builders: [], selected_rooms: [] } })
+
+  const d2Blocked = await runEmit(seedWithD1ToD2Pack(), ticked(['a106-4'], [], []))
+  eq([d2Blocked.result.ok, d2Blocked.db.rows('intent_emissions').length], [false, 0])
+  ok(
+    d2Blocked.result.errors[0].includes('a106-4') && d2Blocked.result.errors[0].includes(D1_TO_D2_HOUSE_FIRST_NOTE),
+    d2Blocked.result.errors[0],
+  )
+
+  const customSections = await runEmit(emitSeed({ process: CUSTOM }), ticked(['a106-4'], [], []))
+  eq([customSections.result.ok, customSections.result.written], [true, true])
+  eq(customSections.db.rows('intent_emissions')[0].intent_v2_json.selected_sheet_cards, ['a106-4'])
+  ok(customSections.db.rows('intent_emissions')[0].intent_v2_json.pinned_standards.some((p) => p.slug === 'page-a106-1'))
+  ok(customSections.db.rows('intent_emissions')[0].intent_v2_json.pinned_standards.some((p) => p.slug === 'page-a106-4'))
+
+  // POST /api/emit refuses a106-4 on d1_to_d2 with 422 and house-first note
+  const dbRoute = createFakeDb(seedWithD1ToD2Pack())
+  selectDb(dbRoute)
+  captureFetch()
+  const restore = setEnv({
+    EMIT_SECRET: 'emit-secret',
+    SUPABASE_SERVICE_ROLE_KEY: 'service-key',
+    NEXT_PUBLIC_SUPABASE_URL: 'https://db.test',
+    PORTAL_URL: null,
+  })
+  try {
+    const badRes = await emitRoute.POST(
+      new Request('http://test.local/api/emit', {
+        method: 'POST',
+        headers: { 'x-emit-secret': 'emit-secret', 'content-type': 'application/json' },
+        body: JSON.stringify({ project_id: 'p1', selected_sheet_cards: ['a106-4'], selected_rooms: [] }),
+      }),
+    )
+    const badBody = await jsonOf(badRes)
+    eq([badRes.status, badBody.ok, dbRoute.rows('intent_emissions').length], [422, false, 0])
+    ok(badBody.errors[0].includes('a106-4') && badBody.errors[0].includes(D1_TO_D2_HOUSE_FIRST_NOTE), JSON.stringify(badBody.errors))
   } finally {
     restore()
     selectDb(null)

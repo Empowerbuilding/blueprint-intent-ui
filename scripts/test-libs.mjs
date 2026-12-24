@@ -17,7 +17,7 @@ import { ROOM_TYPE_PLANS, bindingForRoom, buildDrawPlan, contractEngines, engine
 import { deriveCardImpact, cardAcceptsKind, cardsForLine } from '../src/lib/change-orders.ts'
 import { domainOfLesson, compileDomainDoc, learningsSlug } from '../src/lib/learnings.ts'
 import { ROOM_FILE_BY_ROLE, roomFileForRole, SHEET_CARD_DOC_SLUGS, sheetCardPackFor, domainOfRole, domainPackForRole as domainPackOfRole } from '../src/lib/context-pack.ts'
-import { BUILDERS, CUSTOM, D1_BUILD, D1_TO_D2, D1_TO_D2_DEFERRED_CARDS, D1_TO_D2_DEFERRED_NOTE, D1_CORE_CARDS, SHEET_CARDS, cardDisabledReason, cardsAllowed, cardsShown, defaultRoomMenuSelection, defaultSelection, describeSelection, gateRoomIds, isCardDisabled, needsRooms, offersBuilders, offersCards, offersSheetCards, pinnedSlugs, resolveRoomMenuSelection, resolveSelection, selectionFromContract } from '../src/lib/contract-selection.ts'
+import { BUILDERS, CUSTOM, D1_BUILD, D1_TO_D2, D1_TO_D2_DEFERRED_CARDS, D1_TO_D2_DEFERRED_NOTE, D1_TO_D2_HOUSE_FIRST_CARDS, D1_TO_D2_HOUSE_FIRST_NOTE, D1_CORE_CARDS, SHEET_CARDS, cardDisabledReason, cardsAllowed, cardsShown, defaultRoomMenuSelection, defaultSelection, describeSelection, gateRoomIds, isCardDisabled, needsRooms, offersBuilders, offersCards, offersSheetCards, pinnedSlugs, resolveRoomMenuSelection, resolveSelection, selectionFromContract } from '../src/lib/contract-selection.ts'
 import { buildBriefMd } from '../src/lib/emit.ts'
 import { normalizeLevel, normalizeShell, levelGeometry, intentRoomStatus, formatFtIn, roomNumberMatches, roomSpanLabel, classifyOpening, openingKindLabel, openingWidthFt, openingModelAngle, openingOrientation, isGlassPanelWall, wallThicknessFt } from '../src/lib/canvas/shell-types.ts'
 import { fitCamera, makeProjector, pointInPoly, hitRoom, drawShell } from '../src/lib/canvas/shell-render.ts'
@@ -1490,18 +1490,76 @@ eq('concept: suggestNeeds2d returns true for CONCEPT even when name starts with 
     'room-foyers',
   ])
 
-  // d1_to_d2 sheet cards & MEP grey-out
+  // d1_to_d2 sheet cards, MEP grey-out, and Building Sections house-first grey-out (sectionsdefer1)
   const knownD2 = { rooms: ['106', '113', 'SITE', 'HOUSE'], last: null, board: 'rooms' }
-  eq('sheetpick4: d1_to_d2 shows all 17 cards, disables the 3 MEP cards, and allows 14 non-MEP cards', [
+  const allowedD2Keys = cardsAllowed(D1_TO_D2).map((c) => c.key)
+  eq('sheetpick4: d1_to_d2 shows all 17 cards, disables the 3 MEP cards + Building Sections (a106-4), and allows the remaining 13 cards including Exterior Elevations', [
     offersSheetCards(D1_TO_D2),
     cardsShown(D1_TO_D2).length,
-    cardsAllowed(D1_TO_D2).length,
+    allowedD2Keys.length,
+    allowedD2Keys,
     D1_TO_D2_DEFERRED_CARDS.map((k) => [isCardDisabled(D1_TO_D2, k), cardDisabledReason(D1_TO_D2, k), isCardDisabled(CUSTOM, k)]),
   ], [
     true,
     17,
-    14,
+    13,
+    SHEET_CARDS.map((c) => c.key).filter((k) => k !== 'a106-4' && !D1_TO_D2_DEFERRED_CARDS.includes(k)),
     D1_TO_D2_DEFERRED_CARDS.map(() => [true, D1_TO_D2_DEFERRED_NOTE, false]),
+  ])
+
+  eq('sectionsdefer1: a106-4 (Building Sections) is disabled on d1_to_d2 with D1_TO_D2_HOUSE_FIRST_NOTE and allowed on custom', [
+    D1_TO_D2_HOUSE_FIRST_CARDS,
+    typeof D1_TO_D2_HOUSE_FIRST_NOTE === 'string' && D1_TO_D2_HOUSE_FIRST_NOTE.length > 0 && D1_TO_D2_HOUSE_FIRST_NOTE !== D1_TO_D2_DEFERRED_NOTE,
+    isCardDisabled(D1_TO_D2, 'a106-4'),
+    cardDisabledReason(D1_TO_D2, 'a106-4'),
+    allowedD2Keys.includes('a106-4'),
+    isCardDisabled(CUSTOM, 'a106-4'),
+    cardDisabledReason(CUSTOM, 'a106-4'),
+    cardsAllowed(CUSTOM).some((c) => c.key === 'a106-4'),
+    isCardDisabled(D1_BUILD, 'a106-4'),
+    isCardDisabled('d2_to_d3', 'a106-4'),
+  ], [
+    ['a106-4'],
+    true,
+    true,
+    D1_TO_D2_HOUSE_FIRST_NOTE,
+    false,
+    false,
+    null,
+    true,
+    false,
+    false,
+  ])
+
+  eq('sectionsdefer1: a105-a106 (Exterior Elevations) stays in D1_CORE_CARDS, is not disabled on d1_to_d2, and is in cardsAllowed(D1_TO_D2)', [
+    D1_CORE_CARDS.includes('a105-a106'),
+    isCardDisabled(D1_TO_D2, 'a105-a106'),
+    cardDisabledReason(D1_TO_D2, 'a105-a106'),
+    allowedD2Keys.includes('a105-a106'),
+  ], [
+    true,
+    false,
+    null,
+    true,
+  ])
+
+  const d2SectionsRefusal = resolveSelection(D1_TO_D2, { cards: ['a106-4'], rooms: [] }, knownD2)
+  const d2SectionsMenuRefusal = resolveRoomMenuSelection(D1_TO_D2, { cards: ['a106-4'], rooms: [] }, knownD2)
+  eq('sectionsdefer1: resolveSelection refuses a106-4 on d1_to_d2 with card title, key, and D1_TO_D2_HOUSE_FIRST_NOTE, and accepts a106-4 on custom', [
+    d2SectionsRefusal.ok,
+    d2SectionsMenuRefusal,
+    !d2SectionsRefusal.ok && d2SectionsRefusal.errors.length === 1 &&
+      d2SectionsRefusal.errors[0].includes('Building Sections') &&
+      d2SectionsRefusal.errors[0].includes('a106-4') &&
+      d2SectionsRefusal.errors[0].includes(D1_TO_D2_HOUSE_FIRST_NOTE) &&
+      d2SectionsRefusal.errors[0].includes('not offered on Draft 1 to Draft 2') &&
+      !d2SectionsRefusal.errors[0].includes('Draft 2 to Draft 3'),
+    resolveSelection(CUSTOM, { cards: ['a106-4'], rooms: [] }, knownD2),
+  ], [
+    false,
+    d2SectionsRefusal,
+    true,
+    { ok: true, selection: { process: 'custom', selected_sheet_cards: ['a106-4'], selected_builders: [], selected_rooms: [] } },
   ])
 
   eq('sheetpick4: d1_to_d2 resolveSelection allows sheet-only, room-only, sheet+room, and whole-house', [

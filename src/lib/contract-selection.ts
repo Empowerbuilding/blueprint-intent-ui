@@ -1,4 +1,4 @@
-// Contract selection (2026-12-13, Michael via Blueprint; updated 2026-12-21 sheetpick4app):
+// Contract selection (2026-12-13, Michael via Blueprint; updated 2026-12-21 sheetpick4app, 2026-12-24 sectionsdefer1):
 // which sheet cards, builders and rooms one Lock & Emit compiles.
 //
 // Processes that pick sheet cards:
@@ -8,6 +8,8 @@
 //   d1_to_d2 — Draft 1 to Draft 2. Optional sheet-card + room selection: room-only, sheet-only (except
 //              room-by-room cards like a107), sheet + rooms, or whole house. The 3 MEP trade cards
 //              (a108-1, a109-1, a110) are greyed out / deferred to Draft 2 to Draft 3 or Custom Contract.
+//              Mitch, 2026-12-24: Building Sections (a106-4) cannot be ticked on Draft 1 to Draft 2 because
+//              the whole house (rooms, floors, ceilings) must be modelled first; Exterior Elevations stays enabled.
 // The 8 builders can also be added to a Draft 1 to Draft 2 / Draft 2 to Draft 3 contract.
 //
 // The choice rides on the emitted contract (intent.json and intent_v2.json) so the runner never re-derives it:
@@ -33,6 +35,11 @@ export const D1_TO_D2 = 'd1_to_d2'
 /** MEP trade sheet cards deferred out of Draft 1 to Draft 2 (Mitch, 2026-12-21: greyed out on d1_to_d2) */
 export const D1_TO_D2_DEFERRED_CARDS: string[] = ['a108-1', 'a109-1', 'a110']
 export const D1_TO_D2_DEFERRED_NOTE = 'Deferred to Draft 2 to Draft 3 / Custom Contract'
+
+/** Sheet cards that require the whole house modelled first before they can be cut (Mitch, 2026-12-24: greyed out on d1_to_d2) */
+export const D1_TO_D2_HOUSE_FIRST_CARDS: string[] = ['a106-4']
+export const D1_TO_D2_HOUSE_FIRST_NOTE =
+  'Whole house must be modelled first (rooms, floors, ceilings) — not offered on Draft 1 to Draft 2'
 
 /** the package-only processes (switchable after lock; no full room menu unless room-by-room work is ticked) */
 export const SELECTION_PROCESSES: string[] = [D1_BUILD, CUSTOM]
@@ -300,13 +307,17 @@ export function offersSheetCards(process: string | null | undefined): boolean {
   const key = String(process || '').trim()
   return offersCards(key) || key === D1_TO_D2
 }
-/** whether a sheet card is disabled/greyed-out on this process (MEP trade cards on d1_to_d2) */
+/** whether a sheet card is disabled/greyed-out on this process (MEP trade cards and house-first cards on d1_to_d2) */
 export function isCardDisabled(process: string | null | undefined, cardKey: string): boolean {
-  return String(process || '').trim() === D1_TO_D2 && D1_TO_D2_DEFERRED_CARDS.includes(cardKey)
+  if (String(process || '').trim() !== D1_TO_D2) return false
+  return D1_TO_D2_DEFERRED_CARDS.includes(cardKey) || D1_TO_D2_HOUSE_FIRST_CARDS.includes(cardKey)
 }
 /** caption explaining why a disabled sheet card is greyed out on this process, or null when enabled */
 export function cardDisabledReason(process: string | null | undefined, cardKey: string): string | null {
-  return isCardDisabled(process, cardKey) ? D1_TO_D2_DEFERRED_NOTE : null
+  if (String(process || '').trim() !== D1_TO_D2) return null
+  if (D1_TO_D2_DEFERRED_CARDS.includes(cardKey)) return D1_TO_D2_DEFERRED_NOTE
+  if (D1_TO_D2_HOUSE_FIRST_CARDS.includes(cardKey)) return D1_TO_D2_HOUSE_FIRST_NOTE
+  return null
 }
 /** the process offers the builders */
 export function offersBuilders(process: string | null | undefined): boolean {
@@ -370,14 +381,14 @@ export function emittedRoomCodes(emission: unknown): string[] | null {
   return null
 }
 
-/** the sheet cards rendered on the Lock & Emit screen (including greyed-out MEP cards on d1_to_d2) */
+/** the sheet cards rendered on the Lock & Emit screen (including greyed-out cards on d1_to_d2) */
 export function cardsShown(process: string | null | undefined): SheetCardOption[] {
   const key = String(process || '').trim()
   if (key === D1_BUILD) return SHEET_CARDS.filter((c) => D1_CORE_CARDS.includes(c.key) || D1_OPTIONAL_CARDS.includes(c.key))
   return offersSheetCards(key) ? SHEET_CARDS : []
 }
 
-/** the sheet cards a process actually allows to be ticked and emitted (excludes greyed-out MEP cards on d1_to_d2) */
+/** the sheet cards a process actually allows to be ticked and emitted (excludes greyed-out cards on d1_to_d2) */
 export function cardsAllowed(process: string | null | undefined): SheetCardOption[] {
   const key = String(process || '').trim()
   if (key === D1_BUILD) return SHEET_CARDS.filter((c) => D1_CORE_CARDS.includes(c.key) || D1_OPTIONAL_CARDS.includes(c.key))
@@ -565,7 +576,9 @@ function resolveD1ToD2Selection(
 
   const allowed = cardsAllowed(D1_TO_D2).map((c) => c.key)
   for (const k of pickedCards) {
-    if (isCardDisabled(D1_TO_D2, k)) {
+    if (D1_TO_D2_HOUSE_FIRST_CARDS.includes(k)) {
+      errors.push(`"${titleOf('card', k)}" (${k}) is not offered on Draft 1 to Draft 2 (${D1_TO_D2_HOUSE_FIRST_NOTE}): untick it`)
+    } else if (isCardDisabled(D1_TO_D2, k)) {
       errors.push(`"${titleOf('card', k)}" (${k}) is deferred on Draft 1 to Draft 2 (${D1_TO_D2_DEFERRED_NOTE}): untick it, or switch to Draft 2 to Draft 3 or Custom Contract`)
     } else if (!allowed.includes(k)) {
       errors.push(`"${titleOf('card', k)}" is not a sheet card Draft 1 to Draft 2 offers`)

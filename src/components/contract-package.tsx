@@ -550,7 +550,7 @@ export function ContractPackage({
         <div>
           <h2 className="section-title">House sheets in this emission</h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Tick house sheets on their own, rooms on their own, or both together. MEP trade sheets are deferred to Draft 2 to Draft 3 / Custom Contract.
+            Tick house sheets on their own, rooms on their own, or both together. MEP trade sheets are deferred to Draft 2 to Draft 3 / Custom Contract. Building Sections need the whole house modelled first and are not offered on Draft 1 to Draft 2.
           </p>
         </div>
         <div className="flex items-center gap-3 text-xs">
