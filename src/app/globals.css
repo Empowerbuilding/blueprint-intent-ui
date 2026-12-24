@@ -1,24 +1,28 @@
 @import "tailwindcss";
 @import "../components/canvas/site-editor/site-editor.css";
 
-/* Barnhaus Steel Builders brand palette (from barnhaussteelbuilders.com):
-   gold #B8860B · light #DAA520 · dark #966F09 · near-black #1C1C1C ·
-   panel #252525 · border #333333 · font Inter */
+/* Empower Building brand palette (from empowerbuilding.ai):
+   brand blue #29AEFF · light #5CC4FF · dark #0284C7 · near-black navy #020817 ·
+   panel #070E1C · card #0C1629 · border #1E293B · font Plus Jakarta Sans.
+   Class names kept as `gold`/`bh-*` on purpose (38 files reference them) —
+   the tokens underneath now carry the Empower values. Status colors that used
+   to ride on `gold` (waiting/unreviewed/stale/locked) are split onto `.pill-amber`
+   / explicit amber utility classes at their call sites — see pill.tsx, progress-tracker.tsx. */
 
 @theme {
-  --color-gold: #b8860b;
-  --color-gold-light: #daa520;
-  --color-gold-dark: #966f09;
-  --color-bh-black: #141414;
-  --color-bh-panel: #1c1c1c;
-  --color-bh-card: #252525;
-  --color-bh-border: #333333;
+  --color-gold: #29aeff;
+  --color-gold-light: #5cc4ff;
+  --color-gold-dark: #0284c7;
+  --color-bh-black: #020817;
+  --color-bh-panel: #070e1c;
+  --color-bh-card: #0c1629;
+  --color-bh-border: #1e293b;
   --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
 }
 
 body {
   background: var(--color-bh-black);
-  color: #e8e8e8;
+  color: #f8fafc;
 }
 
 /* ---------- design system ---------- */
@@ -49,9 +53,14 @@ body {
     @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider whitespace-nowrap;
   }
   .pill-neutral { @apply bg-zinc-800 text-zinc-300; }
-  .pill-gold    { @apply bg-amber-900/50 text-gold-light; }
+  /* pill-gold: historical name, kept for the ~17 call sites that mean "waiting / unreviewed /
+     stale / locked" — this is a STATUS color (amber), not the brand color, on purpose. */
+  .pill-gold    { @apply bg-amber-900/50 text-amber-300; }
+  .pill-amber   { @apply bg-amber-900/50 text-amber-300; }
   .pill-green   { @apply bg-emerald-900/50 text-emerald-300; }
-  .pill-blue    { @apply bg-sky-900/50 text-sky-300; }
+  /* pill-blue: "waiting on Blueprint" / in-progress build — kept visually distinct
+     (indigo) from the brand-blue buttons/active-tabs so it never reads as a pressed button. */
+  .pill-blue    { @apply bg-indigo-900/50 text-indigo-300; }
   .pill-violet  { @apply bg-violet-900/50 text-violet-300; }
   .pill-red     { @apply bg-red-900/50 text-red-300; }
   .pill-outline { @apply border border-bh-border text-slate-400; }
@@ -74,9 +83,9 @@ body {
 
 /* thin dark scrollbars */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-track { background: #141414; }
-::-webkit-scrollbar-thumb { background: #333; border-radius: 5px; }
-::-webkit-scrollbar-thumb:hover { background: #444; }
+::-webkit-scrollbar-track { background: #020817; }
+::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 5px; }
+::-webkit-scrollbar-thumb:hover { background: #334155; }
 
 /* app container width — designers work on wide monitors */
 @layer utilities {

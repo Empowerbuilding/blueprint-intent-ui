@@ -125,7 +125,7 @@ export default async function StandardsPage({
                       }
                     >
                       {s.title}
-                      <span className="block text-[10px] text-slate-600 mt-0.5">
+                      <span className="block text-[10px] text-slate-500 mt-0.5">
                         v{s.version} · {fmtDate(s.updated_at, tz)}
                       </span>
                     </Link>
@@ -134,7 +134,7 @@ export default async function StandardsPage({
               </div>
             )
           })}
-          {standards.length === 0 && <div className="text-sm text-slate-600">No standards yet.</div>}
+          {standards.length === 0 && <div className="text-sm text-slate-500">No standards yet.</div>}
         </nav>
 
         {/* selected document */}
@@ -156,7 +156,7 @@ export default async function StandardsPage({
               <div>
                 <h2 className="text-lg font-semibold text-white">{current.title}</h2>
                 {current.description && <p className="text-sm text-slate-400 mt-1">{current.description}</p>}
-                <div className="text-[11px] text-slate-600 mt-2">
+                <div className="text-[11px] text-slate-500 mt-2">
                   Version {current.version} · updated {fmtDateTime(current.updated_at, tz)}
                   {current.source_path ? ' · Blueprint keeps a copy at ' + current.source_path : ''}
                   {current.stage ? ' · part of the ' + (STAGES[current.stage] || current.stage) + ' stage playbook' : ''}
@@ -185,7 +185,7 @@ export default async function StandardsPage({
                     )}
                     {diff.rows.map((row, i) =>
                       row.type === 'skip' ? (
-                        <div key={i} className="px-4 py-1 text-slate-700 bg-bh-panel/40">
+                        <div key={i} className="px-4 py-1 text-slate-500 bg-bh-panel/40">
                           ⋯ {row.count} unchanged {row.count === 1 ? 'line' : 'lines'}
                         </div>
                       ) : (
@@ -217,7 +217,7 @@ export default async function StandardsPage({
                     <HistoryRow key={v.id} v={v} current={current} here={here} tz={tz} />
                   ))}
                   {versions.length === 0 && (
-                    <div className="px-4 py-3 text-xs text-slate-600">No recorded versions for this document.</div>
+                    <div className="px-4 py-3 text-xs text-slate-500">No recorded versions for this document.</div>
                   )}
                 </div>
                 {versions.length > 4 && (

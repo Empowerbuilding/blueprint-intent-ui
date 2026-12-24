@@ -289,7 +289,7 @@ function Row({ r, isApprover, tz, who }: { r: ModelRule; isApprover: boolean; tz
             </div>
           )}
           {(r.params_at || numbers.some((n) => n.value !== null) || (palette && palette.length > 0) || (folders && folders.length > 0) || listed || texts.length > 0 || (roles && roles.length > 0)) && (
-            <div className="text-[11px] text-slate-600 break-words">
+            <div className="text-[11px] text-slate-500 break-words">
               {r.params_at
                 ? (palette ? 'colour set by ' : folders ? 'folder list changed by ' : listed ? 'list changed by ' : roles ? 'role changed by ' : texts.length ? 'words changed by ' : 'number set by ') +
                   who(r.params_by) +
@@ -309,7 +309,7 @@ function Row({ r, isApprover, tz, who }: { r: ModelRule; isApprover: boolean; tz
             </div>
           )}
           {r.decided_at && (
-            <div className="text-[11px] text-slate-600 break-words">
+            <div className="text-[11px] text-slate-500 break-words">
               {r.status} by {who(r.decided_by_email)} · {fmtDate(r.decided_at, tz)}
               {r.decision_note ? ' — “' + r.decision_note + '”' : ''}
             </div>
@@ -407,7 +407,7 @@ export default async function ModelChecksPage({ searchParams }: { searchParams: 
             {proposed.map((r) => (
               <Row key={r.id} r={r} isApprover={isApprover} tz={tz} who={who} />
             ))}
-            {!proposed.length && <div className="px-4 py-6 text-sm text-slate-600 text-center">Nothing waiting.</div>}
+            {!proposed.length && <div className="px-4 py-6 text-sm text-slate-500 text-center">Nothing waiting.</div>}
           </div>
         </section>
 
@@ -420,7 +420,7 @@ export default async function ModelChecksPage({ searchParams }: { searchParams: 
               <Row key={r.id} r={r} isApprover={isApprover} tz={tz} who={who} />
             ))}
             {!accepted.length && (
-              <div className="px-4 py-6 text-sm text-slate-600 text-center">
+              <div className="px-4 py-6 text-sm text-slate-500 text-center">
                 No check is accepted yet, so no work item carries one. <Pill tone="outline">nothing in force</Pill>
               </div>
             )}

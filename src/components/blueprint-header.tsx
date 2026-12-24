@@ -28,7 +28,7 @@ export function BlueprintHeader({ active, toAccept }: { active: 'changes' | 'les
               }
             >
               {t.label}
-              <span className={'ml-2 text-xs font-normal ' + (t.key === 'lessons' && toAccept ? 'text-gold-light' : 'hidden md:inline text-slate-600')}>
+              <span className={'ml-2 text-xs font-normal ' + (t.key === 'lessons' && toAccept ? 'text-gold-light' : 'hidden md:inline text-slate-500')}>
                 {t.note}
               </span>
             </Link>

@@ -23,7 +23,7 @@ export function ProgressTracker({ progress }: { progress: Progress }) {
                   ? 'bg-emerald-900/60 text-emerald-300'
                   : s.state === 'current'
                     ? 'bg-gold text-slate-950'
-                    : 'border border-bh-border text-slate-600')
+                    : 'border border-bh-border text-slate-500')
               }
             >
               {s.state === 'done' ? '✓' : i + 1}
@@ -32,12 +32,12 @@ export function ProgressTracker({ progress }: { progress: Progress }) {
               <div
                 className={
                   'text-sm font-semibold ' +
-                  (s.state === 'current' ? 'text-white' : s.state === 'done' ? 'text-slate-300' : 'text-slate-600')
+                  (s.state === 'current' ? 'text-white' : s.state === 'done' ? 'text-slate-300' : 'text-slate-500')
                 }
               >
                 {s.label}
               </div>
-              <div className={'text-[11px] ' + (s.state === 'todo' ? 'text-slate-700' : 'text-slate-500')}>{s.detail}</div>
+              <div className={'text-[11px] ' + (s.state === 'todo' ? 'text-slate-500' : 'text-slate-500')}>{s.detail}</div>
             </div>
           </div>
         </li>
@@ -50,7 +50,7 @@ export function ProgressTracker({ progress }: { progress: Progress }) {
             {progress.drawings.drawn} of {progress.drawings.designed} rooms drawn
             {progress.drawings.reviewed ? ` · ${progress.drawings.reviewed} reviewed` : ''}
           </span>
-          <span className="text-slate-600">Review them any time — drawings never hold the build.</span>
+          <span className="text-slate-500">Review them any time — drawings never hold the build.</span>
           {progress.drawings.reviewHref && (
             <Link href={progress.drawings.reviewHref} className="text-gold-light hover:text-gold">
               {progress.drawings.pendingOutlines
@@ -65,7 +65,7 @@ export function ProgressTracker({ progress }: { progress: Progress }) {
 }
 
 export function WhoPill({ who }: { who: Progress['next']['who'] }) {
-  if (who === 'you') return <Pill tone="gold">Waiting on you</Pill>
+  if (who === 'you') return <Pill tone="amber">Waiting on you</Pill>
   if (who === 'blueprint') return <Pill tone="blue">Waiting on Blueprint</Pill>
   return <Pill tone="green">Complete</Pill>
 }

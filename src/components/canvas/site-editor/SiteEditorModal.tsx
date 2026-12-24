@@ -177,13 +177,13 @@ export function SiteEditorModal({
           <span className="text-sm font-semibold text-white">Site Plan Editor — A100.2</span>
           {projectLabel && <Pill tone="outline">{projectLabel}</Pill>}
           {!loading && !loadError && (
-            <Pill tone={snapshot.hasAddress ? 'green' : 'gold'}>
+            <Pill tone={snapshot.hasAddress ? 'green' : 'amber'}>
               {snapshot.hasAddress
                 ? `${snapshot.acreage.toFixed(2)} ac parcel`
                 : `${snapshot.acreage.toFixed(2)} ac study lot`}
             </Pill>
           )}
-          {locked && <Pill tone="gold">🔒 Freeze-locked</Pill>}
+          {locked && <Pill tone="amber">🔒 Freeze-locked</Pill>}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

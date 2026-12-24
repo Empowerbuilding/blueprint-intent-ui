@@ -31,7 +31,7 @@ export function RulebookHeader({ active }: { active: (typeof TABS)[number]['key'
               }
             >
               {t.label}
-              <span className="hidden md:inline ml-2 text-xs font-normal text-slate-600">{t.note}</span>
+              <span className="hidden md:inline ml-2 text-xs font-normal text-slate-500">{t.note}</span>
             </Link>
           ))}
         </nav>

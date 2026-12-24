@@ -402,26 +402,26 @@ export default async function EmitPage({
   )
   const footer = (
     <>
-      <p className="text-xs text-slate-600 leading-relaxed">
+      <p className="text-xs text-slate-500 leading-relaxed">
         Emits the versioned intent contract, locks the project, and hands it to Blueprint. Blueprint
         compiles the work order from it and the run starts from the locked contract — it goes through
         to the sheets on its own. No &quot;go&quot; and no room approvals are needed after this.
       </p>
-      <p className="text-xs text-slate-600 leading-relaxed">
+      <p className="text-xs text-slate-500 leading-relaxed">
         Before you lock: each room&apos;s design intent is drawn and settled on the project&apos;s Designer
         Canvas. A room you ✓ approved there carries its locked sheet (version + URL + spec) on its
         contract block, so the work order matches the locked sheets — a room whose intent is already
         locked is never asked to draw it again. Looking at drawings after the lock is optional.
       </p>
       {selectionDriven && (
-        <p className="text-xs text-slate-600 leading-relaxed">
+        <p className="text-xs text-slate-500 leading-relaxed">
           For this package Blueprint compiles only the sheet cards, builders and rooms ticked above: the contract
           carries them as selected_sheet_cards, selected_builders and selected_rooms, with the version of every
           standard it pins. The rooms it does not touch are not reviewed for it and hold nothing up.
         </p>
       )}
       {roomMenu && (
-        <p className="text-xs text-slate-600 leading-relaxed">
+        <p className="text-xs text-slate-500 leading-relaxed">
           Blueprint compiles only the {hasSheetCards ? 'sheet cards, builders and rooms' : 'rooms'} ticked above (plus house-level intent): the contract carries them as
           {hasSheetCards ? ' selected_sheet_cards, selected_builders and' : ''} selected_rooms and marks each room&apos;s in_emission flag, while unticked rooms stay on the board for a later
           emission and do not hold this lock up.
@@ -587,7 +587,7 @@ export default async function EmitPage({
                       </li>
                     )
                   })}
-                  {v2.errors.length > 12 && <li className="text-slate-600">…and {v2.errors.length - 12} more</li>}
+                  {v2.errors.length > 12 && <li className="text-slate-500">…and {v2.errors.length - 12} more</li>}
                 </ul>
               </>
             )}
@@ -624,7 +624,7 @@ export default async function EmitPage({
                 <button className="btn-secondary-sm">
                   Use the suggested answer for {no2d.length === 1 ? 'this room' : 'these ' + no2d.length + ' rooms'}
                 </button>
-                <div className="text-[11px] text-slate-600">
+                <div className="text-[11px] text-slate-500">
                   A room that should get the other answer: open it, change the dropdown and press Save. A saved answer is never changed by this button.
                 </div>
               </form>
@@ -636,7 +636,7 @@ export default async function EmitPage({
                     Note: {w}
                   </li>
                 ))}
-                {v2.warnings.length > 6 && <li className="text-slate-600">…and {v2.warnings.length - 6} more notes</li>}
+                {v2.warnings.length > 6 && <li className="text-slate-500">…and {v2.warnings.length - 6} more notes</li>}
               </ul>
             )}
           </div>
@@ -656,7 +656,7 @@ export default async function EmitPage({
               </div>
             </div>
           )}
-          <p className="text-xs text-slate-600 leading-relaxed">
+          <p className="text-xs text-slate-500 leading-relaxed">
             A contract is emitted only when the typed contract can be built: every room has a role and a 2D yes/no, and every decision
             and redline note has a kind of work. Nothing is guessed, so a project that is missing one of these is not locked.
           </p>
@@ -718,14 +718,14 @@ export default async function EmitPage({
                       typed ({e.v2_work_items})
                     </a>
                   ) : (
-                    <span className="text-slate-600">no typed contract</span>
+                    <span className="text-slate-500">no typed contract</span>
                   )}
                 </div>
               </div>
             )
             })}
             {!emissions?.length && (
-              <div className="text-sm text-slate-600 border border-dashed border-bh-border rounded-xl p-4 text-center">
+              <div className="text-sm text-slate-500 border border-dashed border-bh-border rounded-xl p-4 text-center">
                 No emissions yet.
               </div>
             )}

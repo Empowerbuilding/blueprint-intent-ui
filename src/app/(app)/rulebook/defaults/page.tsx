@@ -116,7 +116,7 @@ export default async function DefaultsPage({
         {groups.map((g) => (
           <section key={g.scope.key} className="space-y-3">
             <h2 className="section-title">
-              {g.scope.label} <span className="text-slate-600">({g.rows.length})</span>
+              {g.scope.label} <span className="text-slate-500">({g.rows.length})</span>
             </h2>
             <div className="card divide-y divide-slate-800/60">
               {g.rows.map((d) => (
@@ -128,7 +128,7 @@ export default async function DefaultsPage({
                     </div>
                     <span className="flex items-center gap-3 shrink-0">
                       {canEdit && edit !== d.id && (
-                        <Link href={'/rulebook/defaults?edit=' + d.id + '#d-' + d.id} className="text-[11px] text-slate-600 hover:text-gold-light">
+                        <Link href={'/rulebook/defaults?edit=' + d.id + '#d-' + d.id} className="text-[11px] text-slate-500 hover:text-gold-light">
                           Change
                         </Link>
                       )}
@@ -136,7 +136,7 @@ export default async function DefaultsPage({
                     </span>
                   </div>
                   {d.updated_by_email && (
-                    <div className="text-[11px] text-slate-600 mt-0.5">
+                    <div className="text-[11px] text-slate-500 mt-0.5">
                       changed by {whoLabel(d.updated_by_email, approvers)} · {fmtDate(d.updated_at, tz)}
                     </div>
                   )}
@@ -160,7 +160,7 @@ export default async function DefaultsPage({
                       <form action={toggleDefault} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-bh-border pt-3">
                         <input type="hidden" name="default_id" value={d.id} />
                         <button className="btn-secondary-sm">Turn this default off</button>
-                        <span className="text-[11px] text-slate-600">
+                        <span className="text-[11px] text-slate-500">
                           Nothing is built by default for it any more. It stays listed below and can be turned back on.
                         </span>
                       </form>
@@ -172,7 +172,7 @@ export default async function DefaultsPage({
           </section>
         ))}
         {on.length === 0 && (
-          <div className="text-sm text-slate-600 border border-dashed border-bh-border rounded-xl p-6 text-center">
+          <div className="text-sm text-slate-500 border border-dashed border-bh-border rounded-xl p-6 text-center">
             No default is in force.
           </div>
         )}
@@ -180,7 +180,7 @@ export default async function DefaultsPage({
         {off.length > 0 && (
           <section id="off" className="space-y-3 scroll-mt-24">
             <h2 className="section-title">
-              Turned off <span className="text-slate-600">({off.length})</span>
+              Turned off <span className="text-slate-500">({off.length})</span>
             </h2>
             <div className="card divide-y divide-slate-800/60">
               {off.map((d) => (
@@ -220,7 +220,7 @@ export default async function DefaultsPage({
                     {h.action === 'turned_off' && <>turned off (was: {h.old_value})</>}
                     {h.action === 'turned_on' && <>turned back on: {h.new_value}</>}
                   </div>
-                  <div className="text-[11px] text-slate-600 mt-0.5 break-words">
+                  <div className="text-[11px] text-slate-500 mt-0.5 break-words">
                     {whoLabel(h.changed_by_email, approvers)} · {fmtDateTime(h.changed_at, tz)}
                     {h.note ? ' · “' + h.note + '”' : ''}
                   </div>
@@ -228,7 +228,7 @@ export default async function DefaultsPage({
               ))}
             </div>
           ) : (
-            <div className="text-sm text-slate-600 border border-dashed border-bh-border rounded-xl p-6 text-center">
+            <div className="text-sm text-slate-500 border border-dashed border-bh-border rounded-xl p-6 text-center">
               No change yet. The list is as it was when it moved into the app.
             </div>
           )}

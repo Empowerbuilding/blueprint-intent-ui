@@ -14,7 +14,7 @@ import {
 } from '@/lib/canvas/types'
 
 interface Notice {
-  tone: 'green' | 'red' | 'gold'
+  tone: 'green' | 'red' | 'amber'
   text: string
 }
 
@@ -57,7 +57,7 @@ export function PatternLibrary({ library }: { library: PatternLibraryCatalog }) 
     const dirty = dirtyFor(p)
     if (busyId || !drafts[p.id]) return
     if (dirty.length === 0) {
-      setNotice({ tone: 'gold', text: 'Change a setting first — nothing to re-render.' })
+      setNotice({ tone: 'amber', text: 'Change a setting first — nothing to re-render.' })
       return
     }
     setBusyId(p.id)
@@ -125,7 +125,7 @@ export function PatternLibrary({ library }: { library: PatternLibraryCatalog }) 
                 <span className="ml-auto text-[10px] text-slate-500 shrink-0">{p.type}</span>
               </div>
               <p className="text-[11px] text-slate-500 leading-snug">{p.title}</p>
-              <p className="text-[10px] text-slate-600">
+              <p className="text-[10px] text-slate-500">
                 {p.settingsType} · wall {p.wallWidthIn}″ · ceiling {p.ceilingIn}″ · {p.referencedKeysCount} keys
               </p>
 
@@ -138,7 +138,7 @@ export function PatternLibrary({ library }: { library: PatternLibraryCatalog }) 
                     <label key={s.key} className="flex items-center gap-2 text-[11px]">
                       <span className="text-slate-500 flex-1 truncate" title={s.key}>
                         {s.key}
-                        {s.unit ? <span className="text-slate-600"> ({s.unit})</span> : null}
+                        {s.unit ? <span className="text-slate-500"> ({s.unit})</span> : null}
                       </span>
                       <input
                         className="w-24 rounded-lg border border-bh-border bg-bh-black px-2 py-0.5 text-xs text-right text-slate-200 tabular-nums focus:border-gold focus:outline-none"
@@ -176,11 +176,11 @@ export function PatternLibrary({ library }: { library: PatternLibraryCatalog }) 
             {settingsTypes.map(([type, settings]) => (
               <div key={type} className="text-[11px]">
                 <span className="text-slate-300 font-mono">{type}</span>
-                <span className="text-slate-600">
+                <span className="text-slate-500">
                   {' '}
                   — {Object.keys(settings ?? {}).length} keys
                 </span>
-                <span className="text-slate-600"> · {Object.keys(settings ?? {}).slice(0, 12).join(', ')}
+                <span className="text-slate-500"> · {Object.keys(settings ?? {}).slice(0, 12).join(', ')}
                   {Object.keys(settings ?? {}).length > 12 ? ' …' : ''}</span>
               </div>
             ))}

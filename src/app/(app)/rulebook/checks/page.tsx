@@ -164,11 +164,11 @@ function RuleForm({
                 placeholder="…and/or room numbers: 103, 104"
                 className="field !py-1.5 !text-sm"
               />
-              <span className="block text-[11px] text-slate-600">
+              <span className="block text-[11px] text-slate-500">
                 A name also covers its numbered rooms (Bath covers Bath 2) and combined names (Butler Pantry covers Butler
                 Pantry / Dining). It does not cover a different room that contains the word (Bath does not cover Master Bath).
               </span>
-              <span className="block text-[11px] text-slate-600">
+              <span className="block text-[11px] text-slate-500">
                 Names must match exactly (capitals do not matter). “Bath” does not cover “Bath 2”.
               </span>
             </span>
@@ -341,7 +341,7 @@ export default async function ChecksPage({
                 <details className="mt-2">
                   <summary className="cursor-pointer text-xs text-slate-400 hover:text-gold-light">
                     Edit
-                    <span className="ml-2 font-mono text-[10px] text-slate-700">
+                    <span className="ml-2 font-mono text-[10px] text-slate-500">
                       {r.rule_key} · v{r.version} · {fmtDate(r.updated_at, tz)}
                     </span>
                   </summary>
@@ -355,7 +355,7 @@ export default async function ChecksPage({
                       </p>
                     )}
                     <details open={!fits}>
-                      <summary className="cursor-pointer text-[11px] text-slate-600 hover:text-slate-300">
+                      <summary className="cursor-pointer text-[11px] text-slate-500 hover:text-slate-300">
                         Advanced: raw JSON
                       </summary>
                       <div className="mt-3">
@@ -367,7 +367,7 @@ export default async function ChecksPage({
               </div>
             )
           })}
-          {rules.length === 0 && <div className="px-4 py-8 text-sm text-slate-600 text-center">No rules yet.</div>}
+          {rules.length === 0 && <div className="px-4 py-8 text-sm text-slate-500 text-center">No rules yet.</div>}
         </section>
 
         {/* ADD */}
@@ -399,7 +399,7 @@ export default async function ChecksPage({
               />
             </div>
           ) : (
-            <p className="text-xs text-slate-600">Pick the kind of rule to start.</p>
+            <p className="text-xs text-slate-500">Pick the kind of rule to start.</p>
           )}
         </section>
 
@@ -419,7 +419,7 @@ export default async function ChecksPage({
               </div>
             ))}
           </div>
-          <p className="text-xs text-slate-600 mt-2">
+          <p className="text-xs text-slate-500 mt-2">
             Every save records the full rulebook. Each drawing&apos;s check notes which version it ran against.
           </p>
         </details>

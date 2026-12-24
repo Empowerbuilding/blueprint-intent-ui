@@ -26,17 +26,17 @@ import {
 } from '@/lib/canvas/drawing-contract'
 import { roleLabel } from '@/lib/vocab'
 
-const TONE: Record<PatternStatus, 'green' | 'violet' | 'gold' | 'neutral'> = {
+const TONE: Record<PatternStatus, 'green' | 'violet' | 'amber' | 'neutral'> = {
   validated: 'green',
   proving: 'violet',
-  queued: 'gold',
+  queued: 'amber',
   none: 'neutral',
 }
 
-const STAGE_TONE: Record<string, 'green' | 'gold' | 'blue'> = {
+const STAGE_TONE: Record<string, 'green' | 'amber' | 'blue'> = {
   verified_green: 'green',
   enforced: 'green',
-  active: 'gold',
+  active: 'amber',
   running_v2: 'blue',
 }
 
@@ -160,7 +160,7 @@ export function DrawingContractView({
                     {s?.title ? s.title.replace(/^Stage \d+\s*[—-]\s*/, '') : key.replace(/^\d+_/, '').replace(/_/g, ' ')}
                   </span>
                 </div>
-                {s?.status && <Pill tone={STAGE_TONE[s.status] ?? 'gold'}>{human(s.status)}</Pill>}
+                {s?.status && <Pill tone={STAGE_TONE[s.status] ?? 'amber'}>{human(s.status)}</Pill>}
                 <p className="text-xs text-slate-400 leading-relaxed">{STAGE_PLAIN[key]}</p>
                 {s && Object.keys(s.metrics).length > 0 && (
                   <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
@@ -219,10 +219,10 @@ export function DrawingContractView({
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <span className="text-white font-semibold text-lg tabular-nums">{plan.drawings}</span>
           <span className="text-slate-400">drawings</span>
-          <span className="text-slate-600">·</span>
+          <span className="text-slate-500">·</span>
           <span className="text-white font-semibold text-lg tabular-nums">{plan.workers}</span>
           <span className="text-slate-400">agents, one drawing or one group each</span>
-          {plan.skipped > 0 && <span className="text-slate-600">· {plan.skipped} rooms on the board are not drawn</span>}
+          {plan.skipped > 0 && <span className="text-slate-500">· {plan.skipped} rooms on the board are not drawn</span>}
           <Pill tone="outline" title="Nothing starts from this page. The plan is the small drawing contract; Blueprint's engine runs it.">
             plan only — nothing starts from here
           </Pill>
@@ -377,7 +377,7 @@ export function DrawingContractView({
             <ul className="space-y-2 text-xs">
               {contract?.tool_upgrade_backlog.map((u) => (
                 <li key={u.id} className="flex items-start gap-2">
-                  <Pill tone={u.status === 'queued_next' ? 'gold' : 'violet'}>{u.id}</Pill>
+                  <Pill tone={u.status === 'queued_next' ? 'amber' : 'violet'}>{u.id}</Pill>
                   <div className="min-w-0">
                     <div className="text-slate-300 leading-relaxed">{u.feature}</div>
                     <div className="text-slate-500">

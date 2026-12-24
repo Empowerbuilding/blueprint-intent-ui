@@ -61,7 +61,7 @@ export function EmitProcessSteps({ projectId, processTitle, approval, board, loc
                 </span>
                 <span className="block text-[11px] opacity-80">{s.detail}</span>
               </span>
-              {i < steps.length - 1 && <span className="text-slate-600">→</span>}
+              {i < steps.length - 1 && <span className="text-slate-500">→</span>}
             </li>
           ))}
         </ol>

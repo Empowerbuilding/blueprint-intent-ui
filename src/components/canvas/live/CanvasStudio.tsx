@@ -117,7 +117,7 @@ export interface RedrawNoticeInput {
 }
 
 export function buildRedrawNotice(res: RedrawNoticeInput): {
-  tone: 'green' | 'gold' | 'red'
+  tone: 'green' | 'amber' | 'red'
   text: string
 } {
   const reason = typeof res.reason === 'string' ? res.reason.trim() : ''
@@ -130,7 +130,7 @@ export function buildRedrawNotice(res: RedrawNoticeInput): {
         ? reason
         : `In work: ${reason}`
       : 'In work: queued for edit session.'
-    return { tone: 'gold', text: body }
+    return { tone: 'amber', text: body }
   }
 
   if (res.changeState === 'not_done') {
@@ -162,12 +162,12 @@ export function buildRedrawNotice(res: RedrawNoticeInput): {
       : []
     if (skipped.length > 0) {
       return {
-        tone: 'gold',
+        tone: 'amber',
         text: `No change drawn — sheet unchanged (${skipped.join(', ')} not applied).`,
       }
     }
     return {
-      tone: 'gold',
+      tone: 'amber',
       text: reason || 'No change drawn — sheet unchanged.',
     }
   }
@@ -204,10 +204,10 @@ export function formatChangeStateLabel(state?: ChangeState | string): string {
   return String(state || 'Updated')
 }
 
-export function changeStateTone(state?: ChangeState | string): 'green' | 'red' | 'gold' {
+export function changeStateTone(state?: ChangeState | string): 'green' | 'red' | 'amber' {
   if (state === 'done') return 'green'
   if (state === 'not_done') return 'red'
-  return 'gold'
+  return 'amber'
 }
 
 export function formatOutcomeTimestamp(iso?: string): string {
@@ -445,7 +445,7 @@ export function CanvasStudio({
   const [specDraft, setSpecDraft] = useState<Record<string, number | string>>({})
   const [lockBusy, setLockBusy] = useState(false)
   const [redrawing, setRedrawing] = useState(false)
-  const [notice, setNotice] = useState<{ tone: 'green' | 'red' | 'gold'; text: string } | null>(null)
+  const [notice, setNotice] = useState<{ tone: 'green' | 'red' | 'amber'; text: string } | null>(null)
 
   // CAD vector overlay (contract v2), cached per room — null = fetch failed.
   // OFF by default: the sheet is the primary view; vectors are an opt-in tool
@@ -517,7 +517,7 @@ export function CanvasStudio({
       })
       if (hydratedFromDb) {
         setNotice({
-          tone: 'gold',
+          tone: 'amber',
           text: 'Engine had no live state for this project — showing the last saved canvas snapshot. Read-only until the engine returns.',
         })
       }
@@ -764,7 +764,7 @@ export function CanvasStudio({
         setPictures((prev) => [...prev, ...loaded].slice(0, MAX_CHANGE_PICTURES))
         if (truncated) {
           setNotice({
-            tone: 'gold',
+            tone: 'amber',
             text: `At most ${MAX_CHANGE_PICTURES} pictures allowed — kept the first ${MAX_CHANGE_PICTURES}.`,
           })
         }
@@ -837,7 +837,7 @@ export function CanvasStudio({
         }
       } else if (json.code === 'room_frozen') {
         if (lastRoomIdRef.current === targetRoomId) {
-          setNotice({ tone: 'gold', text: 'Room is freeze-locked — unlock it below the spec controls first.' })
+          setNotice({ tone: 'amber', text: 'Room is freeze-locked — unlock it below the spec controls first.' })
         }
       } else {
         if (lastRoomIdRef.current === targetRoomId) {
@@ -1701,7 +1701,7 @@ export function CanvasStudio({
                 </button>
               )}
             </div>
-            <p className="text-[10px] text-slate-600">
+            <p className="text-[10px] text-slate-500">
               drag to pan · wheel to zoom · overlays (Hotspots / CAD vectors) are opt-in toggles above
             </p>
             {notice && <Pill tone={notice.tone}>{notice.text}</Pill>}
@@ -1885,7 +1885,7 @@ export function CanvasStudio({
                 lockBusy={lockBusy}
                 selectedEl={selectedEl}
                 onClearSelected={() => setSelectedEl(null)}
-                onLockedEdit={() => setNotice({ tone: 'gold', text: 'Room is freeze-locked — dropdowns are view-only. Unlock in the bar below the canvas.' })}
+                onLockedEdit={() => setNotice({ tone: 'amber', text: 'Room is freeze-locked — dropdowns are view-only. Unlock in the bar below the canvas.' })}
                 onUnlock={() => void setRoomStatus('draft')}
                 onRelock={() => void setRoomStatus('frozen')}
                 focusKey={focusSpecKey}
@@ -1900,7 +1900,7 @@ export function CanvasStudio({
                   {(activeRoom?.transcripts ?? []).map((t, i) => (
                     <div key={i} className="rounded-lg border border-bh-border bg-bh-black p-2.5">
                       <div className="flex items-center gap-2 mb-1">
-                        <Pill tone={t.status === 'CONFIRMED' ? 'green' : 'gold'}>{t.status}</Pill>
+                        <Pill tone={t.status === 'CONFIRMED' ? 'green' : 'amber'}>{t.status}</Pill>
                         <span className="text-[10px] text-slate-500">{t.meeting}</span>
                       </div>
                       <div className="text-[11px] font-semibold text-slate-300">{t.topic}</div>
@@ -1968,7 +1968,7 @@ export function CanvasStudio({
                       </tbody>
                     </table>
                   </div>
-                  <p className="text-[10px] text-slate-600">
+                  <p className="text-[10px] text-slate-500">
                     revitWrites stays 0 until the Revit hold lifts — these calls are display-only.
                   </p>
                 </div>
@@ -1982,7 +1982,7 @@ export function CanvasStudio({
       ) : null}
 
       {state && (
-        <p className="text-[10px] text-slate-600">
+        <p className="text-[10px] text-slate-500">
           {state.version} · generated {fmtStamp(state.generatedAt)}
           {state.constraints?.frozenRoomsProtected ? ' · frozen rooms protected' : ''}
         </p>
@@ -2132,7 +2132,7 @@ function SpecControls({
       )}
       {!locked && room.status && room.status !== 'approved' && (
         <div className="flex items-center gap-2 text-[10px] text-slate-500">
-          <Pill tone={room.status === 'draft' ? 'gold' : 'blue'}>{room.status}</Pill>
+          <Pill tone={room.status === 'draft' ? 'amber' : 'blue'}>{room.status}</Pill>
           <button className="btn-secondary-sm" disabled={lockBusy} onClick={onRelock}>
             Re-freeze
           </button>
@@ -2153,7 +2153,7 @@ function SpecControls({
               >
                 <span className="text-[11px] text-slate-400 flex-1 min-w-0 truncate" title={field.label}>
                   {field.label}
-                  {field.unit ? <span className="text-slate-600"> ({field.unit})</span> : null}
+                  {field.unit ? <span className="text-slate-500"> ({field.unit})</span> : null}
                 </span>
                 {field.type === 'select' ? (
                   <select

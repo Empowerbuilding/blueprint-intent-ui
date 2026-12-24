@@ -63,7 +63,7 @@ export default async function KindsPage({ searchParams }: { searchParams: Promis
               </>
             ) : (
               <>
-                <Pill tone="gold">draft</Pill> The list has not been checked against a live Revit bridge yet, so nothing is locked: a kind here
+                <Pill tone="amber">draft</Pill> The list has not been checked against a live Revit bridge yet, so nothing is locked: a kind here
                 does not prove the bridge can do the work.
               </>
             )}{' '}
@@ -165,20 +165,20 @@ export default async function KindsPage({ searchParams }: { searchParams: Promis
                           {k.recipe.summary}
                           {(k.recipe.receipts || []).map((rc, i) => (
                             <div key={i} className="text-slate-500">
-                              ran on {rc.project}, {rc.date}: {rc.check} <span className="font-mono text-slate-600">({rc.script})</span>
+                              ran on {rc.project}, {rc.date}: {rc.check} <span className="font-mono text-slate-500">({rc.script})</span>
                             </div>
                           ))}
                           {!k.recipe.proven && k.recipe.proven_note && <div className="text-amber-400/80">Not proven: {k.recipe.proven_note}.</div>}
                         </div>
                       )}
                       {(k.bridge_commands || []).length > 0 && (
-                        <div className="text-[11px] text-slate-600 break-words">
+                        <div className="text-[11px] text-slate-500 break-words">
                           bridge: {(k.bridge_commands || []).map((c) => c.replace('revit.', '')).join(', ')}
                         </div>
                       )}
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      <Pill tone={k.status === 'locked' ? 'green' : 'gold'}>{k.status === 'locked' ? 'locked' : 'draft'}</Pill>
+                      <Pill tone={k.status === 'locked' ? 'green' : 'amber'}>{k.status === 'locked' ? 'locked' : 'draft'}</Pill>
                       {k.backing === 'recipe' && <Pill tone="outline">recipe</Pill>}
                       {k.backing === 'recipe' && k.recipe?.proven && <Pill tone="green">proven</Pill>}
                       {k.backing === 'unmapped' && <Pill tone="outline">no way yet</Pill>}

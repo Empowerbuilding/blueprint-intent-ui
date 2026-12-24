@@ -46,7 +46,7 @@ export default async function LoginPage({
             Sign in
           </button>
         </form>
-        <div className="mt-5 text-center text-xs text-slate-600">
+        <div className="mt-5 text-center text-xs text-slate-500">
           Accounts are provisioned by Mitch.
         </div>
       </div>

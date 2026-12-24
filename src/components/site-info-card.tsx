@@ -170,7 +170,7 @@ export function SiteInfoCard({
           <span
             className={
               'pill ' +
-              (completedCount === 3 ? 'pill-green' : completedCount > 0 ? 'pill-gold' : 'pill-outline')
+              (completedCount === 3 ? 'pill-green' : completedCount > 0 ? 'pill-amber' : 'pill-outline')
             }
           >
             {completedCount}/3 on file

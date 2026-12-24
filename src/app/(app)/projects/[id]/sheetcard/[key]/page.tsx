@@ -248,10 +248,10 @@ export default async function SheetCardPage({
             {card.sheets.map((s) => (
               <span key={s} className="text-xs font-mono px-2 py-0.5 rounded bg-bh-card text-slate-300 border border-bh-border">{s}</span>
             ))}
-            <span className="text-[11px] text-slate-600">gate benchmark: {card.benchmark}</span>
+            <span className="text-[11px] text-slate-500">gate benchmark: {card.benchmark}</span>
           </div>
           <div className="flex flex-wrap gap-2 items-center">
-            <span className={'text-[10px] font-mono uppercase tracking-wide px-1.5 py-0.5 rounded ' + (myImpact.length ? 'bg-gold text-slate-950' : myGates.length ? (myGates.some((g) => g.state === 'failed') ? 'bg-red-950 text-red-300' : 'bg-emerald-900/60 text-emerald-300') : 'bg-bh-border/40 text-slate-600')}>
+            <span className={'text-[10px] font-mono uppercase tracking-wide px-1.5 py-0.5 rounded ' + (myImpact.length ? 'bg-gold text-slate-950' : myGates.length ? (myGates.some((g) => g.state === 'failed') ? 'bg-red-950 text-red-300' : 'bg-emerald-900/60 text-emerald-300') : 'bg-bh-border/40 text-slate-500')}>
               {myImpact.length ? 'stale' : myGates.length ? (myGates.some((g) => g.state === 'failed') ? 'fail' : 'gated') : 'not gated yet'}
             </span>
             <span className="text-xs text-slate-500">{card.note}</span>
@@ -261,7 +261,7 @@ export default async function SheetCardPage({
               {myImpact.slice(0, 6).map((n, i) => (
                 <li key={i}>• {n.entity} — {n.detail}</li>
               ))}
-              <li className="text-slate-600">Re-emit to re-run and re-gate this card.</li>
+              <li className="text-slate-500">Re-emit to re-run and re-gate this card.</li>
             </ul>
           )}
         </section>
@@ -289,9 +289,9 @@ export default async function SheetCardPage({
                     <span className="text-slate-200 text-xs flex-1 min-w-[200px]">{it.summary}</span>
                     {it.room && <span className="text-[10px] font-mono px-1 rounded bg-gold/10 text-gold-light/80">{it.room}</span>}
                     {it.acceptance.length ? (
-                      <span className="text-[10px] font-mono text-slate-600" title={it.acceptance.join(', ')}>{it.acceptance.length} check{it.acceptance.length === 1 ? '' : 's'}</span>
+                      <span className="text-[10px] font-mono text-slate-500" title={it.acceptance.join(', ')}>{it.acceptance.length} check{it.acceptance.length === 1 ? '' : 's'}</span>
                     ) : null}
-                    {it.depends_on.length ? <span className="text-[10px] text-slate-600">after {it.depends_on.length} other{it.depends_on.length === 1 ? '' : 's'}</span> : null}
+                    {it.depends_on.length ? <span className="text-[10px] text-slate-500">after {it.depends_on.length} other{it.depends_on.length === 1 ? '' : 's'}</span> : null}
                   </li>
                 ))}
               </ul>
@@ -306,12 +306,12 @@ export default async function SheetCardPage({
                 <span className="text-white">{noRoleCount} room{noRoleCount === 1 ? '' : 's'} without a role</span>.
                 Nothing routes to any card until the lines are typed and the rooms have roles.
               </p>
-              <p className="text-slate-600">Fix: type the lines (existing kinds only) + set the room roles, then re-emit. Codie can run that typing pass on request.</p>
+              <p className="text-slate-500">Fix: type the lines (existing kinds only) + set the room roles, then re-emit. Codie can run that typing pass on request.</p>
             </div>
           ) : (
             <p className="text-xs text-slate-500">No contract has been emitted for this project yet — emit one and the work items land here, card by card.</p>
           )}
-          <p className="text-[11px] text-slate-600">Routing: sheet tokens in the line first, then kind of work. Display only — the runner&apos;s manifest stays authoritative.</p>
+          <p className="text-[11px] text-slate-500">Routing: sheet tokens in the line first, then kind of work. Display only — the runner&apos;s manifest stays authoritative.</p>
         </section>
 
         {/* the files attached to this card's work — canvas sheets + inspo photos per room in
@@ -341,15 +341,15 @@ export default async function SheetCardPage({
                             <img src={inspoUrls.get(i.path)} alt={i.notes || 'inspo'} className="h-16 w-24 object-cover rounded border border-bh-border" />
                           </a>
                         ) : (
-                          <span key={i.path} className="text-[10px] text-slate-600 border border-bh-border rounded px-2 py-1 self-center">image unavailable</span>
+                          <span key={i.path} className="text-[10px] text-slate-500 border border-bh-border rounded px-2 py-1 self-center">image unavailable</span>
                         ),
                       )}
-                      {r.inspo.length > 4 && <span className="text-[10px] text-slate-600 self-center">+{r.inspo.length - 4} more</span>}
+                      {r.inspo.length > 4 && <span className="text-[10px] text-slate-500 self-center">+{r.inspo.length - 4} more</span>}
                     </div>
                   ) : null}
                 </li>
               ))}
-              {roomsWithFiles.length > 14 && <li className="pt-1 text-[11px] text-slate-600">+ {roomsWithFiles.length - 14} more rooms with files</li>}
+              {roomsWithFiles.length > 14 && <li className="pt-1 text-[11px] text-slate-500">+ {roomsWithFiles.length - 14} more rooms with files</li>}
             </ul>
           ) : (
             <p className="text-xs text-slate-500">No files attached yet — inspo photos and canvas sheets attach to rooms and appear here per room as they enter this card&apos;s work; gate proofs post below as the runner works.</p>
@@ -374,7 +374,7 @@ export default async function SheetCardPage({
                   ) : (
                     <span className="text-[10px] font-mono text-amber-400/80">untyped</span>
                   )}
-                  {(d as { source_ref?: string | null }).source_ref ? <span className="text-[11px] text-slate-600">{(d as { source_ref?: string | null }).source_ref}</span> : null}
+                  {(d as { source_ref?: string | null }).source_ref ? <span className="text-[11px] text-slate-500">{(d as { source_ref?: string | null }).source_ref}</span> : null}
                 </li>
               ))}
             </ul>
@@ -383,7 +383,7 @@ export default async function SheetCardPage({
           )}
           {houseRoom && sheetOptions.length ? (
             <details className="mt-1">
-              <summary className="cursor-pointer text-[11px] text-slate-600 hover:text-gold-light">Add a sheet note</summary>
+              <summary className="cursor-pointer text-[11px] text-slate-500 hover:text-gold-light">Add a sheet note</summary>
               <form action={addDecision} className="mt-2 space-y-2 text-sm">
                 <input type="hidden" name="project_id" value={id} />
                 <input type="hidden" name="room_id" value={houseRoom.id} />
@@ -424,7 +424,7 @@ export default async function SheetCardPage({
           {/* the specs anchor it depends on */}
           {['elevations', 'sections', 'details', 'materials', 'energy'].includes(card.key) && (
             <div className="space-y-1 text-sm">
-              <div className="text-[11px] uppercase tracking-wide text-slate-600">The build-specs anchor (this card hard-stops without it)</div>
+              <div className="text-[11px] uppercase tracking-wide text-slate-500">The build-specs anchor (this card hard-stops without it)</div>
               {specConfirmed && Object.keys(specFields).length ? (
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="px-1.5 py-0.5 rounded bg-gold text-slate-950 text-[10px] font-mono uppercase">confirmed</span>
@@ -444,7 +444,7 @@ export default async function SheetCardPage({
             const fed = (decisionRows || []).filter((d) => cardAcceptsKind(card.key, (d as { kind?: string | null }).kind || '', String(d.topic || '') + ' ' + String(d.value || '')))
             return (
               <div className="space-y-1 text-sm">
-                <div className="text-[11px] uppercase tracking-wide text-slate-600">
+                <div className="text-[11px] uppercase tracking-wide text-slate-500">
                   The intent lines that drive this work{fed.length ? ' — ' + fed.length + ' line' + (fed.length === 1 ? '' : 's') : ''}
                 </div>
                 {fed.length ? (
@@ -456,8 +456,8 @@ export default async function SheetCardPage({
                         <li key={i} className="py-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
                           <span className="text-slate-200 text-xs">{String(d.topic || '')}: {String(d.value || '')}</span>
                           <span className="text-[10px] font-mono px-1 rounded bg-bh-card text-slate-500">{code}</span>
-                          <span className="text-[10px] font-mono text-slate-600">{kind}</span>
-                          {(d as { source_ref?: string | null }).source_ref && <span className="text-[11px] text-slate-600">{(d as { source_ref?: string | null }).source_ref}</span>}
+                          <span className="text-[10px] font-mono text-slate-500">{kind}</span>
+                          {(d as { source_ref?: string | null }).source_ref && <span className="text-[11px] text-slate-500">{(d as { source_ref?: string | null }).source_ref}</span>}
                         </li>
                       )
                     })}
@@ -471,7 +471,7 @@ export default async function SheetCardPage({
 
           {/* cross-cutting references: the plans every worker reads */}
           <div className="space-y-1 text-sm">
-            <div className="text-[11px] uppercase tracking-wide text-slate-600">Cross-cutting references — every worker reads these</div>
+            <div className="text-[11px] uppercase tracking-wide text-slate-500">Cross-cutting references — every worker reads these</div>
             <p className="text-xs text-slate-500">
               The floor plan + dimension plan (where the notes and detail lines live), the model itself, and the worker&apos;s own working views for
               sections. The runner references them at dispatch; the worker builds its own section views as standard practice.
@@ -488,10 +488,10 @@ export default async function SheetCardPage({
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs text-slate-500">Builds on</span>
             <span className="px-2 py-0.5 rounded-md bg-gold/15 border border-gold/30 text-gold-light text-[11px] font-semibold">{WORKER_MODEL_DEFAULT}</span>
-            <span className="text-[11px] text-slate-600">pinned in the contract — anthropic every time for now</span>
+            <span className="text-[11px] text-slate-500">pinned in the contract — anthropic every time for now</span>
           </div>
           <div className="space-y-2">
-            <div className="text-[11px] uppercase tracking-wide text-slate-600">Global layer — every worker</div>
+            <div className="text-[11px] uppercase tracking-wide text-slate-500">Global layer — every worker</div>
             <ul className="divide-y divide-bh-border">
               {[...PROJECT_STANDARD_SLUGS].map((slug) => {
                 const doc = packBySlug.get(slug) as { title?: string | null; version?: number | null } | undefined
@@ -499,12 +499,12 @@ export default async function SheetCardPage({
                   <li key={slug} className="py-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm">
                     <span className="text-slate-200 text-xs font-medium flex-1 min-w-[180px]">{(doc as { title?: string })?.title || slug}</span>
                     {doc?.version != null ? <span className="text-[11px] text-gold-light/80">v{doc.version}</span> : <span className="text-[11px] text-amber-500/80">not in library</span>}
-                    <span className="text-[11px] text-slate-700 font-mono">{slug}</span>
+                    <span className="text-[11px] text-slate-500 font-mono">{slug}</span>
                   </li>
                 )
               })}
             </ul>
-            <div className="text-[11px] uppercase tracking-wide text-slate-600 pt-2">Domain layer — {card.key === 'interiors' ? 'all interior workers' : isTableCard(card.key) ? 'this card' : isMepTrade(card.key) ? 'this trade only — never another trade\'s docs' : 'this family'}</div>
+            <div className="text-[11px] uppercase tracking-wide text-slate-500 pt-2">Domain layer — {card.key === 'interiors' ? 'all interior workers' : isTableCard(card.key) ? 'this card' : isMepTrade(card.key) ? 'this trade only — never another trade\'s docs' : 'this family'}</div>
             {domainRefs.length ? (
               <ul className="divide-y divide-bh-border">
                 {domainRefs.map((slug) => {
@@ -513,13 +513,13 @@ export default async function SheetCardPage({
                     <li key={slug} className="py-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm">
                       <span className="text-slate-200 text-xs font-medium flex-1 min-w-[180px]">{doc?.title || slug}</span>
                       {slug.startsWith('learnings-') ? (
-                        doc?.version != null ? <span className="text-[11px] text-gold-light/80">learnings v{doc.version}</span> : <span className="text-[11px] text-slate-600">not compiled yet — Learnings tab</span>
+                        doc?.version != null ? <span className="text-[11px] text-gold-light/80">learnings v{doc.version}</span> : <span className="text-[11px] text-slate-500">not compiled yet — Learnings tab</span>
                       ) : doc?.version != null ? (
                         <span className="text-[11px] text-gold-light/80">v{doc.version}</span>
                       ) : (
                         <span className="text-[11px] text-amber-500/80">pending push</span>
                       )}
-                      <span className="text-[11px] text-slate-700 font-mono">{slug}</span>
+                      <span className="text-[11px] text-slate-500 font-mono">{slug}</span>
                     </li>
                   )
                 })}
@@ -527,7 +527,7 @@ export default async function SheetCardPage({
             ) : (
               <p className="text-xs text-slate-500">No domain documents for this family yet — the global layer plus the runner&apos;s per-page manifest apply.</p>
             )}
-            <p className="text-[11px] text-slate-600 pt-2">
+            <p className="text-[11px] text-slate-500 pt-2">
               Card layer: the runner attaches this sheet&apos;s own .md work order (pages/&lt;SHEET&gt;.md from the Deubner manifest) at dispatch —
               fetched verbatim by slug, never summarized.
             </p>
@@ -539,7 +539,7 @@ export default async function SheetCardPage({
           <h2 className="section-title">Order in the build</h2>
           <div className="grid sm:grid-cols-2 gap-4 text-sm">
             <div>
-              <div className="text-[11px] uppercase tracking-wide text-slate-600 mb-1">Runs after</div>
+              <div className="text-[11px] uppercase tracking-wide text-slate-500 mb-1">Runs after</div>
               {card.deps.length ? (
                 <ul className="space-y-1">
                   {card.deps.map((d) => (
@@ -547,7 +547,7 @@ export default async function SheetCardPage({
                       <Link href={`/projects/${id}/sheetcard/${d}`} className="text-gold-light/90 underline decoration-slate-700 hover:text-gold">
                         {cardTitle.get(d) || d}
                       </Link>
-                      <span className="text-[11px] text-slate-600"> — its output feeds this card</span>
+                      <span className="text-[11px] text-slate-500"> — its output feeds this card</span>
                     </li>
                   ))}
                 </ul>
@@ -556,7 +556,7 @@ export default async function SheetCardPage({
               )}
             </div>
             <div>
-              <div className="text-[11px] uppercase tracking-wide text-slate-600 mb-1">Feeds into</div>
+              <div className="text-[11px] uppercase tracking-wide text-slate-500 mb-1">Feeds into</div>
               {dependents.length ? (
                 <ul className="space-y-1">
                   {dependents.map((d) => (
@@ -564,7 +564,7 @@ export default async function SheetCardPage({
                       <Link href={`/projects/${id}/sheetcard/${d.key}`} className="text-gold-light/90 underline decoration-slate-700 hover:text-gold">
                         {d.title}
                       </Link>
-                      <span className="text-[11px] text-slate-600"> — needs this card&apos;s output</span>
+                      <span className="text-[11px] text-slate-500"> — needs this card&apos;s output</span>
                     </li>
                   ))}
                 </ul>
@@ -587,7 +587,7 @@ export default async function SheetCardPage({
                 const note = String(g.note || '')
                 return (
                   <li key={g.phase_key} className="flex flex-wrap items-center gap-3 text-sm">
-                    <span className={'text-[10px] font-mono uppercase tracking-wide px-1.5 py-0.5 rounded ' + (g.state === 'done' ? 'bg-emerald-900/60 text-emerald-300' : g.state === 'failed' ? 'bg-red-950 text-red-300' : 'bg-bh-border/40 text-slate-600')}>
+                    <span className={'text-[10px] font-mono uppercase tracking-wide px-1.5 py-0.5 rounded ' + (g.state === 'done' ? 'bg-emerald-900/60 text-emerald-300' : g.state === 'failed' ? 'bg-red-950 text-red-300' : 'bg-bh-border/40 text-slate-500')}>
                       {g.state === 'done' ? 'pass' : g.state === 'failed' ? 'fail' : g.state}
                     </span>
                     <span className={g.state === 'done' ? 'text-slate-400' : 'text-white font-medium'}>{g.label || gateSheetOf(g.phase_key)}</span>
@@ -605,7 +605,7 @@ export default async function SheetCardPage({
           )}
         </section>
 
-        <p className="text-[11px] text-slate-600">
+        <p className="text-[11px] text-slate-500">
           Board: <Link href={`/projects/${id}`} className="underline decoration-slate-700 hover:text-gold-light">back to all sheet cards</Link>
         </p>
       </div>

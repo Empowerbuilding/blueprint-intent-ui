@@ -41,7 +41,7 @@ export default async function LearningsPage() {
         <span className="text-xs text-slate-500">{lessons.length} accepted lessons · auto-learned live, vetoed here · compiled into the cards&apos; domain layer</span>
       </PageHeader>
 
-      <div className="space-y-6">
+      <div className="app-container py-8 space-y-6">
         {DOMAINS.map((domain) => {
           const mine = byDomain.get(domain) || []
           const doc = docBySlug.get(learningsSlug(domain))
@@ -67,7 +67,7 @@ export default async function LearningsPage() {
                   <input type="hidden" name="domain" value={domain} />
                   <button className="btn-secondary-sm">{doc ? 'Recompile from the ledger' : 'Compile the domain doc'}</button>
                 </form>
-                <span className="text-[11px] text-slate-600">
+                <span className="text-[11px] text-slate-500">
                   Compiles {mine.length} accepted lesson{mine.length === 1 ? '' : 's'} verbatim into {learningsSlug(domain)} (versioned, pin-able) — the domain layer of every interior
                   {domain === 'global' ? '' : ' ' + domain} worker&apos;s pack. Mid-run learns feed the NEXT compile + re-emit.
                 </span>
@@ -84,22 +84,22 @@ export default async function LearningsPage() {
                     {l.what_happened && <div className="text-xs text-slate-500">{l.what_happened}</div>}
                     {(l.accepted_rule || l.proposed_rule) && (
                       <div className="text-xs text-slate-400">
-                        <span className="text-slate-600">Rule:</span> {l.accepted_rule || l.proposed_rule}
+                        <span className="text-slate-500">Rule:</span> {l.accepted_rule || l.proposed_rule}
                       </div>
                     )}
-                    <div className="text-[11px] text-slate-600">
+                    <div className="text-[11px] text-slate-500">
                       {[l.source, l.source_ref, l.project_name, l.kind].filter(Boolean).join(' · ')}
                     </div>
                   </li>
                 ))}
-                {mine.length > 60 && <li className="py-2 text-xs text-slate-600">…and {mine.length - 60} more (compile to see them in the doc)</li>}
-                {mine.length === 0 && <li className="py-2 text-xs text-slate-600">No accepted lessons in this domain yet.</li>}
+                {mine.length > 60 && <li className="py-2 text-xs text-slate-500">…and {mine.length - 60} more (compile to see them in the doc)</li>}
+                {mine.length === 0 && <li className="py-2 text-xs text-slate-500">No accepted lessons in this domain yet.</li>}
               </ul>
             </section>
           )
         })}
 
-        <p className="text-[11px] text-slate-600">
+        <p className="text-[11px] text-slate-500">
           The ledger (intent_lessons) is the single capture store — auto-learned live via /api/lessons with full provenance, vetoed (retired) here or by an
           approver. The compiled docs are projections: versioned, pin-able, and the compile is what a card&apos;s domain layer attaches. Graduation
           (promote a mature lesson into its real standard file, then retire the row) keeps the docs bounded — promote-first always, so a failed

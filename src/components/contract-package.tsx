@@ -356,7 +356,7 @@ export function ContractPackage({
           {s.version == null ? ' — missing' : ' v' + s.version}
         </span>
       ))}
-      {standards.length === 0 && <span className="text-[11px] text-slate-600">no pinned standard named yet</span>}
+      {standards.length === 0 && <span className="text-[11px] text-slate-500">no pinned standard named yet</span>}
     </span>
   )
   const row = (itemKey: string, on: boolean, onChange: () => void, body: ReactNode, opts?: { disabled?: boolean; dataCard?: string }) => {
@@ -592,7 +592,7 @@ export function ContractPackage({
           {builders.length > 0 && (
             <section className="space-y-1.5">
               <h3 className="text-xs uppercase tracking-wide text-slate-500">Builders — model &amp; cross-sheet</h3>
-              <p className="text-xs text-slate-600">Builders work on the 3D model, schedules and assets rather than one sheet. Unticked = not part of this contract.</p>
+              <p className="text-xs text-slate-500">Builders work on the 3D model, schedules and assets rather than one sheet. Unticked = not part of this contract.</p>
               <div className="space-y-1.5">
                 {builders.map((b) =>
                   row(
@@ -726,7 +726,7 @@ export function ContractPackage({
               {builders.length > 0 && (
                 <div className="space-y-1.5">
                   <h3 className="text-xs uppercase tracking-wide text-slate-500">Builders — model &amp; cross-sheet</h3>
-                  <p className="text-xs text-slate-600">Builders work on the 3D model, schedules and assets rather than one sheet. Unticked = not part of this contract.</p>
+                  <p className="text-xs text-slate-500">Builders work on the 3D model, schedules and assets rather than one sheet. Unticked = not part of this contract.</p>
                   <div className="space-y-1.5">
                     {builders.map((b) =>
                       row(
@@ -796,7 +796,7 @@ export function ContractPackage({
                 ) : (
                   selectionDriven &&
                   conceptRows.length === 0 && (
-                    <p className="text-xs text-slate-600">Rooms: none. Tick Interior Room Sheets or the Targeted 3D Room Builder to pick rooms.</p>
+                    <p className="text-xs text-slate-500">Rooms: none. Tick Interior Room Sheets or the Targeted 3D Room Builder to pick rooms.</p>
                   )
                 ))}
 

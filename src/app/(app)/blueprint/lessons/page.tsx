@@ -135,7 +135,7 @@ export default async function LessonsPage({ searchParams }: { searchParams: Prom
                   ))}
                 </select>
                 <button className="btn-primary-sm">Add the lesson</button>
-                <span className="text-[11px] text-slate-600">
+                <span className="text-[11px] text-slate-500">
                   {isApprover ? 'It is accepted at once.' : 'It waits for ' + names + '.'}
                 </span>
               </div>
@@ -147,7 +147,7 @@ export default async function LessonsPage({ searchParams }: { searchParams: Prom
         <section className="space-y-3">
           <div>
             <h2 className="section-title">Accepted ({accepted.length})</h2>
-            <p className="text-xs text-slate-600 mt-1">These are what Blueprint works from.</p>
+            <p className="text-xs text-slate-500 mt-1">These are what Blueprint works from.</p>
           </div>
           {accepted.length > 0 && (
             <div className="card divide-y divide-slate-800/60">
@@ -170,7 +170,7 @@ export default async function LessonsPage({ searchParams }: { searchParams: Prom
                   </div>
                   {isApprover && (
                     <details className="mt-1">
-                      <summary className="cursor-pointer text-[11px] text-slate-600 hover:text-gold-light">Retire</summary>
+                      <summary className="cursor-pointer text-[11px] text-slate-500 hover:text-gold-light">Retire</summary>
                       <form action={retireLesson} className="mt-2 flex flex-wrap items-center gap-2">
                         <input type="hidden" name="lesson_id" value={l.id} />
                         <input name="decision_note" required placeholder="Why it no longer applies" className="field flex-1 min-w-[220px]" />
@@ -183,7 +183,7 @@ export default async function LessonsPage({ searchParams }: { searchParams: Prom
             </div>
           )}
           {accepted.length === 0 && (
-            <div className="text-sm text-slate-600 border border-dashed border-bh-border rounded-xl p-6 text-center">
+            <div className="text-sm text-slate-500 border border-dashed border-bh-border rounded-xl p-6 text-center">
               No lesson has been accepted yet.
             </div>
           )}

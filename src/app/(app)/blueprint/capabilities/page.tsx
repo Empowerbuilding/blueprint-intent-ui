@@ -57,7 +57,7 @@ export default async function CapabilitiesPage({ searchParams }: { searchParams:
         <section className="space-y-3">
           <h2 className="section-title">Machines</h2>
           {machines.length === 0 ? (
-            <div className="text-sm text-slate-600 border border-dashed border-bh-border rounded-xl p-6 text-center">
+            <div className="text-sm text-slate-500 border border-dashed border-bh-border rounded-xl p-6 text-center">
               No report yet. Blueprint sends one the next time it connects to a bridge.
             </div>
           ) : (
@@ -68,7 +68,7 @@ export default async function CapabilitiesPage({ searchParams }: { searchParams:
                   <div key={m.latest.machine} className="card p-4 space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-base font-semibold text-white">{machineLabel(m.latest.machine)}</span>
-                      {days > STALE_DAYS ? <Pill tone="gold">not seen lately</Pill> : <Pill tone="green">reported</Pill>}
+                      {days > STALE_DAYS ? <Pill tone="amber">not seen lately</Pill> : <Pill tone="green">reported</Pill>}
                     </div>
                     <div className="text-sm text-slate-300">
                       Bridge build <span className="font-mono text-gold-light">{m.latest.bridge_build}</span>
@@ -77,7 +77,7 @@ export default async function CapabilitiesPage({ searchParams }: { searchParams:
                     <div className="text-[11px] text-slate-500">
                       Last confirmed {ago(m.latest.reported_at)} ({fmtDateTime(m.latest.reported_at, tz)})
                     </div>
-                    <div className="text-[11px] text-slate-600">
+                    <div className="text-[11px] text-slate-500">
                       On this build since {fmtDate(m.latest.first_reported_at, tz)}
                       {m.previousBuild ? ' · before that: ' + m.previousBuild : ''}
                     </div>
@@ -106,7 +106,7 @@ export default async function CapabilitiesPage({ searchParams }: { searchParams:
           <section className="space-y-3">
             <div>
               <h2 className="section-title">Commands</h2>
-              <p className="text-xs text-slate-600 mt-1">
+              <p className="text-xs text-slate-500 mt-1">
                 Grouped by what they do. <span className="text-emerald-400">proven</span> = run on a live model and
                 checked. No mark = the bridge lists it, but Blueprint has not proven it yet.
               </p>
@@ -136,7 +136,7 @@ export default async function CapabilitiesPage({ searchParams }: { searchParams:
                 <details key={group} className="px-4 py-2.5">
                   <summary className="cursor-pointer text-sm text-slate-200 hover:text-gold-light">
                     <span className="font-mono">{group}</span>
-                    <span className="ml-2 text-[11px] text-slate-600">
+                    <span className="ml-2 text-[11px] text-slate-500">
                       {rows.some((r) => r.proven) ? (rows.every((r) => r.proven) ? 'all proven' : 'some proven') : 'none proven yet'}
                       {rows.some((r) => r.missingOn.length) ? ' · differs between machines' : ''}
                       {rows.some((r) => r.mark) ? ' · ' + rows.filter((r) => r.mark).length + ' ' + (rows.filter((r) => r.mark).length === 1 ? 'does' : 'do') + ' not act' : ''}
@@ -157,15 +157,15 @@ export default async function CapabilitiesPage({ searchParams }: { searchParams:
                           </span>
                         ) : null}
                         {c.missingOn.length > 0 && <span className="ml-2 text-amber-400">not on {c.missingOn.map(machineLabel).join(', ')}</span>}
-                        {c.proven?.note && <span className="ml-2 text-slate-600">{c.proven.note}</span>}
-                        {c.description && <span className="block text-slate-600">{c.description}</span>}
+                        {c.proven?.note && <span className="ml-2 text-slate-500">{c.proven.note}</span>}
+                        {c.description && <span className="block text-slate-500">{c.description}</span>}
                       </li>
                     ))}
                   </ul>
                 </details>
               ))}
             </div>
-            <p className="text-[11px] text-slate-600">
+            <p className="text-[11px] text-slate-500">
               Anything not listed here does not exist on any machine, whatever a document says.
               {machines.some((m) => commandNames(m.latest).length === 0) ? ' One machine reported an empty list.' : ''}
             </p>
@@ -176,7 +176,7 @@ export default async function CapabilitiesPage({ searchParams }: { searchParams:
         <section id="gaps" className="space-y-3 scroll-mt-24">
           <div>
             <h2 className="section-title">Gap log — open ({open.length})</h2>
-            <p className="text-xs text-slate-600 mt-1">
+            <p className="text-xs text-slate-500 mt-1">
               Things that were needed and could not be done, with what was done instead. Only {names} can close one.
             </p>
           </div>
@@ -185,7 +185,7 @@ export default async function CapabilitiesPage({ searchParams }: { searchParams:
               <div className="p-4 space-y-2">
                 <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
                   <div className="min-w-0 text-sm font-semibold text-white break-words">{g.title}</div>
-                  <Pill tone="gold">open</Pill>
+                  <Pill tone="amber">open</Pill>
                 </div>
                 <div className="text-sm text-slate-300 whitespace-pre-wrap break-words">{g.detail}</div>
                 {g.workaround && (
@@ -210,7 +210,7 @@ export default async function CapabilitiesPage({ searchParams }: { searchParams:
             </div>
           ))}
           {open.length === 0 && (
-            <div className="text-sm text-slate-600 border border-dashed border-bh-border rounded-xl p-6 text-center">No open gap.</div>
+            <div className="text-sm text-slate-500 border border-dashed border-bh-border rounded-xl p-6 text-center">No open gap.</div>
           )}
 
           <details>

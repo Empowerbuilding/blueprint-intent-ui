@@ -115,7 +115,7 @@ export default async function ProjectsPage({
                   {progress.stale && <Pill tone="red">contract out of date</Pill>}
                 </div>
                 <div className="text-sm text-slate-200 mt-2">{progress.next.label}</div>
-                <div className="text-xs text-slate-600 mt-2">
+                <div className="text-xs text-slate-500 mt-2">
                   Created{' '}
                   {fmtDate(project.created_at, tz)}
                 </div>

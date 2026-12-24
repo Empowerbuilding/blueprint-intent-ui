@@ -3,6 +3,7 @@
 const TONES = [
   'neutral',
   'gold',
+  'amber',
   'green',
   'blue',
   'violet',
@@ -27,16 +28,18 @@ export function Pill({
 }
 
 // canonical status → tone maps (keep these consistent app-wide)
+// 'amber' = waiting/unreviewed/pending status. 'gold' is now the BRAND color
+// (see globals.css) and must not be used for status meaning any more.
 export const PROJECT_STATUS_TONE: Record<string, (typeof TONES)[number]> = {
   intake: 'neutral',
-  review: 'gold',
+  review: 'amber',
   locked: 'green',
   building: 'blue',
   done: 'green',
 }
 
 export const REVIEW_STATE_TONE: Record<string, (typeof TONES)[number]> = {
-  unreviewed: 'gold',
+  unreviewed: 'amber',
   defaults_accepted: 'blue',
   confirmed: 'green',
   '2d_approved': 'violet',

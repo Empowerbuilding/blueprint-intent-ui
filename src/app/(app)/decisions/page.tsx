@@ -60,13 +60,13 @@ function ProjectCard({ o }: { o: ProjectOverview }) {
                 <span className="text-slate-500">{roomLabel(q.room_id)} — </span>
                 <span className="text-slate-200 group-hover:text-gold-light transition-colors">{q.question}</span>
                 {q.default_if_unanswered && (
-                  <span className="block text-xs text-slate-600 mt-0.5">Default if unanswered: {q.default_if_unanswered}</span>
+                  <span className="block text-xs text-slate-500 mt-0.5">Default if unanswered: {q.default_if_unanswered}</span>
                 )}
               </Link>
             ))}
           </div>
           {blocking.length > MAX_ROWS && (
-            <div className="text-xs text-slate-600 pt-2">+ {blocking.length - MAX_ROWS} more in this project</div>
+            <div className="text-xs text-slate-500 pt-2">+ {blocking.length - MAX_ROWS} more in this project</div>
           )}
         </div>
       )}
@@ -138,7 +138,7 @@ export default async function InboxPage() {
                   </Link>
                 ))}
               </div>
-              {toAccept.length > MAX_ROWS && <div className="text-xs text-slate-600 px-4 pb-3">+ {toAccept.length - MAX_ROWS} more</div>}
+              {toAccept.length > MAX_ROWS && <div className="text-xs text-slate-500 px-4 pb-3">+ {toAccept.length - MAX_ROWS} more</div>}
             </div>
           </section>
         )}
@@ -158,7 +158,7 @@ export default async function InboxPage() {
                       {o.project.name}
                     </span>
                     <span className="text-slate-500"> — {o.progress.next.label}</span>
-                    <span className="block text-xs text-slate-600 mt-0.5">{o.progress.next.detail}</span>
+                    <span className="block text-xs text-slate-500 mt-0.5">{o.progress.next.detail}</span>
                   </span>
                   <Pill tone="blue">{o.progress.currentLabel}</Pill>
                 </Link>

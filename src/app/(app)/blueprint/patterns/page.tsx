@@ -46,9 +46,9 @@ type Library = {
   patterns: PatternEntry[]
 }
 
-const STATUS_TONE: Record<string, 'green' | 'gold' | 'neutral' | 'blue'> = {
+const STATUS_TONE: Record<string, 'green' | 'amber' | 'neutral' | 'blue'> = {
   CONVERTED: 'green',
-  DRAFT: 'gold',
+  DRAFT: 'amber',
   PENDING: 'neutral',
 }
 
@@ -95,7 +95,7 @@ export default async function PatternsPage() {
             <section className="card p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs uppercase tracking-wide text-slate-500">Drawing vocabulary · live from the engine</span>
-                <span className="text-xs text-slate-600">
+                <span className="text-xs text-slate-500">
                   {lib.patternCount} patterns · {lib.totalSettingsKeys} settings keys · {lib.primitiveCount} primitives ·{' '}
                   {lib.roomSettingsFileCount} settings files
                 </span>
@@ -145,7 +145,7 @@ export default async function PatternsPage() {
                             <span className="font-mono text-slate-400 truncate">{s.key}</span>
                             <span className="text-slate-300 whitespace-nowrap">
                               {String(s.value)}
-                              {s.unit ? <span className="text-slate-600">{s.unit}</span> : null}
+                              {s.unit ? <span className="text-slate-500">{s.unit}</span> : null}
                             </span>
                           </li>
                         ))}

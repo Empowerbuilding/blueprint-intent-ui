@@ -38,7 +38,7 @@ export type CheckSummary = {
   visionStalled: boolean // "running" for more than 10 minutes — the background job is gone
   mathTone: 'red' | 'green' | 'neutral'
   mathText: string
-  visionTone: 'red' | 'gold' | 'green' | 'blue' | 'neutral'
+  visionTone: 'red' | 'amber' | 'green' | 'blue' | 'neutral'
   visionText: string
   needsAttention: boolean
 }
@@ -84,7 +84,7 @@ export function summariseChecks(checks: Record<string, unknown> | null | undefin
   let visionTone: CheckSummary['visionTone'] = 'neutral'
   let visionText = 'Decisions not checked'
   if (visionStalled) {
-    visionTone = 'gold'
+    visionTone = 'amber'
     visionText = 'Decision check stalled — re-run'
   } else if (visionRunning) {
     visionTone = 'blue'
@@ -94,7 +94,7 @@ export function summariseChecks(checks: Record<string, unknown> | null | undefin
       visionTone = 'red'
       visionText = plural(conflicts.length, 'decision') + ' contradicted'
     } else if (missing.length) {
-      visionTone = 'gold'
+      visionTone = 'amber'
       visionText = plural(missing.length, 'decision') + ' not shown'
     } else if (confirmed.length) {
       visionTone = 'green'
@@ -105,7 +105,7 @@ export function summariseChecks(checks: Record<string, unknown> | null | undefin
   } else if (vision?.status === 'skipped') {
     visionText = 'Decision check skipped'
   } else if (vision?.status === 'error') {
-    visionTone = 'gold'
+    visionTone = 'amber'
     visionText = 'Decision check failed — re-run'
   }
 
