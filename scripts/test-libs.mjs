@@ -1586,6 +1586,59 @@ eq('concept: suggestNeeds2d returns true for CONCEPT even when name starts with 
     { ok: true, selection: { process: 'custom', selected_sheet_cards: ['a106-4'], selected_builders: [], selected_rooms: [] } },
   ])
 
+  // sectionsdefer3: non-canonical room codes carrying role 'site' (B18) or 'concept' (C01)
+  const realThree = [
+    { section_code: 'HOUSE', role: null },
+    { section_code: '101', role: 'foyer' },
+    { section_code: '106', role: 'kitchen' },
+    { section_code: '113', role: 'primary-bath' },
+  ]
+  const boardWithB18Site = [...realThree, { section_code: 'B18', role: 'site' }]
+  const boardWithC01Concept = [...realThree, { section_code: 'C01', role: 'concept' }]
+  const boardWithBothNonRooms = [...realThree, { section_code: 'B18', role: 'site' }, { section_code: 'C01', role: 'concept' }]
+  const lockB18Unticked = buildingSectionsLock(D1_TO_D2, ['101', '106', '113'], boardWithB18Site)
+  const lockC01Unticked = buildingSectionsLock(D1_TO_D2, ['101', '106', '113'], boardWithC01Concept)
+  const lockBothTicked = buildingSectionsLock(D1_TO_D2, ['101', '106', '113', 'B18', 'C01'], boardWithBothNonRooms)
+  const lockRealMissingBesideNonRooms = buildingSectionsLock(D1_TO_D2, ['101', '113'], boardWithBothNonRooms)
+  const selB18Unticked = resolveSelection(D1_TO_D2, { cards: ['a106-4'], rooms: ['101', '106', '113'] }, { rooms: boardWithB18Site, last: null })
+  const menuB18Unticked = resolveRoomMenuSelection(D1_TO_D2, { cards: ['a106-4'], rooms: ['101', '106', '113'] }, { rooms: boardWithB18Site, last: null, board: 'rooms' })
+  const selC01Unticked = resolveSelection(D1_TO_D2, { cards: ['a106-4'], rooms: ['101', '106', '113'] }, { rooms: boardWithC01Concept, last: null })
+  const menuC01Unticked = resolveRoomMenuSelection(D1_TO_D2, { cards: ['a106-4'], rooms: ['101', '106', '113'] }, { rooms: boardWithC01Concept, last: null, board: 'rooms' })
+  const selBothTicked = resolveSelection(D1_TO_D2, { cards: ['a106-4'], rooms: ['101', '106', '113', 'B18', 'C01'] }, { rooms: boardWithBothNonRooms, last: null })
+  const menuBothTicked = resolveRoomMenuSelection(D1_TO_D2, { cards: ['a106-4'], rooms: ['101', '106', '113', 'B18', 'C01'] }, { rooms: boardWithBothNonRooms, last: null, board: 'rooms' })
+  const selRealMissingBesideNonRooms = resolveSelection(D1_TO_D2, { cards: ['a106-4'], rooms: ['101', '113'] }, { rooms: boardWithBothNonRooms, last: null })
+  const menuRealMissingBesideNonRooms = resolveRoomMenuSelection(D1_TO_D2, { cards: ['a106-4'], rooms: ['101', '113'] }, { rooms: boardWithBothNonRooms, last: null, board: 'rooms' })
+  const selCustomWithRoleRefs = resolveSelection(CUSTOM, { cards: ['a107'], rooms: ['101'] }, { rooms: boardWithBothNonRooms, last: null })
+  const menuD2D3WithRoleRefs = resolveRoomMenuSelection('d2_to_d3', { rooms: ['101'] }, { rooms: boardWithBothNonRooms, last: null, board: 'rooms' })
+  const defMenuWithRoleRefs = defaultRoomMenuSelection(D1_TO_D2, null, boardWithB18Site, 'rooms')
+  eq('sectionsdefer3: non-room rows with role site (B18) or concept (C01) are never counted as missing house rooms in buildingSectionsLock, resolveSelection, or resolveRoomMenuSelection', [
+    lockB18Unticked,
+    lockC01Unticked,
+    lockBothTicked,
+    [lockRealMissingBesideNonRooms.locked, lockRealMissingBesideNonRooms.totalRooms, lockRealMissingBesideNonRooms.missingCount, lockRealMissingBesideNonRooms.missingRooms],
+    selB18Unticked,
+    menuB18Unticked,
+    selC01Unticked,
+    menuC01Unticked,
+    selBothTicked,
+    menuBothTicked,
+    [!selRealMissingBesideNonRooms.ok && selRealMissingBesideNonRooms.errors[0].includes('1 room missing') && selRealMissingBesideNonRooms.errors[0].includes('tick all 3 rooms'), !menuRealMissingBesideNonRooms.ok && menuRealMissingBesideNonRooms.errors[0].includes('1 room missing') && menuRealMissingBesideNonRooms.errors[0].includes('tick all 3 rooms')],
+    [selCustomWithRoleRefs.ok, menuD2D3WithRoleRefs.ok, defMenuWithRoleRefs?.selected_rooms],
+  ], [
+    { locked: false, totalRooms: 3, missingRooms: [], missingCount: 0, reason: null },
+    { locked: false, totalRooms: 3, missingRooms: [], missingCount: 0, reason: null },
+    { locked: false, totalRooms: 3, missingRooms: [], missingCount: 0, reason: null },
+    [true, 3, 1, ['106']],
+    { ok: true, selection: { process: 'd1_to_d2', selected_sheet_cards: ['a106-4'], selected_builders: [], selected_rooms: ['101', '106', '113'] } },
+    { ok: true, selection: { process: 'd1_to_d2', selected_sheet_cards: ['a106-4'], selected_builders: [], selected_rooms: ['101', '106', '113'] } },
+    { ok: true, selection: { process: 'd1_to_d2', selected_sheet_cards: ['a106-4'], selected_builders: [], selected_rooms: ['101', '106', '113'] } },
+    { ok: true, selection: { process: 'd1_to_d2', selected_sheet_cards: ['a106-4'], selected_builders: [], selected_rooms: ['101', '106', '113'] } },
+    { ok: true, selection: { process: 'd1_to_d2', selected_sheet_cards: ['a106-4'], selected_builders: [], selected_rooms: ['101', '106', '113', 'B18', 'C01'] } },
+    { ok: true, selection: { process: 'd1_to_d2', selected_sheet_cards: ['a106-4'], selected_builders: [], selected_rooms: ['101', '106', '113', 'B18', 'C01'] } },
+    [true, true],
+    [true, true, ['101', '106', '113', 'B18']],
+  ])
+
   // WorkItem.board_card stamping + ContractV2 selection fields
   const bcBuilt = buildContractV2({
     ...base,

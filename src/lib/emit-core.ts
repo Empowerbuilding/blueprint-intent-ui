@@ -193,7 +193,7 @@ export async function buildAndEmit(
   // ---- PACKAGE (2026-12-13 / 2026-12-21): what this contract compiles ----
   const lastRow = await emissionAt(supabase, projectId, project.emitted_version || 0)
   const resolved = resolveRoomMenuSelection(project.process as string | null, opts.selection, {
-    rooms: (rooms || []).map((r) => String(r.section_code)),
+    rooms: (rooms || []).map((r) => ({ section_code: String(r.section_code), role: (r.role as string | null | undefined) ?? null })),
     last: lastRow ? selectionFromContract(lastRow.intent_json) : null,
     board: proc.board,
   })

@@ -350,6 +350,9 @@ export function isRoomInEmission(
 
 export type ProjectRoomRef = string | { section_code: string; role?: string | null }
 
+const roomCodeOf = (entry: ProjectRoomRef): string =>
+  String(typeof entry === 'string' ? entry : entry?.section_code ?? '').trim()
+
 export type BuildingSectionsLock = {
   locked: boolean
   totalRooms: number
@@ -378,11 +381,11 @@ export function buildingSectionsLock(
   const seen = new Set<string>()
   const houseRooms: string[] = []
   for (const entry of projectRooms) {
-    const raw = typeof entry === 'string' ? { section_code: entry } : entry
-    const code = String(raw?.section_code ?? '').trim()
+    const code = roomCodeOf(entry)
     if (!code || seen.has(code)) continue
-    if (isHouseCode(code) || isSiteSection(code, raw?.role) || isConceptSection(code, raw?.role)) continue
     seen.add(code)
+    const role = typeof entry === 'string' ? null : entry?.role
+    if (isHouseCode(code) || isSiteSection(code, role) || isConceptSection(code, role)) continue
     houseRooms.push(code)
   }
   if (houseRooms.length === 0) {
@@ -576,14 +579,14 @@ export function defaultSelection(process: string | null | undefined, last: Contr
 export function defaultRoomMenuSelection(
   process: string | null | undefined,
   last: ContractSelection | null,
-  boardRooms: string[],
+  boardRooms: readonly ProjectRoomRef[],
   board?: string | null,
 ): ContractSelection | null {
   if (!offersRoomMenu(process, board)) return defaultSelection(process, last)
   const key = String(process || '').trim()
   const buildersOffered = offersBuilders(key)
   const keep = last && !offersCards(last.process) ? last : null
-  const allBoard = roomOrder([...new Set(boardRooms.map((r) => String(r).trim()).filter((r) => r && !isHouseCode(r)))])
+  const allBoard = roomOrder([...new Set(boardRooms.map(roomCodeOf).filter((r) => r && !isHouseCode(r)))])
   const allowedCards = key === D1_TO_D2 ? cardsAllowed(D1_TO_D2).map((c) => c.key) : []
   const keptCards = key === D1_TO_D2 && keep ? inOrder(keep.selected_sheet_cards, allowedCards) : []
   const keptBuilders = buildersOffered && keep ? inOrder(keep.selected_builders, BUILDERS.map((b) => b.key)) : []
@@ -603,7 +606,7 @@ export function defaultRoomMenuSelection(
 
 function resolveD1ToD2Selection(
   input: SelectionInput | undefined,
-  known: { rooms: string[]; last: ContractSelection | null; board?: string | null },
+  known: { rooms: readonly ProjectRoomRef[]; last: ContractSelection | null; board?: string | null },
 ): SelectionResult {
   const errors: string[] = []
   let pickedCards: string[]
@@ -631,13 +634,13 @@ function resolveD1ToD2Selection(
   }
 
   const allowed = cardsAllowed(D1_TO_D2).map((c) => c.key)
-  const cleanBoardRooms = known.rooms.map((r) => String(r).trim()).filter(Boolean)
-  const validPickedRooms = pickedRooms.filter((r) => !isHouseCode(r) && cleanBoardRooms.includes(r))
+  const cleanBoardRoomCodes = known.rooms.map(roomCodeOf).filter(Boolean)
+  const validPickedRooms = pickedRooms.filter((r) => !isHouseCode(r) && cleanBoardRoomCodes.includes(r))
   for (const k of pickedCards) {
     if (isCardDisabled(D1_TO_D2, k)) {
       errors.push(`"${titleOf('card', k)}" (${k}) is deferred on Draft 1 to Draft 2 (${D1_TO_D2_DEFERRED_NOTE}): untick it, or switch to Draft 2 to Draft 3 or Custom Contract`)
     } else if (k === BUILDING_SECTIONS_CARD) {
-      const sections = buildingSectionsLock(D1_TO_D2, validPickedRooms, cleanBoardRooms)
+      const sections = buildingSectionsLock(D1_TO_D2, validPickedRooms, known.rooms)
       if (sections.locked) {
         const missingDetail =
           sections.totalRooms === 0
@@ -657,7 +660,7 @@ function resolveD1ToD2Selection(
     if (!builderOf(k)) errors.push(`"${k}" is not in the list of builders`)
   }
   for (const r of pickedRooms) {
-    if (!isHouseCode(r) && !known.rooms.includes(r)) errors.push(`Room ${r} is not on this project's board`)
+    if (!isHouseCode(r) && !cleanBoardRoomCodes.includes(r)) errors.push(`Room ${r} is not on this project's board`)
   }
   pickedRooms = pickedRooms.filter((r) => !isHouseCode(r))
   if (errors.length) return { ok: false, errors }
@@ -697,7 +700,7 @@ function resolveD1ToD2Selection(
 export function resolveSelection(
   process: string | null | undefined,
   input: SelectionInput | undefined,
-  known: { rooms: string[]; last: ContractSelection | null }
+  known: { rooms: readonly ProjectRoomRef[]; last: ContractSelection | null }
 ): SelectionResult {
   if (String(process || '').trim() === D1_TO_D2) {
     return resolveD1ToD2Selection(input, known)
@@ -743,8 +746,9 @@ export function resolveSelection(
   } else if (pickedBuilders.length) {
     errors.push('This process does not take builders: untick the builders')
   }
+  const cleanBoardRoomCodes = known.rooms.map(roomCodeOf).filter(Boolean)
   for (const r of pickedRooms) {
-    if (isHouseCode(r) || !known.rooms.includes(r)) errors.push(`Room ${r} is not on this project's board`)
+    if (isHouseCode(r) || !cleanBoardRoomCodes.includes(r)) errors.push(`Room ${r} is not on this project's board`)
   }
   if (errors.length) return { ok: false, errors }
 
@@ -782,7 +786,7 @@ export function resolveSelection(
 export function resolveRoomMenuSelection(
   process: string | null | undefined,
   input: SelectionInput | undefined,
-  known: { rooms: string[]; last: ContractSelection | null; board?: string | null },
+  known: { rooms: readonly ProjectRoomRef[]; last: ContractSelection | null; board?: string | null },
 ): SelectionResult {
   if (!offersRoomMenu(process, known.board)) return resolveSelection(process, input, known)
   if (String(process || '').trim() === D1_TO_D2) {
@@ -828,8 +832,9 @@ export function resolveRoomMenuSelection(
   } else if (pickedBuilders.length) {
     errors.push('This process does not take builders: untick the builders')
   }
+  const cleanBoardRoomCodes = known.rooms.map(roomCodeOf).filter(Boolean)
   for (const r of pickedRooms) {
-    if (!isHouseCode(r) && !known.rooms.includes(r)) errors.push(`Room ${r} is not on this project's board`)
+    if (!isHouseCode(r) && !cleanBoardRoomCodes.includes(r)) errors.push(`Room ${r} is not on this project's board`)
   }
   pickedRooms = pickedRooms.filter((r) => !isHouseCode(r))
   if (errors.length) return { ok: false, errors }

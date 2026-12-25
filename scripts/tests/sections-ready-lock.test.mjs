@@ -70,6 +70,7 @@ const {
   resolveSelection,
 } = await import('@/lib/contract-selection')
 const { buildAndEmit } = await import('@/lib/emit-core')
+const { buildDraft } = await import('@/lib/draft-contract')
 const { emitContract } = await import('@/app/emit-actions')
 const { ContractPackage } = await import('@/components/contract-package')
 const { default: EmitPage } = await import('@/app/(app)/projects/[id]/emit/page')
@@ -366,6 +367,7 @@ test('EmitPage SSR: shows Building Sections locked with missing-room count when 
       'renders Building Sections unlock explanation sentence in House sheets header',
     )
     const sectionsHtml = cardLabelHtml(htmlMissingOne, 'a106-4')
+    eq(sectionsHtml.includes('data-card-disabled="true"'), Boolean(ssrSectionsCard.disabled))
     ok(sectionsHtml.includes('data-card-disabled="true"') && sectionsHtml.includes('1 room missing'), 'SSR renders a106-4 locked with 1 room missing caption')
     const elevHtml = cardLabelHtml(htmlMissingOne, 'a105-a106')
     ok(elevHtml.includes('data-card-disabled="false"') && !elevHtml.includes('data-card-deferred'), 'SSR renders a105-a106 unlocked')
@@ -391,6 +393,7 @@ test('EmitPage SSR: shows Building Sections locked with missing-room count when 
 
     const htmlAllRooms = renderToStaticMarkup(pageAllRooms)
     const sectionsHtml = cardLabelHtml(htmlAllRooms, 'a106-4')
+    eq(sectionsHtml.includes('data-card-disabled="true"'), Boolean(ssrSectionsCard.disabled))
     ok(sectionsHtml.includes('data-card-disabled="false"') && !sectionsHtml.includes('data-card-deferred'), 'SSR renders a106-4 unlocked when all rooms are picked')
     eq((htmlAllRooms.match(/data-card-deferred/g) || []).length, 3)
   } finally {
@@ -507,6 +510,264 @@ test('ContractPackage interactive room toggling: caption updates from 3 rooms mi
     eq([...html.matchAll(/name="card" value="([^"]+)"/g)].map((m) => m[1]), ['a105-a106'])
   } finally {
     delete globalThis.__srlHookDriver
+  }
+})
+
+test('sectionsdefer3: buildAndEmit and buildDraft accept Building Sections when non-room rows (B18 role=site, C01 role=concept) are unticked or ticked, and count only missing real rooms', async () => {
+  globalThis.__codieMatrix = {
+    p1: { project_id: 'p1', rooms: [canvasSheet('101', 'approved'), canvasSheet('106', 'approved'), canvasSheet('113', 'approved')] },
+  }
+  const realRooms = [
+    houseRow(),
+    roomRow(101, { name: 'Foyer', role: 'foyer', needs_2d: true, review_state: '2d_approved' }),
+    roomRow(106, { name: 'Kitchen', role: 'kitchen', needs_2d: true, review_state: '2d_approved' }),
+    roomRow(113, { name: 'M Bath', role: 'primary-bath', needs_2d: true, review_state: '2d_approved' }),
+  ]
+  const b18SiteRow = {
+    id: 'rb18',
+    project_id: 'p1',
+    section_code: 'B18',
+    name: 'Site / Exterior',
+    role: 'site',
+    needs_2d: false,
+    shell_changed: false,
+    review_state: 'confirmed',
+    sort_order: 98,
+    model_state: {},
+  }
+  const c01ConceptRow = {
+    id: 'rc01',
+    project_id: 'p1',
+    section_code: 'C01',
+    name: 'House Concept & Massing',
+    role: 'concept',
+    needs_2d: false,
+    shell_changed: false,
+    review_state: 'confirmed',
+    sort_order: 99,
+    model_state: {},
+  }
+
+  try {
+    // 1) B18 (role: 'site') unticked, all 3 real rooms picked -> buildAndEmit ok: true, buildDraft ok: true (B18 stays out of emission)
+    const roomsB18 = [...realRooms, b18SiteRow]
+    const emitB18 = await runEmit(seedD1ToD2({ rooms: roomsB18 }), ticked(['a106-4'], [], ['101', '106', '113']))
+    eq([emitB18.result.ok, emitB18.result.written], [true, true])
+    eq(emitB18.db.rows('intent_emissions')[0].intent_v2_json.selected_rooms, ['101', '106', '113'])
+
+    // Add an untyped decision on unticked B18: buildDraft only returns ok: true when resolveRoomMenuSelection succeeds and keeps B18 in_emission: false
+    const seedDraftB18 = seedD1ToD2({
+      rooms: roomsB18,
+      emissions: emitB18.db.rows('intent_emissions'),
+      decisions: [{ id: 'd-b18-untyped', project_id: 'p1', room_id: 'rb18', topic: 'grading note', value: 'check slope', status: 'active', kind: null, source: 'transcript', created_at: '2026-12-24T10:00:00Z' }],
+    })
+    seedDraftB18.intent_projects[0].emitted_version = 1
+    seedDraftB18.intent_projects[0].status = 'locked'
+    const draftB18 = await buildDraft(createFakeDb(seedDraftB18).client, 'p1')
+    eq([draftB18.ok, draftB18.contract.rooms.find((r) => r.section_code === 'B18').in_emission], [true, false])
+
+    // 2) C01 (role: 'concept') unticked, all 3 real rooms picked -> buildAndEmit ok: true, buildDraft ok: true (C01 stays out of emission)
+    const roomsC01 = [...realRooms, c01ConceptRow]
+    const emitC01 = await runEmit(seedD1ToD2({ rooms: roomsC01 }), ticked(['a106-4'], [], ['101', '106', '113']))
+    eq([emitC01.result.ok, emitC01.result.written], [true, true])
+    eq(emitC01.db.rows('intent_emissions')[0].intent_v2_json.selected_rooms, ['101', '106', '113'])
+
+    const seedDraftC01 = seedD1ToD2({
+      rooms: roomsC01,
+      emissions: emitC01.db.rows('intent_emissions'),
+      decisions: [{ id: 'd-c01-untyped', project_id: 'p1', room_id: 'rc01', topic: 'massing note', value: 'ridge line', status: 'active', kind: null, source: 'transcript', created_at: '2026-12-24T10:00:00Z' }],
+    })
+    seedDraftC01.intent_projects[0].emitted_version = 1
+    seedDraftC01.intent_projects[0].status = 'locked'
+    const draftC01 = await buildDraft(createFakeDb(seedDraftC01).client, 'p1')
+    eq([draftC01.ok, draftC01.contract.rooms.find((r) => r.section_code === 'C01').in_emission], [true, false])
+
+    // 3) Both B18 (role: 'site') and C01 (role: 'concept') ticked alongside all 3 real rooms -> buildAndEmit ok: true, buildDraft ok: true
+    const roomsBoth = [...realRooms, b18SiteRow, c01ConceptRow]
+    const emitBoth = await runEmit(seedD1ToD2({ rooms: roomsBoth }), ticked(['a106-4'], [], ['101', '106', '113', 'B18', 'C01']))
+    eq([emitBoth.result.ok, emitBoth.result.written], [true, true])
+    eq(emitBoth.db.rows('intent_emissions')[0].intent_v2_json.selected_rooms, ['101', '106', '113', 'B18', 'C01'])
+
+    const seedDraftBoth = seedD1ToD2({ rooms: roomsBoth, emissions: emitBoth.db.rows('intent_emissions') })
+    seedDraftBoth.intent_projects[0].emitted_version = 1
+    seedDraftBoth.intent_projects[0].status = 'locked'
+    const draftBoth = await buildDraft(createFakeDb(seedDraftBoth).client, 'p1')
+    eq(
+      [
+        draftBoth.ok,
+        draftBoth.contract.rooms.find((r) => r.section_code === 'B18').in_emission,
+        draftBoth.contract.rooms.find((r) => r.section_code === 'C01').in_emission,
+      ],
+      [true, true, true],
+    )
+
+    // 4) Real room 106 missing beside B18 and C01 -> buildAndEmit refuses naming 1 room missing of 3 (neither B18 nor C01 counted)
+    const emitRealMissing = await runEmit(seedD1ToD2({ rooms: roomsBoth }), ticked(['a106-4'], [], ['101', '113']))
+    eq([emitRealMissing.result.ok, emitRealMissing.db.rows('intent_emissions').length], [false, 0])
+    ok(
+      emitRealMissing.result.errors[0].includes('1 room missing from this contract') &&
+        emitRealMissing.result.errors[0].includes('tick all 3 rooms'),
+      emitRealMissing.result.errors[0],
+    )
+  } finally {
+    delete globalThis.__codieMatrix
+  }
+})
+
+test('sectionsdefer3: EmitPage SSR and ContractPackage keep server flag and rendered HTML identical for non-room role rows (B18 site, C01 concept)', async () => {
+  globalThis.__codieMatrix = {
+    p1: { project_id: 'p1', rooms: [canvasSheet('101', 'approved'), canvasSheet('106', 'approved'), canvasSheet('113', 'approved')] },
+  }
+  const realRooms = [
+    houseRow(),
+    roomRow(101, { name: 'Foyer', role: 'foyer', needs_2d: true, review_state: '2d_approved' }),
+    roomRow(106, { name: 'Kitchen', role: 'kitchen', needs_2d: true, review_state: '2d_approved' }),
+    roomRow(113, { name: 'M Bath', role: 'primary-bath', needs_2d: true, review_state: '2d_approved' }),
+  ]
+  const b18SiteRow = {
+    id: 'rb18',
+    project_id: 'p1',
+    section_code: 'B18',
+    name: 'Site / Exterior',
+    role: 'site',
+    needs_2d: false,
+    shell_changed: false,
+    review_state: 'confirmed',
+    sort_order: 98,
+    model_state: {},
+  }
+  const c01ConceptRow = {
+    id: 'rc01',
+    project_id: 'p1',
+    section_code: 'C01',
+    name: 'House Concept & Massing',
+    role: 'concept',
+    needs_2d: false,
+    shell_changed: false,
+    review_state: 'confirmed',
+    sort_order: 99,
+    model_state: {},
+  }
+
+  const storedWithRooms = (boardRooms, selectedRooms, selectedCards = []) => ({
+    id: 'em1',
+    project_id: 'p1',
+    version: 1,
+    emitted_at: '2026-12-24T10:00:00Z',
+    blueprint_status: 'received',
+    v2_work_items: 2,
+    v2_errors: null,
+    intent_json: {
+      project: { name: 'Example', client: null, emitted_version: 1, emitted_at: '2026-12-24T10:00:00Z' },
+      process: 'd1_to_d2',
+      selected_sheet_cards: selectedCards,
+      selected_builders: [],
+      selected_rooms: selectedRooms,
+      rooms: boardRooms.map((r) => ({
+        section_code: r.section_code,
+        name: r.name,
+        review_state: r.review_state,
+        in_emission: r.section_code === 'HOUSE' || selectedRooms.includes(r.section_code),
+      })),
+      unassigned_images: 0,
+      parked_images: 0,
+    },
+    intent_v2_json: null,
+  })
+
+  const renderEmitSsr = async (boardRooms, selectedRooms) => {
+    const emissions = selectedRooms ? [storedWithRooms(boardRooms, selectedRooms)] : []
+    const seed = seedD1ToD2({ rooms: boardRooms, emissions })
+    if (selectedRooms) {
+      seed.intent_projects[0].emitted_version = 1
+      seed.intent_projects[0].status = 'locked'
+    }
+    const db = withNotAndArrows(createFakeDb(seed))
+    selectDb(db)
+    try {
+      const page = await EmitPage({ params: Promise.resolve({ id: 'p1' }), searchParams: Promise.resolve({}) })
+      const pkgEl = findElement(page, (el) => el.type === ContractPackage)
+      const ssrCard = pkgEl.props.cards.find((c) => c.key === 'a106-4')
+      const html = renderToStaticMarkup(page)
+      const secHtml = cardLabelHtml(html, 'a106-4')
+      const htmlDisabled = secHtml.includes('data-card-disabled="true"')
+      eq(htmlDisabled, Boolean(ssrCard.disabled))
+      return { ssrCard, secHtml, html, pkgProps: pkgEl.props }
+    } finally {
+      selectDb(null)
+    }
+  }
+
+  try {
+    // A) B18 (role: 'site') unticked, all 3 real rooms picked -> server & HTML both unlocked, no caption
+    const ssrB18 = await renderEmitSsr([...realRooms, b18SiteRow], ['101', '106', '113'])
+    eq([ssrB18.ssrCard.disabled, ssrB18.ssrCard.disabledReason], [false, null])
+    ok(ssrB18.secHtml.includes('data-card-disabled="false"') && !ssrB18.secHtml.includes('data-card-deferred') && !ssrB18.secHtml.includes('room missing'), ssrB18.secHtml)
+
+    // B) C01 (role: 'concept') unticked, all 3 real rooms picked -> server & HTML both unlocked, no caption
+    const ssrC01 = await renderEmitSsr([...realRooms, c01ConceptRow], ['101', '106', '113'])
+    eq([ssrC01.ssrCard.disabled, ssrC01.ssrCard.disabledReason], [false, null])
+    ok(ssrC01.secHtml.includes('data-card-disabled="false"') && !ssrC01.secHtml.includes('data-card-deferred') && !ssrC01.secHtml.includes('room missing'), ssrC01.secHtml)
+
+    // C) Both B18 and C01 ticked alongside all 3 real rooms -> server & HTML both unlocked, no caption
+    const ssrBothTicked = await renderEmitSsr([...realRooms, b18SiteRow, c01ConceptRow], ['101', '106', '113', 'B18', 'C01'])
+    eq([ssrBothTicked.ssrCard.disabled, ssrBothTicked.ssrCard.disabledReason], [false, null])
+    ok(ssrBothTicked.secHtml.includes('data-card-disabled="false"') && !ssrBothTicked.secHtml.includes('data-card-deferred'), ssrBothTicked.secHtml)
+
+    // D) Real room 106 missing beside unticked B18 and C01 -> server & HTML both locked with "1 room missing"
+    const ssrRealMissing = await renderEmitSsr([...realRooms, b18SiteRow, c01ConceptRow], ['101', '113'])
+    eq(ssrRealMissing.ssrCard.disabled, true)
+    ok(ssrRealMissing.ssrCard.disabledReason && ssrRealMissing.ssrCard.disabledReason.includes('1 room missing'), String(ssrRealMissing.ssrCard.disabledReason))
+    ok(ssrRealMissing.secHtml.includes('data-card-disabled="true"') && ssrRealMissing.secHtml.includes('1 room missing'), ssrRealMissing.secHtml)
+
+    // E) Interactive ContractPackage with B18 (site) and C01 (concept) unticked: ticking a106-4 produces zero room-menu errors and keeps submit enabled
+    const ssrBothUnticked = await renderEmitSsr([...realRooms, b18SiteRow, c01ConceptRow], ['101', '106', '113'])
+    eq([ssrBothUnticked.ssrCard.disabled, ssrBothUnticked.ssrCard.disabledReason], [false, null])
+    const driver = { states: {}, refs: {}, stateIdx: 0, refIdx: 0 }
+    globalThis.__srlHookDriver = driver
+    const renderPkg = () => {
+      driver.stateIdx = 0
+      driver.refIdx = 0
+      return ContractPackage(ssrBothUnticked.pkgProps)
+    }
+    try {
+      let tree = renderPkg()
+      const cardLabel = findElement(tree, (el) => el.props && el.props['data-sheet-card'] === 'a106-4')
+      const cardInput = findElement(cardLabel, (el) => el.type === 'input' && el.props?.type === 'checkbox')
+      cardInput.props.onChange()
+      tree = renderPkg()
+      let html = renderToStaticMarkup(tree)
+      ok(cardLabelHtml(html, 'a106-4').includes('data-card-disabled="false"'), 'a106-4 stays enabled in ContractPackage')
+      eq(html.includes('data-room-menu-errors'), false)
+      eq([...html.matchAll(/name="card" value="([^"]+)"/g)].map((m) => m[1]), ['a106-4'])
+      ok(html.includes('Lock &amp; Emit contract v2'), 'EmitButton is enabled with no errors when B18/C01 are unticked')
+
+      // Unticking real room 106 (even after ticking B18) re-locks a106-4 with "1 room missing" and unticks a106-4
+      const b18Label = findElement(tree, (el) => el.props && el.props['data-room-row'] === 'B18')
+      findElement(b18Label, (el) => el.type === 'input' && el.props?.type === 'checkbox').props.onChange()
+      tree = renderPkg()
+      const r106Label = findElement(tree, (el) => el.props && el.props['data-room-row'] === '106')
+      findElement(r106Label, (el) => el.type === 'input' && el.props?.type === 'checkbox').props.onChange()
+      tree = renderPkg()
+      html = renderToStaticMarkup(tree)
+      ok(cardLabelHtml(html, 'a106-4').includes('data-card-disabled="true"') && cardLabelHtml(html, 'a106-4').includes('1 room missing'), 're-locks with 1 room missing')
+      eq([...html.matchAll(/name="card" value="([^"]+)"/g)].map((m) => m[1]), [])
+    } finally {
+      delete globalThis.__srlHookDriver
+    }
+
+    // F) Non-roomMenu branch of ContractPackage (resolveSelection) also preserves role on rooms
+    const htmlNoRoomMenu = renderToStaticMarkup(
+      RealReact.createElement(ContractPackage, {
+        ...ssrBothUnticked.pkgProps,
+        roomMenu: false,
+        defaults: { process: 'd1_to_d2', selected_sheet_cards: ['a106-4'], selected_builders: [], selected_rooms: ['101', '106', '113'] },
+      }),
+    )
+    eq(htmlNoRoomMenu.includes('is locked on Draft 1 to Draft 2'), false)
+    ok(htmlNoRoomMenu.includes('Lock &amp; Emit contract v2'), 'resolveSelection branch of ContractPackage keeps EmitButton enabled')
+  } finally {
+    delete globalThis.__codieMatrix
   }
 })
 

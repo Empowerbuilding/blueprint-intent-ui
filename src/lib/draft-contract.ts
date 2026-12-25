@@ -91,7 +91,11 @@ export async function buildDraft(supabase: Db, projectId: string, now: () => Dat
       const { data: lastRows } = await supabase.from('intent_emissions').select('intent_json').eq('project_id', projectId).eq('version', project.emitted_version).limit(1)
       last = selectionFromContract((lastRows || [])[0]?.intent_json)
     }
-    const resolved = resolveRoomMenuSelection(project.process as string | null, undefined, { rooms: board.map((r) => String(r.section_code)), last, board: proc.board })
+    const resolved = resolveRoomMenuSelection(project.process as string | null, undefined, {
+      rooms: board.map((r) => ({ section_code: String(r.section_code), role: r.role ? String(r.role) : null })),
+      last,
+      board: proc.board,
+    })
     if (resolved.ok && resolved.selection) {
       const picked = new Set(resolved.selection.selected_rooms)
       inPackage = (code: string) => isHouseCode(code) || picked.has(code)

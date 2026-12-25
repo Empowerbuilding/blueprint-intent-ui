@@ -43,6 +43,7 @@ export type PinnedRef = { slug: string; version: number | null }
 export type PackageRoom = {
   section_code: string
   name: string
+  role?: string | null
   review_state: string
   blocking: number
   /** Stage C: whether this room needs 2D drawings (false = no 2D needed) */
@@ -291,12 +292,12 @@ export function ContractPackage({
     ? resolveRoomMenuSelection(
         processKey,
         { cards: activeCards, builders: pickedBuilders, rooms: pickedRooms },
-        { rooms: menuRooms.map((r) => r.section_code), last: null, board },
+        { rooms: menuRooms, last: null, board },
       )
     : resolveSelection(
         processKey,
         { cards: activeCards, builders: pickedBuilders, rooms: pickedRooms },
-        { rooms: rooms.map((r) => r.section_code), last: null },
+        { rooms, last: null },
       )
   const errors = check.ok ? [] : check.errors
   const summary = describeSelection({ selected_sheet_cards: activeCards, selected_builders: pickedBuilders, selected_rooms: pickedRooms })

@@ -277,18 +277,20 @@ export default async function EmitPage({
   const approvalRefusals = approvalReasons(approval, { pressed: false, canvasPath: canvasPath(id) })
 
   const v2RoomMap = new Map(
-    ((v2Rooms || []) as { section_code: string; needs_2d?: boolean | null }[]).map((r) => [String(r.section_code), r]),
+    ((v2Rooms || []) as { section_code: string; needs_2d?: boolean | null; role?: string | null }[]).map((r) => [String(r.section_code), r]),
   )
   const waitingByCode = new Map(allRoomsApproval.waiting.map((w) => [String(w.section_code), w]))
-  const packageRooms: PackageRoom[] = (rooms || []).map((r) => {
+  const packageRooms: PackageRoom[] = (rooms || []).map((r): PackageRoom => {
     const code = String(r.section_code)
-    const needs2d = v2RoomMap.get(code)?.needs_2d ?? null
+    const v2Room = v2RoomMap.get(code)
+    const needs2d = v2Room?.needs_2d ?? null
     const house = isHouseSection(code)
     const waiting = waitingByCode.get(code) || null
     const canvasApproved = !house && needs2d !== false && (approvalAsks.asked || isConceptCode(code)) ? !allRoomsApproval.problem && !waiting : false
     return {
       section_code: code,
       name: String(r.name || ''),
+      role: v2Room?.role ?? null,
       review_state: String(r.review_state || ''),
       blocking: blockingByRoom.get(String(r.id)) || 0,
       needs_2d: needs2d,
