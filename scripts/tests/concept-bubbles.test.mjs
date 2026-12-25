@@ -67,7 +67,14 @@ const { GET: getBubbles, POST: saveBubbles } = await import('@/app/api/projects/
 const { GET: getCatalog } = await import('@/app/api/projects/[id]/concept-bubbles/catalog/[slug]/route')
 const { POST: postMake } = await import('@/app/api/projects/[id]/concept-bubbles/make/route')
 const { GET: getJob } = await import('@/app/api/projects/[id]/concept-bubbles/job/[jobId]/route')
-const { ConceptBubblesWorkspace } = await import('@/components/canvas/bubbles/ConceptBubblesWorkspace')
+const {
+  ConceptBubblesWorkspace,
+  MAX_RENDER_POLL_ATTEMPTS,
+  RENDER_POLL_INTERVAL_MS,
+  RENDER_POLL_MIN_WAIT_MS,
+  formatConceptMakingNotice,
+  pollConceptRenderJob,
+} = await import('@/components/canvas/bubbles/ConceptBubblesWorkspace')
 const { BubblePaletteAndBrief } = await import('@/components/canvas/bubbles/BubblePaletteAndBrief')
 const { conceptToBubbles } = await import('@/lib/concept-bubbles/model')
 const { roomSheetSrc } = await import('@/lib/canvas/types')
@@ -537,6 +544,104 @@ test('bubblesfix1 Defect 5: job completion returns sheetFile and roomSheetSrc ap
     roomSheetSrc({ sheetFile: 'prelock_p1_CONCEPT_sheet_v4.png', roomVersion: 'v4', sheetUpdatedAt: 1766450000123 }),
     '/api/canvas/sheets/prelock_p1_CONCEPT_sheet_v4.png?t=1766450000123',
   )
+})
+
+test('conceptwait1 Point 3: ConceptBubblesWorkspace polls render job until done or failed for at least 30 minutes and shows still-being-made notice', async () => {
+  ok(RENDER_POLL_MIN_WAIT_MS >= 30 * 60 * 1000, 'min wait is at least 30 minutes (1,800,000 ms)')
+  ok(MAX_RENDER_POLL_ATTEMPTS * RENDER_POLL_INTERVAL_MS >= 30 * 60 * 1000, 'poll attempts cover at least 30 minutes')
+  ok(
+    formatConceptMakingNotice('v3', 'running', 2).includes('still being made') &&
+      formatConceptMakingNotice('v3', 'running', 2).includes('2/4 views ready'),
+    'progress notice tells the user the concept is still being made',
+  )
+
+  // 1. Job running for 400 polls (~10 minutes, past old 160-poll / 4-minute cutoff) finishes with done
+  let clock1 = 1_000_000
+  let calls1 = 0
+  let done1 = null
+  const notices1 = []
+  const queue1 = []
+  pollConceptRenderJob({
+    projectId: 'p-empty',
+    jobId: 'job_10min',
+    fallbackSheet: { version: 'v3', sheetFile: 'prelock_p_CONCEPT_sheet_v3.png' },
+    now: () => clock1,
+    scheduleNext: (fn, ms) => {
+      queue1.push(() => {
+        clock1 += ms
+        fn()
+      })
+    },
+    fetchJob: async () => {
+      calls1 += 1
+      if (calls1 < 400) return { ok: true, status: 'running', version: 'v3', renders: ['r1.png'] }
+      return { ok: true, status: 'done', version: 'v3', sheetFile: 'prelock_p_CONCEPT_sheet_v3.png', renders: ['r1', 'r2', 'r3', 'r4'] }
+    },
+    onProgress: ({ status, readyCount, version }) => {
+      notices1.push(formatConceptMakingNotice(version, status, readyCount))
+    },
+    onDone: (info) => {
+      done1 = info
+    },
+  })
+  while (queue1.length > 0 || done1 === null) {
+    await new Promise((r) => setImmediate(r))
+    const next = queue1.shift()
+    if (next) next()
+    else if (done1 !== null) break
+  }
+  eq([calls1, done1.version, done1.rendersCount, notices1[0].includes('still being made')], [400, 'v3', 4, true])
+
+  // 2. Failed job stops polling immediately
+  let calls2 = 0
+  let failed2 = null
+  const queue2 = []
+  pollConceptRenderJob({
+    projectId: 'p-empty',
+    jobId: 'job_fail',
+    scheduleNext: (fn) => queue2.push(fn),
+    fetchJob: async () => {
+      calls2 += 1
+      return { ok: true, status: 'failed', error: 'Worker stopped' }
+    },
+    onFailed: (err) => {
+      failed2 = err
+    },
+  })
+  await new Promise((r) => setImmediate(r))
+  eq([calls2, failed2, queue2.length], [1, 'Worker stopped', 0])
+
+  // 3. Indefinitely running job keeps polling for the full >= 30 minutes (1,800,000 ms) before timing out
+  let clock3 = 5_000_000
+  const start3 = clock3
+  let calls3 = 0
+  let timedOut3 = false
+  const queue3 = []
+  pollConceptRenderJob({
+    projectId: 'p-empty',
+    jobId: 'job_30m',
+    now: () => clock3,
+    scheduleNext: (fn, ms) => {
+      queue3.push(() => {
+        clock3 += ms
+        fn()
+      })
+    },
+    fetchJob: async () => {
+      calls3 += 1
+      return { ok: true, status: 'running', version: 'v4', renders: [] }
+    },
+    onTimeout: () => {
+      timedOut3 = true
+    },
+  })
+  while (!timedOut3) {
+    await new Promise((r) => setImmediate(r))
+    const next = queue3.shift()
+    if (next) next()
+  }
+  ok(clock3 - start3 >= 30 * 60 * 1000, `elapsed before timeout was ${clock3 - start3} ms (< 30 min)`)
+  ok(calls3 >= 1200, `polled ${calls3} times before 30-minute timeout`)
 })
 
 try {
