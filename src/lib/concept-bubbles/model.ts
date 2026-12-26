@@ -5,8 +5,11 @@ export * from './outlines.ts'
 
 import {
   autoFitOutlines,
+  bubbleRadiusFt,
   cardinalUnitVec,
+  fitAutoHousePolygon,
   garageAreaForBays,
+  garageDimsForBays,
   mergeAdjustedOutlines,
   polygonAreaSf,
   polygonBounds,
@@ -585,6 +588,207 @@ export function applyBasicsTap(doc: ConceptBubblesDocV1, patch: Partial<BubbleBa
   return mergeAdjustedOutlines(suggestDefaultGlassNotes(withTarget))
 }
 
+export function nearestHouseSideForBubble(
+  doc: ConceptBubblesDocV1,
+  role: 'garage' | 'foyer',
+  cxFt: number,
+  cyFt: number,
+): CardinalSide {
+  const refBubbles = doc.bubbles.filter(
+    (b) =>
+      b.storey === 'L1' &&
+      !UNCONDITIONED_KINDS.has(b.kind) &&
+      (b.kind as string) !== 'porch' &&
+      (role !== 'foyer' || b.kind !== 'foyer'),
+  )
+  if (refBubbles.length === 0) {
+    const dx = cxFt - 24
+    const dy = cyFt - 22
+    if (Math.abs(dy) >= Math.abs(dx)) return dy >= 0 ? 'N' : 'S'
+    return dx >= 0 ? 'E' : 'W'
+  }
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const b of refBubbles) {
+    const r = bubbleRadiusFt(b.area_sf)
+    if (b.cx_ft - r < minX) minX = b.cx_ft - r
+    if (b.cy_ft - r < minY) minY = b.cy_ft - r
+    if (b.cx_ft + r > maxX) maxX = b.cx_ft + r
+    if (b.cy_ft + r > maxY) maxY = b.cy_ft + r
+  }
+  const scores: Array<[CardinalSide, number]> = [
+    ['S', minY - cyFt],
+    ['N', cyFt - maxY],
+    ['E', cxFt - maxX],
+    ['W', minX - cxFt],
+  ]
+  let bestSide: CardinalSide = scores[0][0]
+  let bestScore = scores[0][1]
+  for (let i = 1; i < scores.length; i++) {
+    if (scores[i][1] > bestScore) {
+      bestScore = scores[i][1]
+      bestSide = scores[i][0]
+    }
+  }
+  return bestSide
+}
+
+function placeGarageForDrivewaySide(
+  doc: ConceptBubblesDocV1,
+  directions: BubbleDirections,
+  gar: BubbleItem,
+): [number, number] {
+  const housePoly = fitAutoHousePolygon(doc, 'L1')
+  const hb = polygonBounds(housePoly) || { minX: 0, minY: 0, maxX: 44, maxY: 36, w: 44, d: 36 }
+  const refStarter = seedMichaelStarter(doc.basics, directions, {
+    storeys: doc.brief.storeys,
+    frame: doc.brief.frame,
+  })
+  const refGar = refStarter.bubbles.find((b) => b.kind === 'garage' || b.kind === 'carport')
+  const refHb = polygonBounds(refStarter.outlines.house.polygon_ft) || hb
+  const bays = gar.parking?.bays ?? (doc.basics.parking_bays || 2)
+  const dims = garageDimsForBays(bays, directions.driveway)
+  const side = directions.driveway
+
+  if (side === 'S' || side === 'N') {
+    const fracX = refHb.w > 1 && refGar ? (refGar.cx_ft - refHb.minX) / refHb.w : 0.35
+    const rawCx = hb.minX + fracX * hb.w
+    const loX = Math.min(hb.minX + dims.w * 0.5, (hb.minX + hb.maxX) * 0.5)
+    const hiX = Math.max(hb.maxX - dims.w * 0.5, (hb.minX + hb.maxX) * 0.5)
+    const gx = snapHalfFt(Math.max(loX, Math.min(hiX, rawCx)))
+    let touchY = side === 'S' ? hb.minY : hb.maxY
+    const bandLo = gx - dims.w * 0.5 + 0.5
+    const bandHi = gx + dims.w * 0.5 - 0.5
+    const segYs: number[] = []
+    for (let i = 0; i < housePoly.length; i++) {
+      const p1 = housePoly[i]
+      const p2 = housePoly[(i + 1) % housePoly.length]
+      if (Math.abs(p1[1] - p2[1]) < 0.05) {
+        const sLo = Math.min(p1[0], p2[0])
+        const sHi = Math.max(p1[0], p2[0])
+        if (Math.min(sHi, bandHi) - Math.max(sLo, bandLo) >= 2.0) {
+          segYs.push(p1[1])
+        }
+      }
+    }
+    if (segYs.length > 0) {
+      touchY = side === 'S' ? Math.min(...segYs) : Math.max(...segYs)
+    }
+    const gy = snapHalfFt(side === 'S' ? touchY - dims.d * 0.5 : touchY + dims.d * 0.5)
+    return [gx, gy]
+  }
+
+  const fracY = refHb.d > 1 && refGar ? (refGar.cy_ft - refHb.minY) / refHb.d : 0.35
+  const rawCy = hb.minY + fracY * hb.d
+  const loY = Math.min(hb.minY + dims.d * 0.5, (hb.minY + hb.maxY) * 0.5)
+  const hiY = Math.max(hb.maxY - dims.d * 0.5, (hb.minY + hb.maxY) * 0.5)
+  const gy = snapHalfFt(Math.max(loY, Math.min(hiY, rawCy)))
+  let touchX = side === 'W' ? hb.minX : hb.maxX
+  const bandLo = gy - dims.d * 0.5 + 0.5
+  const bandHi = gy + dims.d * 0.5 - 0.5
+  const segXs: number[] = []
+  for (let i = 0; i < housePoly.length; i++) {
+    const p1 = housePoly[i]
+    const p2 = housePoly[(i + 1) % housePoly.length]
+    if (Math.abs(p1[0] - p2[0]) < 0.05) {
+      const sLo = Math.min(p1[1], p2[1])
+      const sHi = Math.max(p1[1], p2[1])
+      if (Math.min(sHi, bandHi) - Math.max(sLo, bandLo) >= 2.0) {
+        segXs.push(p1[0])
+      }
+    }
+  }
+  if (segXs.length > 0) {
+    touchX = side === 'W' ? Math.min(...segXs) : Math.max(...segXs)
+  }
+  const gx = snapHalfFt(side === 'W' ? touchX - dims.w * 0.5 : touchX + dims.w * 0.5)
+  return [gx, gy]
+}
+
+function placeFoyerForFrontDoorSide(
+  doc: ConceptBubblesDocV1,
+  directions: BubbleDirections,
+  foy: BubbleItem,
+): [number, number] {
+  const side = directions.front_door
+  if (!side) return [foy.cx_ft, foy.cy_ft]
+  const otherCond = doc.bubbles.filter(
+    (b) => b.storey === 'L1' && !UNCONDITIONED_KINDS.has(b.kind) && (b.kind as string) !== 'porch' && b.id !== foy.id,
+  )
+  const refStarter = seedMichaelStarter(
+    { ...doc.basics, bedrooms: Math.max(3, doc.basics.bedrooms) },
+    directions,
+    { storeys: doc.brief.storeys, frame: doc.brief.frame },
+  )
+  const refFoy = refStarter.bubbles.find((b) => b.kind === 'foyer')
+  if (otherCond.length === 0) {
+    return refFoy ? [refFoy.cx_ft, refFoy.cy_ft] : [foy.cx_ft, foy.cy_ft]
+  }
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const b of otherCond) {
+    const r = bubbleRadiusFt(b.area_sf)
+    if (b.cx_ft - r < minX) minX = b.cx_ft - r
+    if (b.cy_ft - r < minY) minY = b.cy_ft - r
+    if (b.cx_ft + r > maxX) maxX = b.cx_ft + r
+    if (b.cy_ft + r > maxY) maxY = b.cy_ft + r
+  }
+  const refOther = refStarter.bubbles.filter(
+    (b) => b.storey === 'L1' && !UNCONDITIONED_KINDS.has(b.kind) && b.kind !== 'foyer',
+  )
+  let rMinX = minX
+  let rMinY = minY
+  let rMaxX = maxX
+  let rMaxY = maxY
+  if (refOther.length > 0) {
+    rMinX = Infinity
+    rMinY = Infinity
+    rMaxX = -Infinity
+    rMaxY = -Infinity
+    for (const b of refOther) {
+      const r = bubbleRadiusFt(b.area_sf)
+      if (b.cx_ft - r < rMinX) rMinX = b.cx_ft - r
+      if (b.cy_ft - r < rMinY) rMinY = b.cy_ft - r
+      if (b.cx_ft + r > rMaxX) rMaxX = b.cx_ft + r
+      if (b.cy_ft + r > rMaxY) rMaxY = b.cy_ft + r
+    }
+  }
+  const rFoy = bubbleRadiusFt(foy.area_sf)
+  let fx: number
+  let fy: number
+  if (side === 'S' || side === 'N') {
+    const frac = rMaxX > rMinX + 1 && refFoy ? (refFoy.cx_ft - rMinX) / (rMaxX - rMinX) : 0.5
+    const lo = Math.min(minX + rFoy, (minX + maxX) * 0.5)
+    const hi = Math.max(maxX - rFoy, (minX + maxX) * 0.5)
+    fx = snapHalfFt(Math.max(lo, Math.min(hi, minX + frac * (maxX - minX))))
+    fy = snapHalfFt(side === 'S' ? minY + rFoy * 0.5 : maxY - rFoy * 0.5)
+  } else {
+    const frac = rMaxY > rMinY + 1 && refFoy ? (refFoy.cy_ft - rMinY) / (rMaxY - rMinY) : 0.5
+    const lo = Math.min(minY + rFoy, (minY + maxY) * 0.5)
+    const hi = Math.max(maxY - rFoy, (minY + maxY) * 0.5)
+    fy = snapHalfFt(Math.max(lo, Math.min(hi, minY + frac * (maxY - minY))))
+    fx = snapHalfFt(side === 'W' ? minX + rFoy * 0.5 : maxX - rFoy * 0.5)
+  }
+
+  const [ux, uy] = cardinalUnitVec(side)
+  for (let step = 0; step < 30; step++) {
+    const cx = snapHalfFt(fx + ux * step * 0.5)
+    const cy = snapHalfFt(fy + uy * step * 0.5)
+    const clear = otherCond.every(
+      (o) => Math.hypot(cx - o.cx_ft, cy - o.cy_ft) >= 0.6 * (rFoy + bubbleRadiusFt(o.area_sf)),
+    )
+    const nearSide = nearestHouseSideForBubble(doc, 'foyer', cx, cy)
+    if (clear && nearSide === side) {
+      return [cx, cy]
+    }
+  }
+  return [snapHalfFt(fx + ux * 6), snapHalfFt(fy + uy * 6)]
+}
+
 export function moveBubble(
   doc: ConceptBubblesDocV1,
   bubbleId: string,
@@ -596,13 +800,39 @@ export function moveBubble(
   const nx = snapHalfFt(cxFt)
   const ny = snapHalfFt(cyFt)
   const stairGroup = target.stair_group_id
+  let directions = doc.directions
+  let patios = doc.outlines.patios
+
+  if (target.kind === 'garage' || target.kind === 'carport') {
+    const nearSide = nearestHouseSideForBubble(doc, 'garage', nx, ny)
+    if (directions.driveway !== nearSide) {
+      directions = { ...directions, driveway: nearSide }
+    }
+  } else if (target.kind === 'foyer' && target.storey === 'L1') {
+    const nearSide = nearestHouseSideForBubble(doc, 'foyer', nx, ny)
+    if (directions.front_door !== null && directions.front_door !== nearSide) {
+      directions = { ...directions, front_door: nearSide }
+      patios = patios.map((p) =>
+        p.id === 'patio_entry' && p.mode === 'auto' ? { ...p, side: nearSide, polygon_ft: null } : p,
+      )
+    }
+  }
+
   const bubbles = doc.bubbles.map((b) => {
     if (b.id === bubbleId || (stairGroup && b.stair_group_id === stairGroup)) {
+      if ((b.kind === 'garage' || b.kind === 'carport') && b.parking) {
+        return { ...b, cx_ft: nx, cy_ft: ny, parking: { ...b.parking, door_face: directions.driveway } }
+      }
       return { ...b, cx_ft: nx, cy_ft: ny }
     }
     return b
   })
-  return mergeAdjustedOutlines({ ...doc, bubbles })
+  return mergeAdjustedOutlines({
+    ...doc,
+    directions,
+    bubbles,
+    outlines: { ...doc.outlines, patios },
+  })
 }
 
 export function resizeBubble(
@@ -637,7 +867,29 @@ export function setDirections(
     view: patch.view ?? doc.directions.view,
     front_door: patch.front_door === undefined ? doc.directions.front_door : patch.front_door,
   }
-  const bubbles = doc.bubbles.map((b) => {
+  const drivewayChanged = patch.driveway !== undefined && patch.driveway !== doc.directions.driveway
+  const frontDoorChanged =
+    patch.front_door !== undefined &&
+    patch.front_door !== null &&
+    patch.front_door !== doc.directions.front_door
+
+  let workingBubbles = doc.bubbles
+  if (frontDoorChanged) {
+    const foy = workingBubbles.find((b) => b.kind === 'foyer' && b.storey === 'L1')
+    if (foy) {
+      const [fx, fy] = placeFoyerForFrontDoorSide({ ...doc, bubbles: workingBubbles }, directions, foy)
+      workingBubbles = workingBubbles.map((b) => (b.id === foy.id ? { ...b, cx_ft: fx, cy_ft: fy } : b))
+    }
+  }
+  if (drivewayChanged) {
+    const gar = workingBubbles.find((b) => b.kind === 'garage' || b.kind === 'carport')
+    if (gar) {
+      const [gx, gy] = placeGarageForDrivewaySide({ ...doc, bubbles: workingBubbles }, directions, gar)
+      workingBubbles = workingBubbles.map((b) => (b.id === gar.id ? { ...b, cx_ft: gx, cy_ft: gy } : b))
+    }
+  }
+
+  const bubbles = workingBubbles.map((b) => {
     if ((b.kind === 'garage' || b.kind === 'carport') && b.parking) {
       return { ...b, parking: { ...b.parking, door_face: directions.driveway } }
     }
@@ -852,8 +1104,8 @@ export function conceptToBubbles(
     unplaced_baths: [],
     outlines: {
       garage: {
-        mode: garRect ? 'adjusted' : 'auto',
-        pinned_edges: garRect ? [0, 1, 2, 3] : [],
+        mode: 'auto',
+        pinned_edges: [],
         polygon_ft: garRect ? rectToPolygon(garRect[0], garRect[1], garRect[2], garRect[3]) : null,
       },
       connector: { mode: 'auto', pinned_edges: [], polygon_ft: null },

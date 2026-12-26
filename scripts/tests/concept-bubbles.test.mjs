@@ -517,7 +517,12 @@ test('bubblesfix1 Defect 4: inset barndominium porch raises no false conflict on
   eq(conflicts.filter((c) => c.code === 'outline_patio_conflict').length, 0)
   const gr = moved.bubbles.find((b) => b.id === '109')
   ok(Boolean(gr.baseline), 'bubble baseline preserved across moveBubble')
-  eq(moved.outlines.house.polygon_ft, jGet.bubblesDoc.outlines.house.polygon_ft)
+  eq(insetDoc.outlines.house.polygon_ft, jGet.bubblesDoc.outlines.house.polygon_ft)
+  ok(
+    JSON.stringify(moved.outlines.house.polygon_ft) !== JSON.stringify(jGet.bubblesDoc.outlines.house.polygon_ft) &&
+      moved.outlines.house.polygon_ft.length >= 6,
+    'after a bubble moves, outlines.baseline no longer freezes the automatic house outline',
+  )
 })
 
 test('bubblesfix1 Defect 5: job completion returns sheetFile and roomSheetSrc appends ?t= cache-buster when sheetUpdatedAt updates in place', async () => {

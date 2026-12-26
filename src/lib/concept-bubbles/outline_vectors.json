@@ -1,0 +1,6041 @@
+{
+  "schema": "concept-bubbles-outline-vectors/1",
+  "vectors": [
+    {
+      "id": "v1_michael_starter",
+      "description": "R7.1 Michael starter unchanged: one right-angled outline holding every heated room, area enough",
+      "doc": {
+        "schema": "concept-bubbles/1",
+        "source": {
+          "kind": "starter",
+          "catalog_slug": null,
+          "seeded_from": "none",
+          "baseline_concept_sha256": null
+        },
+        "directions": {
+          "driveway": "S",
+          "view": "N",
+          "front_door": "S"
+        },
+        "basics": {
+          "bedrooms": 3,
+          "full_baths": 2,
+          "half_baths": 1,
+          "has_great_room": true,
+          "has_kitchen": true,
+          "has_dining": true,
+          "parking_type": "garage",
+          "parking_bays": 2
+        },
+        "auto_guest_closets": true,
+        "unplaced_baths": [
+          {
+            "id": "ub_bath_2",
+            "name": "Bath 2",
+            "kind": "bath",
+            "storey": "L1",
+            "area_sf": 60,
+            "notes": []
+          },
+          {
+            "id": "ub_half_bath_1",
+            "name": "Powder Bath",
+            "kind": "half_bath",
+            "storey": "L1",
+            "area_sf": 35,
+            "notes": []
+          }
+        ],
+        "outlines": {
+          "garage": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "connector": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "house": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "l2": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "patios": [
+            {
+              "id": "patio_view",
+              "name": "Covered View Patio",
+              "side": "N",
+              "label_xy_ft": [
+                25.5,
+                51
+              ],
+              "mode": "auto",
+              "polygon_ft": null,
+              "roof_type": "shed",
+              "pitch_in_12": 3,
+              "plate_height_ft": 10,
+              "pinned_edges": []
+            },
+            {
+              "id": "patio_entry",
+              "name": "Front Entry Porch",
+              "side": "S",
+              "label_xy_ft": [
+                26.5,
+                -0.5
+              ],
+              "mode": "auto",
+              "polygon_ft": null,
+              "roof_type": "gable",
+              "pitch_in_12": 6,
+              "plate_height_ft": 10,
+              "pinned_edges": []
+            }
+          ]
+        },
+        "brief": {
+          "target_living_sf": 1725,
+          "target_living_sf_locked": false,
+          "bedrooms": 3,
+          "full_baths": 2,
+          "half_baths": 1,
+          "storeys": 1,
+          "frame": "hybrid_steel_wood",
+          "style_words": [
+            "modern_barn",
+            "gable",
+            "limestone",
+            "timber_porch"
+          ]
+        },
+        "storeys": [
+          {
+            "id": "L1",
+            "revit_level": "Level 1.0",
+            "elevation_ft": 0,
+            "plate_height_ft": 11
+          }
+        ],
+        "roof": [
+          {
+            "id": "roof_main",
+            "storey": "L1",
+            "type": "gable",
+            "ridge_axis": "X",
+            "pitch_in_12": 6,
+            "overhang_ft": 1.5,
+            "heel_offset_ft": 0.5
+          }
+        ],
+        "porch_drop_in": 5,
+        "lot": null,
+        "notes": "",
+        "bubbles": [
+          {
+            "storey": "L1",
+            "ceiling": "vaulted",
+            "notes": [
+              "one open space"
+            ],
+            "glass": [
+              {
+                "side": "N",
+                "kind": "slider",
+                "note": "big slider",
+                "auto": true
+              }
+            ],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": 1,
+            "baseline": null,
+            "id": "b_great_room",
+            "name": "Great Room",
+            "kind": "great_room",
+            "cx_ft": 25,
+            "cy_ft": 33,
+            "area_sf": 380
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": 1,
+            "baseline": null,
+            "id": "b_foyer",
+            "name": "Foyer",
+            "kind": "foyer",
+            "cx_ft": 26,
+            "cy_ft": 11,
+            "area_sf": 60
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": {
+              "type": "garage",
+              "bays": 2,
+              "door_face": "S",
+              "door_look": "dark_panel_top_lites"
+            },
+            "kind_inferred": false,
+            "placement_rank": 2,
+            "baseline": null,
+            "id": "b_garage",
+            "name": "Garage",
+            "kind": "garage",
+            "cx_ft": 11,
+            "cy_ft": -4,
+            "area_sf": 480
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": 2,
+            "baseline": null,
+            "id": "b_mud_laundry",
+            "name": "Mud / Laundry",
+            "kind": "laundry",
+            "cx_ft": 10,
+            "cy_ft": 12,
+            "area_sf": 70
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [
+              "kitchen island"
+            ],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": 3,
+            "baseline": null,
+            "id": "b_kitchen",
+            "name": "Kitchen",
+            "kind": "kitchen",
+            "cx_ft": 12,
+            "cy_ft": 22,
+            "area_sf": 180
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": 3,
+            "baseline": null,
+            "id": "b_pantry",
+            "name": "Pantry",
+            "kind": "pantry",
+            "cx_ft": 18,
+            "cy_ft": 14,
+            "area_sf": 40
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": 3,
+            "baseline": null,
+            "id": "b_dining",
+            "name": "Dining",
+            "kind": "dining",
+            "cx_ft": 11,
+            "cy_ft": 34,
+            "area_sf": 150
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": 4,
+            "baseline": null,
+            "id": "b_master_suite",
+            "name": "Master Suite",
+            "kind": "primary_bed",
+            "cx_ft": 40,
+            "cy_ft": 33,
+            "area_sf": 240
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": 4,
+            "baseline": null,
+            "id": "b_master_bath",
+            "name": "Master Bath",
+            "kind": "bath",
+            "cx_ft": 42,
+            "cy_ft": 21,
+            "area_sf": 110
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": 4,
+            "baseline": null,
+            "id": "b_master_closet",
+            "name": "Master Closet",
+            "kind": "closet",
+            "cx_ft": 33,
+            "cy_ft": 20,
+            "area_sf": 80
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": 5,
+            "baseline": null,
+            "id": "b_bed_2",
+            "name": "Bedroom 2",
+            "kind": "bed",
+            "cx_ft": -3,
+            "cy_ft": 33,
+            "area_sf": 145
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": 5,
+            "baseline": null,
+            "id": "b_bed_3",
+            "name": "Bedroom 3",
+            "kind": "bed",
+            "cx_ft": -3,
+            "cy_ft": 21,
+            "area_sf": 145
+          }
+        ]
+      },
+      "expected": {
+        "house": [
+          [
+            3.5,
+            4.5
+          ],
+          [
+            32.5,
+            4.5
+          ],
+          [
+            32.5,
+            13
+          ],
+          [
+            50.5,
+            13
+          ],
+          [
+            50.5,
+            46
+          ],
+          [
+            -12,
+            46
+          ],
+          [
+            -12,
+            12
+          ],
+          [
+            3.5,
+            12
+          ]
+        ],
+        "house_mode": "auto",
+        "house_pinned_edges": [],
+        "garage": [
+          [
+            -1,
+            -14
+          ],
+          [
+            23,
+            -14
+          ],
+          [
+            23,
+            6
+          ],
+          [
+            -1,
+            6
+          ]
+        ],
+        "connector": null
+      }
+    },
+    {
+      "id": "v2_l_shape_8_corners",
+      "description": "R7.2 Three groups of bubbles in an L: right-angled outline with 8 corners",
+      "doc": {
+        "schema": "concept-bubbles/1",
+        "source": {
+          "kind": "custom",
+          "catalog_slug": null,
+          "seeded_from": "none",
+          "baseline_concept_sha256": null
+        },
+        "directions": {
+          "driveway": "S",
+          "view": "N",
+          "front_door": "S"
+        },
+        "basics": {
+          "bedrooms": 3,
+          "full_baths": 2,
+          "half_baths": 0,
+          "has_great_room": true,
+          "has_kitchen": true,
+          "has_dining": true,
+          "parking_type": "none",
+          "parking_bays": 0
+        },
+        "auto_guest_closets": false,
+        "unplaced_baths": [],
+        "outlines": {
+          "garage": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "connector": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "house": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "l2": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "patios": [
+            {
+              "id": "patio_view",
+              "name": "Covered View Patio",
+              "side": "N",
+              "label_xy_ft": [
+                24,
+                48
+              ],
+              "mode": "auto",
+              "pinned_edges": [],
+              "polygon_ft": null,
+              "roof_type": "shed",
+              "pitch_in_12": 3,
+              "plate_height_ft": 10
+            }
+          ]
+        },
+        "brief": {
+          "target_living_sf": 1780,
+          "target_living_sf_locked": false,
+          "bedrooms": 3,
+          "full_baths": 2,
+          "half_baths": 0,
+          "storeys": 1,
+          "frame": "hybrid_steel_wood",
+          "style_words": [
+            "modern_barn",
+            "gable"
+          ]
+        },
+        "storeys": [
+          {
+            "id": "L1",
+            "revit_level": "Level 1.0",
+            "elevation_ft": 0,
+            "plate_height_ft": 11
+          }
+        ],
+        "roof": [
+          {
+            "id": "roof_main",
+            "storey": "L1",
+            "type": "gable",
+            "ridge_axis": "X",
+            "pitch_in_12": 6,
+            "overhang_ft": 1.5,
+            "heel_offset_ft": 0.5
+          }
+        ],
+        "porch_drop_in": 5,
+        "lot": null,
+        "notes": "",
+        "bubbles": [
+          {
+            "storey": "L1",
+            "ceiling": "vaulted",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_gr",
+            "name": "Great Room",
+            "kind": "great_room",
+            "cx_ft": 10,
+            "cy_ft": 14,
+            "area_sf": 340
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_foy",
+            "name": "Foyer",
+            "kind": "foyer",
+            "cx_ft": 4,
+            "cy_ft": 14,
+            "area_sf": 120
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_kit",
+            "name": "Kitchen",
+            "kind": "kitchen",
+            "cx_ft": 26,
+            "cy_ft": 14,
+            "area_sf": 220
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_din",
+            "name": "Dining",
+            "kind": "dining",
+            "cx_ft": 39,
+            "cy_ft": 14,
+            "area_sf": 200
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ms",
+            "name": "Primary Suite",
+            "kind": "primary_bed",
+            "cx_ft": 52,
+            "cy_ft": 14,
+            "area_sf": 240
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_mb",
+            "name": "Primary Bath",
+            "kind": "bath",
+            "cx_ft": 64,
+            "cy_ft": 14,
+            "area_sf": 180
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_b2",
+            "name": "Bedroom 2",
+            "kind": "bed",
+            "cx_ft": 13,
+            "cy_ft": 30,
+            "area_sf": 180
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ba2",
+            "name": "Bath 2",
+            "kind": "bath",
+            "cx_ft": 13,
+            "cy_ft": 41,
+            "area_sf": 120
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_b3",
+            "name": "Bedroom 3",
+            "kind": "bed",
+            "cx_ft": 13,
+            "cy_ft": 52,
+            "area_sf": 180
+          }
+        ]
+      },
+      "expected": {
+        "house": [
+          [
+            -4,
+            1.5
+          ],
+          [
+            73.5,
+            1.5
+          ],
+          [
+            73.5,
+            24.5
+          ],
+          [
+            22.5,
+            24.5
+          ],
+          [
+            22.5,
+            61.5
+          ],
+          [
+            3.5,
+            61.5
+          ],
+          [
+            3.5,
+            26.5
+          ],
+          [
+            -4,
+            26.5
+          ]
+        ],
+        "house_mode": "auto",
+        "house_pinned_edges": [],
+        "garage": null,
+        "connector": null
+      }
+    },
+    {
+      "id": "v3_t_shape",
+      "description": "R7.3 Three groups of bubbles in a T: right-angled outline with 8 corners",
+      "doc": {
+        "schema": "concept-bubbles/1",
+        "source": {
+          "kind": "custom",
+          "catalog_slug": null,
+          "seeded_from": "none",
+          "baseline_concept_sha256": null
+        },
+        "directions": {
+          "driveway": "S",
+          "view": "N",
+          "front_door": "S"
+        },
+        "basics": {
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "has_great_room": true,
+          "has_kitchen": true,
+          "has_dining": true,
+          "parking_type": "none",
+          "parking_bays": 0
+        },
+        "auto_guest_closets": false,
+        "unplaced_baths": [],
+        "outlines": {
+          "garage": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "connector": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "house": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "l2": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "patios": [
+            {
+              "id": "patio_view",
+              "name": "Covered View Patio",
+              "side": "N",
+              "label_xy_ft": [
+                24,
+                48
+              ],
+              "mode": "auto",
+              "pinned_edges": [],
+              "polygon_ft": null,
+              "roof_type": "shed",
+              "pitch_in_12": 3,
+              "plate_height_ft": 10
+            }
+          ]
+        },
+        "brief": {
+          "target_living_sf": 1620,
+          "target_living_sf_locked": false,
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "storeys": 1,
+          "frame": "hybrid_steel_wood",
+          "style_words": [
+            "modern_barn",
+            "gable"
+          ]
+        },
+        "storeys": [
+          {
+            "id": "L1",
+            "revit_level": "Level 1.0",
+            "elevation_ft": 0,
+            "plate_height_ft": 11
+          }
+        ],
+        "roof": [
+          {
+            "id": "roof_main",
+            "storey": "L1",
+            "type": "gable",
+            "ridge_axis": "X",
+            "pitch_in_12": 6,
+            "overhang_ft": 1.5,
+            "heel_offset_ft": 0.5
+          }
+        ],
+        "porch_drop_in": 5,
+        "lot": null,
+        "notes": "",
+        "bubbles": [
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_b2",
+            "name": "Bedroom 2",
+            "kind": "bed",
+            "cx_ft": 4,
+            "cy_ft": 36,
+            "area_sf": 220
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ba2",
+            "name": "Bath 2",
+            "kind": "bath",
+            "cx_ft": 15,
+            "cy_ft": 36,
+            "area_sf": 180
+          },
+          {
+            "storey": "L1",
+            "ceiling": "vaulted",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_gr",
+            "name": "Great Room",
+            "kind": "great_room",
+            "cx_ft": 27,
+            "cy_ft": 36,
+            "area_sf": 280
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ms",
+            "name": "Primary Suite",
+            "kind": "primary_bed",
+            "cx_ft": 40,
+            "cy_ft": 36,
+            "area_sf": 240
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_mb",
+            "name": "Primary Bath",
+            "kind": "bath",
+            "cx_ft": 51,
+            "cy_ft": 36,
+            "area_sf": 200
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_kit",
+            "name": "Kitchen",
+            "kind": "kitchen",
+            "cx_ft": 27,
+            "cy_ft": 21,
+            "area_sf": 190
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_din",
+            "name": "Dining",
+            "kind": "dining",
+            "cx_ft": 27,
+            "cy_ft": 10,
+            "area_sf": 170
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_foy",
+            "name": "Foyer",
+            "kind": "foyer",
+            "cx_ft": 27,
+            "cy_ft": 0,
+            "area_sf": 140
+          }
+        ]
+      },
+      "expected": {
+        "house": [
+          [
+            17,
+            -8.5
+          ],
+          [
+            37,
+            -8.5
+          ],
+          [
+            37,
+            24.5
+          ],
+          [
+            61,
+            24.5
+          ],
+          [
+            61,
+            47.5
+          ],
+          [
+            -6.5,
+            47.5
+          ],
+          [
+            -6.5,
+            24.5
+          ],
+          [
+            17,
+            24.5
+          ]
+        ],
+        "house_mode": "auto",
+        "house_pinned_edges": [],
+        "garage": null,
+        "connector": null
+      }
+    },
+    {
+      "id": "v4_two_groups_apart_box",
+      "description": "R7.4 Two groups more than 20 feet apart: one 4-corner box holding all",
+      "doc": {
+        "schema": "concept-bubbles/1",
+        "source": {
+          "kind": "custom",
+          "catalog_slug": null,
+          "seeded_from": "none",
+          "baseline_concept_sha256": null
+        },
+        "directions": {
+          "driveway": "S",
+          "view": "N",
+          "front_door": "S"
+        },
+        "basics": {
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "has_great_room": true,
+          "has_kitchen": true,
+          "has_dining": true,
+          "parking_type": "none",
+          "parking_bays": 0
+        },
+        "auto_guest_closets": false,
+        "unplaced_baths": [],
+        "outlines": {
+          "garage": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "connector": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "house": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "l2": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "patios": [
+            {
+              "id": "patio_view",
+              "name": "Covered View Patio",
+              "side": "N",
+              "label_xy_ft": [
+                24,
+                48
+              ],
+              "mode": "auto",
+              "pinned_edges": [],
+              "polygon_ft": null,
+              "roof_type": "shed",
+              "pitch_in_12": 3,
+              "plate_height_ft": 10
+            }
+          ]
+        },
+        "brief": {
+          "target_living_sf": 1180,
+          "target_living_sf_locked": false,
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "storeys": 1,
+          "frame": "hybrid_steel_wood",
+          "style_words": [
+            "modern_barn",
+            "gable"
+          ]
+        },
+        "storeys": [
+          {
+            "id": "L1",
+            "revit_level": "Level 1.0",
+            "elevation_ft": 0,
+            "plate_height_ft": 11
+          }
+        ],
+        "roof": [
+          {
+            "id": "roof_main",
+            "storey": "L1",
+            "type": "gable",
+            "ridge_axis": "X",
+            "pitch_in_12": 6,
+            "overhang_ft": 1.5,
+            "heel_offset_ft": 0.5
+          }
+        ],
+        "porch_drop_in": 5,
+        "lot": null,
+        "notes": "",
+        "bubbles": [
+          {
+            "storey": "L1",
+            "ceiling": "vaulted",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_gr",
+            "name": "Great Room",
+            "kind": "great_room",
+            "cx_ft": 10,
+            "cy_ft": 26,
+            "area_sf": 320
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_kit",
+            "name": "Kitchen",
+            "kind": "kitchen",
+            "cx_ft": 10,
+            "cy_ft": 12,
+            "area_sf": 180
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_din",
+            "name": "Dining",
+            "kind": "dining",
+            "cx_ft": 20,
+            "cy_ft": 19,
+            "area_sf": 140
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ms",
+            "name": "Primary Suite",
+            "kind": "primary_bed",
+            "cx_ft": 58,
+            "cy_ft": 26,
+            "area_sf": 220
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_mb",
+            "name": "Primary Bath",
+            "kind": "bath",
+            "cx_ft": 58,
+            "cy_ft": 13,
+            "area_sf": 100
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_b2",
+            "name": "Bedroom 2",
+            "kind": "bed",
+            "cx_ft": 70,
+            "cy_ft": 22,
+            "area_sf": 150
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ba2",
+            "name": "Bath 2",
+            "kind": "bath",
+            "cx_ft": 70,
+            "cy_ft": 11,
+            "area_sf": 70
+          }
+        ]
+      },
+      "expected": {
+        "house": [
+          [
+            -2,
+            2.5
+          ],
+          [
+            79,
+            2.5
+          ],
+          [
+            79,
+            38
+          ],
+          [
+            -2,
+            38
+          ]
+        ],
+        "house_mode": "auto",
+        "house_pinned_edges": [],
+        "garage": null,
+        "connector": null
+      }
+    },
+    {
+      "id": "v5_notch_2ft_removed",
+      "description": "R7.5 Arrangement with a 2-foot-deep notch: notch removed from outline",
+      "doc": {
+        "schema": "concept-bubbles/1",
+        "source": {
+          "kind": "custom",
+          "catalog_slug": null,
+          "seeded_from": "none",
+          "baseline_concept_sha256": null
+        },
+        "directions": {
+          "driveway": "S",
+          "view": "N",
+          "front_door": "S"
+        },
+        "basics": {
+          "bedrooms": 2,
+          "full_baths": 1,
+          "half_baths": 0,
+          "has_great_room": true,
+          "has_kitchen": false,
+          "has_dining": false,
+          "parking_type": "none",
+          "parking_bays": 0
+        },
+        "auto_guest_closets": false,
+        "unplaced_baths": [],
+        "outlines": {
+          "garage": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "connector": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "house": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "l2": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "patios": [
+            {
+              "id": "patio_view",
+              "name": "Covered View Patio",
+              "side": "N",
+              "label_xy_ft": [
+                24,
+                48
+              ],
+              "mode": "auto",
+              "pinned_edges": [],
+              "polygon_ft": null,
+              "roof_type": "shed",
+              "pitch_in_12": 3,
+              "plate_height_ft": 10
+            }
+          ]
+        },
+        "brief": {
+          "target_living_sf": 870,
+          "target_living_sf_locked": false,
+          "bedrooms": 2,
+          "full_baths": 1,
+          "half_baths": 0,
+          "storeys": 1,
+          "frame": "hybrid_steel_wood",
+          "style_words": [
+            "modern_barn",
+            "gable"
+          ]
+        },
+        "storeys": [
+          {
+            "id": "L1",
+            "revit_level": "Level 1.0",
+            "elevation_ft": 0,
+            "plate_height_ft": 11
+          }
+        ],
+        "roof": [
+          {
+            "id": "roof_main",
+            "storey": "L1",
+            "type": "gable",
+            "ridge_axis": "X",
+            "pitch_in_12": 6,
+            "overhang_ft": 1.5,
+            "heel_offset_ft": 0.5
+          }
+        ],
+        "porch_drop_in": 5,
+        "lot": null,
+        "notes": "",
+        "bubbles": [
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ms",
+            "name": "Primary Suite",
+            "kind": "primary_bed",
+            "cx_ft": 8,
+            "cy_ft": 20,
+            "area_sf": 260
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_gr",
+            "name": "Great Room",
+            "kind": "great_room",
+            "cx_ft": 24,
+            "cy_ft": 18,
+            "area_sf": 260
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_mb",
+            "name": "Primary Bath",
+            "kind": "bath",
+            "cx_ft": 24,
+            "cy_ft": 18,
+            "area_sf": 90
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_b2",
+            "name": "Bedroom 2",
+            "kind": "bed",
+            "cx_ft": 40,
+            "cy_ft": 20,
+            "area_sf": 260
+          }
+        ]
+      },
+      "expected": {
+        "house": [
+          [
+            -3,
+            7
+          ],
+          [
+            51,
+            7
+          ],
+          [
+            51,
+            31
+          ],
+          [
+            -3,
+            31
+          ]
+        ],
+        "house_mode": "auto",
+        "house_pinned_edges": [],
+        "garage": null,
+        "connector": null
+      }
+    },
+    {
+      "id": "v6a_garage_north_touching",
+      "description": "R7.6 Garage dragged North, touching house (no connector)",
+      "doc": {
+        "schema": "concept-bubbles/1",
+        "source": {
+          "kind": "custom",
+          "catalog_slug": null,
+          "seeded_from": "none",
+          "baseline_concept_sha256": null
+        },
+        "directions": {
+          "driveway": "N",
+          "view": "N",
+          "front_door": "S"
+        },
+        "basics": {
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "has_great_room": true,
+          "has_kitchen": true,
+          "has_dining": false,
+          "parking_type": "garage",
+          "parking_bays": 2
+        },
+        "auto_guest_closets": false,
+        "unplaced_baths": [],
+        "outlines": {
+          "garage": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "connector": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "house": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "l2": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "patios": [
+            {
+              "id": "patio_view",
+              "name": "Covered View Patio",
+              "side": "N",
+              "label_xy_ft": [
+                24.5,
+                45.5
+              ],
+              "mode": "auto",
+              "pinned_edges": [],
+              "polygon_ft": null,
+              "roof_type": "shed",
+              "pitch_in_12": 3,
+              "plate_height_ft": 10
+            }
+          ]
+        },
+        "brief": {
+          "target_living_sf": 1220,
+          "target_living_sf_locked": false,
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "storeys": 1,
+          "frame": "hybrid_steel_wood",
+          "style_words": [
+            "modern_barn",
+            "gable"
+          ]
+        },
+        "storeys": [
+          {
+            "id": "L1",
+            "revit_level": "Level 1.0",
+            "elevation_ft": 0,
+            "plate_height_ft": 11
+          }
+        ],
+        "roof": [
+          {
+            "id": "roof_main",
+            "storey": "L1",
+            "type": "gable",
+            "ridge_axis": "X",
+            "pitch_in_12": 6,
+            "overhang_ft": 1.5,
+            "heel_offset_ft": 0.5
+          }
+        ],
+        "porch_drop_in": 5,
+        "lot": null,
+        "notes": "",
+        "bubbles": [
+          {
+            "storey": "L1",
+            "ceiling": "vaulted",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_gr",
+            "name": "Great Room",
+            "kind": "great_room",
+            "cx_ft": 24,
+            "cy_ft": 28,
+            "area_sf": 340
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_kit",
+            "name": "Kitchen",
+            "kind": "kitchen",
+            "cx_ft": 24,
+            "cy_ft": 14,
+            "area_sf": 200
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ms",
+            "name": "Primary Suite",
+            "kind": "primary_bed",
+            "cx_ft": 38,
+            "cy_ft": 28,
+            "area_sf": 240
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_mb",
+            "name": "Primary Bath",
+            "kind": "bath",
+            "cx_ft": 38,
+            "cy_ft": 14,
+            "area_sf": 140
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_b2",
+            "name": "Bedroom 2",
+            "kind": "bed",
+            "cx_ft": 10,
+            "cy_ft": 28,
+            "area_sf": 180
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ba2",
+            "name": "Bath 2",
+            "kind": "bath",
+            "cx_ft": 10,
+            "cy_ft": 14,
+            "area_sf": 120
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": {
+              "type": "garage",
+              "bays": 2,
+              "door_face": "N",
+              "door_look": "dark_panel_top_lites"
+            },
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_gar",
+            "name": "Garage",
+            "kind": "garage",
+            "cx_ft": 24,
+            "cy_ft": 50.5,
+            "area_sf": 480
+          }
+        ]
+      },
+      "expected": {
+        "house": [
+          [
+            0.5,
+            4
+          ],
+          [
+            48.5,
+            4
+          ],
+          [
+            48.5,
+            40.5
+          ],
+          [
+            0.5,
+            40.5
+          ]
+        ],
+        "house_mode": "auto",
+        "house_pinned_edges": [],
+        "garage": [
+          [
+            12,
+            40.5
+          ],
+          [
+            36,
+            40.5
+          ],
+          [
+            36,
+            60.5
+          ],
+          [
+            12,
+            60.5
+          ]
+        ],
+        "connector": null
+      }
+    },
+    {
+      "id": "v6b_garage_north_apart",
+      "description": "R7.6 Garage dragged North, apart from house (North connector)",
+      "doc": {
+        "schema": "concept-bubbles/1",
+        "source": {
+          "kind": "custom",
+          "catalog_slug": null,
+          "seeded_from": "none",
+          "baseline_concept_sha256": null
+        },
+        "directions": {
+          "driveway": "N",
+          "view": "N",
+          "front_door": "S"
+        },
+        "basics": {
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "has_great_room": true,
+          "has_kitchen": true,
+          "has_dining": false,
+          "parking_type": "garage",
+          "parking_bays": 2
+        },
+        "auto_guest_closets": false,
+        "unplaced_baths": [],
+        "outlines": {
+          "garage": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "connector": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "house": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "l2": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "patios": [
+            {
+              "id": "patio_view",
+              "name": "Covered View Patio",
+              "side": "N",
+              "label_xy_ft": [
+                24.5,
+                45.5
+              ],
+              "mode": "auto",
+              "pinned_edges": [],
+              "polygon_ft": null,
+              "roof_type": "shed",
+              "pitch_in_12": 3,
+              "plate_height_ft": 10
+            }
+          ]
+        },
+        "brief": {
+          "target_living_sf": 1220,
+          "target_living_sf_locked": false,
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "storeys": 1,
+          "frame": "hybrid_steel_wood",
+          "style_words": [
+            "modern_barn",
+            "gable"
+          ]
+        },
+        "storeys": [
+          {
+            "id": "L1",
+            "revit_level": "Level 1.0",
+            "elevation_ft": 0,
+            "plate_height_ft": 11
+          }
+        ],
+        "roof": [
+          {
+            "id": "roof_main",
+            "storey": "L1",
+            "type": "gable",
+            "ridge_axis": "X",
+            "pitch_in_12": 6,
+            "overhang_ft": 1.5,
+            "heel_offset_ft": 0.5
+          }
+        ],
+        "porch_drop_in": 5,
+        "lot": null,
+        "notes": "",
+        "bubbles": [
+          {
+            "storey": "L1",
+            "ceiling": "vaulted",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_gr",
+            "name": "Great Room",
+            "kind": "great_room",
+            "cx_ft": 24,
+            "cy_ft": 28,
+            "area_sf": 340
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_kit",
+            "name": "Kitchen",
+            "kind": "kitchen",
+            "cx_ft": 24,
+            "cy_ft": 14,
+            "area_sf": 200
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ms",
+            "name": "Primary Suite",
+            "kind": "primary_bed",
+            "cx_ft": 38,
+            "cy_ft": 28,
+            "area_sf": 240
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_mb",
+            "name": "Primary Bath",
+            "kind": "bath",
+            "cx_ft": 38,
+            "cy_ft": 14,
+            "area_sf": 140
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_b2",
+            "name": "Bedroom 2",
+            "kind": "bed",
+            "cx_ft": 10,
+            "cy_ft": 28,
+            "area_sf": 180
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ba2",
+            "name": "Bath 2",
+            "kind": "bath",
+            "cx_ft": 10,
+            "cy_ft": 14,
+            "area_sf": 120
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": {
+              "type": "garage",
+              "bays": 2,
+              "door_face": "N",
+              "door_look": "dark_panel_top_lites"
+            },
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_gar",
+            "name": "Garage",
+            "kind": "garage",
+            "cx_ft": 24,
+            "cy_ft": 60.5,
+            "area_sf": 480
+          }
+        ]
+      },
+      "expected": {
+        "house": [
+          [
+            0.5,
+            4
+          ],
+          [
+            48.5,
+            4
+          ],
+          [
+            48.5,
+            40.5
+          ],
+          [
+            0.5,
+            40.5
+          ]
+        ],
+        "house_mode": "auto",
+        "house_pinned_edges": [],
+        "garage": [
+          [
+            12,
+            50.5
+          ],
+          [
+            36,
+            50.5
+          ],
+          [
+            36,
+            70.5
+          ],
+          [
+            12,
+            70.5
+          ]
+        ],
+        "connector": [
+          [
+            19,
+            40.5
+          ],
+          [
+            29,
+            40.5
+          ],
+          [
+            29,
+            50.5
+          ],
+          [
+            19,
+            50.5
+          ]
+        ]
+      }
+    },
+    {
+      "id": "v6c_garage_east_touching",
+      "description": "R7.6 Garage dragged East, touching house (no connector)",
+      "doc": {
+        "schema": "concept-bubbles/1",
+        "source": {
+          "kind": "custom",
+          "catalog_slug": null,
+          "seeded_from": "none",
+          "baseline_concept_sha256": null
+        },
+        "directions": {
+          "driveway": "E",
+          "view": "N",
+          "front_door": "S"
+        },
+        "basics": {
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "has_great_room": true,
+          "has_kitchen": true,
+          "has_dining": false,
+          "parking_type": "garage",
+          "parking_bays": 2
+        },
+        "auto_guest_closets": false,
+        "unplaced_baths": [],
+        "outlines": {
+          "garage": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "connector": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "house": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "l2": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "patios": [
+            {
+              "id": "patio_view",
+              "name": "Covered View Patio",
+              "side": "N",
+              "label_xy_ft": [
+                24.5,
+                45.5
+              ],
+              "mode": "auto",
+              "pinned_edges": [],
+              "polygon_ft": null,
+              "roof_type": "shed",
+              "pitch_in_12": 3,
+              "plate_height_ft": 10
+            }
+          ]
+        },
+        "brief": {
+          "target_living_sf": 1220,
+          "target_living_sf_locked": false,
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "storeys": 1,
+          "frame": "hybrid_steel_wood",
+          "style_words": [
+            "modern_barn",
+            "gable"
+          ]
+        },
+        "storeys": [
+          {
+            "id": "L1",
+            "revit_level": "Level 1.0",
+            "elevation_ft": 0,
+            "plate_height_ft": 11
+          }
+        ],
+        "roof": [
+          {
+            "id": "roof_main",
+            "storey": "L1",
+            "type": "gable",
+            "ridge_axis": "X",
+            "pitch_in_12": 6,
+            "overhang_ft": 1.5,
+            "heel_offset_ft": 0.5
+          }
+        ],
+        "porch_drop_in": 5,
+        "lot": null,
+        "notes": "",
+        "bubbles": [
+          {
+            "storey": "L1",
+            "ceiling": "vaulted",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_gr",
+            "name": "Great Room",
+            "kind": "great_room",
+            "cx_ft": 24,
+            "cy_ft": 28,
+            "area_sf": 340
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_kit",
+            "name": "Kitchen",
+            "kind": "kitchen",
+            "cx_ft": 24,
+            "cy_ft": 14,
+            "area_sf": 200
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ms",
+            "name": "Primary Suite",
+            "kind": "primary_bed",
+            "cx_ft": 38,
+            "cy_ft": 28,
+            "area_sf": 240
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_mb",
+            "name": "Primary Bath",
+            "kind": "bath",
+            "cx_ft": 38,
+            "cy_ft": 14,
+            "area_sf": 140
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_b2",
+            "name": "Bedroom 2",
+            "kind": "bed",
+            "cx_ft": 10,
+            "cy_ft": 28,
+            "area_sf": 180
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ba2",
+            "name": "Bath 2",
+            "kind": "bath",
+            "cx_ft": 10,
+            "cy_ft": 14,
+            "area_sf": 120
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": {
+              "type": "garage",
+              "bays": 2,
+              "door_face": "E",
+              "door_look": "dark_panel_top_lites"
+            },
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_gar",
+            "name": "Garage",
+            "kind": "garage",
+            "cx_ft": 58.5,
+            "cy_ft": 21,
+            "area_sf": 480
+          }
+        ]
+      },
+      "expected": {
+        "house": [
+          [
+            0.5,
+            4
+          ],
+          [
+            48.5,
+            4
+          ],
+          [
+            48.5,
+            40.5
+          ],
+          [
+            0.5,
+            40.5
+          ]
+        ],
+        "house_mode": "auto",
+        "house_pinned_edges": [],
+        "garage": [
+          [
+            48.5,
+            9
+          ],
+          [
+            68.5,
+            9
+          ],
+          [
+            68.5,
+            33
+          ],
+          [
+            48.5,
+            33
+          ]
+        ],
+        "connector": null
+      }
+    },
+    {
+      "id": "v6d_garage_east_apart",
+      "description": "R7.6 Garage dragged East, apart from house (East connector)",
+      "doc": {
+        "schema": "concept-bubbles/1",
+        "source": {
+          "kind": "custom",
+          "catalog_slug": null,
+          "seeded_from": "none",
+          "baseline_concept_sha256": null
+        },
+        "directions": {
+          "driveway": "E",
+          "view": "N",
+          "front_door": "S"
+        },
+        "basics": {
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "has_great_room": true,
+          "has_kitchen": true,
+          "has_dining": false,
+          "parking_type": "garage",
+          "parking_bays": 2
+        },
+        "auto_guest_closets": false,
+        "unplaced_baths": [],
+        "outlines": {
+          "garage": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "connector": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "house": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "l2": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "patios": [
+            {
+              "id": "patio_view",
+              "name": "Covered View Patio",
+              "side": "N",
+              "label_xy_ft": [
+                24.5,
+                45.5
+              ],
+              "mode": "auto",
+              "pinned_edges": [],
+              "polygon_ft": null,
+              "roof_type": "shed",
+              "pitch_in_12": 3,
+              "plate_height_ft": 10
+            }
+          ]
+        },
+        "brief": {
+          "target_living_sf": 1220,
+          "target_living_sf_locked": false,
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "storeys": 1,
+          "frame": "hybrid_steel_wood",
+          "style_words": [
+            "modern_barn",
+            "gable"
+          ]
+        },
+        "storeys": [
+          {
+            "id": "L1",
+            "revit_level": "Level 1.0",
+            "elevation_ft": 0,
+            "plate_height_ft": 11
+          }
+        ],
+        "roof": [
+          {
+            "id": "roof_main",
+            "storey": "L1",
+            "type": "gable",
+            "ridge_axis": "X",
+            "pitch_in_12": 6,
+            "overhang_ft": 1.5,
+            "heel_offset_ft": 0.5
+          }
+        ],
+        "porch_drop_in": 5,
+        "lot": null,
+        "notes": "",
+        "bubbles": [
+          {
+            "storey": "L1",
+            "ceiling": "vaulted",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_gr",
+            "name": "Great Room",
+            "kind": "great_room",
+            "cx_ft": 24,
+            "cy_ft": 28,
+            "area_sf": 340
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_kit",
+            "name": "Kitchen",
+            "kind": "kitchen",
+            "cx_ft": 24,
+            "cy_ft": 14,
+            "area_sf": 200
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ms",
+            "name": "Primary Suite",
+            "kind": "primary_bed",
+            "cx_ft": 38,
+            "cy_ft": 28,
+            "area_sf": 240
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_mb",
+            "name": "Primary Bath",
+            "kind": "bath",
+            "cx_ft": 38,
+            "cy_ft": 14,
+            "area_sf": 140
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_b2",
+            "name": "Bedroom 2",
+            "kind": "bed",
+            "cx_ft": 10,
+            "cy_ft": 28,
+            "area_sf": 180
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ba2",
+            "name": "Bath 2",
+            "kind": "bath",
+            "cx_ft": 10,
+            "cy_ft": 14,
+            "area_sf": 120
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": {
+              "type": "garage",
+              "bays": 2,
+              "door_face": "E",
+              "door_look": "dark_panel_top_lites"
+            },
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_gar",
+            "name": "Garage",
+            "kind": "garage",
+            "cx_ft": 68.5,
+            "cy_ft": 21,
+            "area_sf": 480
+          }
+        ]
+      },
+      "expected": {
+        "house": [
+          [
+            0.5,
+            4
+          ],
+          [
+            48.5,
+            4
+          ],
+          [
+            48.5,
+            40.5
+          ],
+          [
+            0.5,
+            40.5
+          ]
+        ],
+        "house_mode": "auto",
+        "house_pinned_edges": [],
+        "garage": [
+          [
+            58.5,
+            9
+          ],
+          [
+            78.5,
+            9
+          ],
+          [
+            78.5,
+            33
+          ],
+          [
+            58.5,
+            33
+          ]
+        ],
+        "connector": [
+          [
+            48.5,
+            16
+          ],
+          [
+            58.5,
+            16
+          ],
+          [
+            58.5,
+            26
+          ],
+          [
+            48.5,
+            26
+          ]
+        ]
+      }
+    },
+    {
+      "id": "v6e_garage_west_touching",
+      "description": "R7.6 Garage dragged West, touching house (no connector)",
+      "doc": {
+        "schema": "concept-bubbles/1",
+        "source": {
+          "kind": "custom",
+          "catalog_slug": null,
+          "seeded_from": "none",
+          "baseline_concept_sha256": null
+        },
+        "directions": {
+          "driveway": "W",
+          "view": "N",
+          "front_door": "S"
+        },
+        "basics": {
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "has_great_room": true,
+          "has_kitchen": true,
+          "has_dining": false,
+          "parking_type": "garage",
+          "parking_bays": 2
+        },
+        "auto_guest_closets": false,
+        "unplaced_baths": [],
+        "outlines": {
+          "garage": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "connector": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "house": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "l2": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "patios": [
+            {
+              "id": "patio_view",
+              "name": "Covered View Patio",
+              "side": "N",
+              "label_xy_ft": [
+                24.5,
+                45.5
+              ],
+              "mode": "auto",
+              "pinned_edges": [],
+              "polygon_ft": null,
+              "roof_type": "shed",
+              "pitch_in_12": 3,
+              "plate_height_ft": 10
+            }
+          ]
+        },
+        "brief": {
+          "target_living_sf": 1220,
+          "target_living_sf_locked": false,
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "storeys": 1,
+          "frame": "hybrid_steel_wood",
+          "style_words": [
+            "modern_barn",
+            "gable"
+          ]
+        },
+        "storeys": [
+          {
+            "id": "L1",
+            "revit_level": "Level 1.0",
+            "elevation_ft": 0,
+            "plate_height_ft": 11
+          }
+        ],
+        "roof": [
+          {
+            "id": "roof_main",
+            "storey": "L1",
+            "type": "gable",
+            "ridge_axis": "X",
+            "pitch_in_12": 6,
+            "overhang_ft": 1.5,
+            "heel_offset_ft": 0.5
+          }
+        ],
+        "porch_drop_in": 5,
+        "lot": null,
+        "notes": "",
+        "bubbles": [
+          {
+            "storey": "L1",
+            "ceiling": "vaulted",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_gr",
+            "name": "Great Room",
+            "kind": "great_room",
+            "cx_ft": 24,
+            "cy_ft": 28,
+            "area_sf": 340
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_kit",
+            "name": "Kitchen",
+            "kind": "kitchen",
+            "cx_ft": 24,
+            "cy_ft": 14,
+            "area_sf": 200
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ms",
+            "name": "Primary Suite",
+            "kind": "primary_bed",
+            "cx_ft": 38,
+            "cy_ft": 28,
+            "area_sf": 240
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_mb",
+            "name": "Primary Bath",
+            "kind": "bath",
+            "cx_ft": 38,
+            "cy_ft": 14,
+            "area_sf": 140
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_b2",
+            "name": "Bedroom 2",
+            "kind": "bed",
+            "cx_ft": 10,
+            "cy_ft": 28,
+            "area_sf": 180
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ba2",
+            "name": "Bath 2",
+            "kind": "bath",
+            "cx_ft": 10,
+            "cy_ft": 14,
+            "area_sf": 120
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": {
+              "type": "garage",
+              "bays": 2,
+              "door_face": "W",
+              "door_look": "dark_panel_top_lites"
+            },
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_gar",
+            "name": "Garage",
+            "kind": "garage",
+            "cx_ft": -9.5,
+            "cy_ft": 21,
+            "area_sf": 480
+          }
+        ]
+      },
+      "expected": {
+        "house": [
+          [
+            0.5,
+            4
+          ],
+          [
+            48.5,
+            4
+          ],
+          [
+            48.5,
+            40.5
+          ],
+          [
+            0.5,
+            40.5
+          ]
+        ],
+        "house_mode": "auto",
+        "house_pinned_edges": [],
+        "garage": [
+          [
+            -19.5,
+            9
+          ],
+          [
+            0.5,
+            9
+          ],
+          [
+            0.5,
+            33
+          ],
+          [
+            -19.5,
+            33
+          ]
+        ],
+        "connector": null
+      }
+    },
+    {
+      "id": "v6f_garage_west_apart",
+      "description": "R7.6 Garage dragged West, apart from house (West connector)",
+      "doc": {
+        "schema": "concept-bubbles/1",
+        "source": {
+          "kind": "custom",
+          "catalog_slug": null,
+          "seeded_from": "none",
+          "baseline_concept_sha256": null
+        },
+        "directions": {
+          "driveway": "W",
+          "view": "N",
+          "front_door": "S"
+        },
+        "basics": {
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "has_great_room": true,
+          "has_kitchen": true,
+          "has_dining": false,
+          "parking_type": "garage",
+          "parking_bays": 2
+        },
+        "auto_guest_closets": false,
+        "unplaced_baths": [],
+        "outlines": {
+          "garage": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "connector": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "house": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "l2": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "patios": [
+            {
+              "id": "patio_view",
+              "name": "Covered View Patio",
+              "side": "N",
+              "label_xy_ft": [
+                24.5,
+                45.5
+              ],
+              "mode": "auto",
+              "pinned_edges": [],
+              "polygon_ft": null,
+              "roof_type": "shed",
+              "pitch_in_12": 3,
+              "plate_height_ft": 10
+            }
+          ]
+        },
+        "brief": {
+          "target_living_sf": 1220,
+          "target_living_sf_locked": false,
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "storeys": 1,
+          "frame": "hybrid_steel_wood",
+          "style_words": [
+            "modern_barn",
+            "gable"
+          ]
+        },
+        "storeys": [
+          {
+            "id": "L1",
+            "revit_level": "Level 1.0",
+            "elevation_ft": 0,
+            "plate_height_ft": 11
+          }
+        ],
+        "roof": [
+          {
+            "id": "roof_main",
+            "storey": "L1",
+            "type": "gable",
+            "ridge_axis": "X",
+            "pitch_in_12": 6,
+            "overhang_ft": 1.5,
+            "heel_offset_ft": 0.5
+          }
+        ],
+        "porch_drop_in": 5,
+        "lot": null,
+        "notes": "",
+        "bubbles": [
+          {
+            "storey": "L1",
+            "ceiling": "vaulted",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_gr",
+            "name": "Great Room",
+            "kind": "great_room",
+            "cx_ft": 24,
+            "cy_ft": 28,
+            "area_sf": 340
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_kit",
+            "name": "Kitchen",
+            "kind": "kitchen",
+            "cx_ft": 24,
+            "cy_ft": 14,
+            "area_sf": 200
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ms",
+            "name": "Primary Suite",
+            "kind": "primary_bed",
+            "cx_ft": 38,
+            "cy_ft": 28,
+            "area_sf": 240
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_mb",
+            "name": "Primary Bath",
+            "kind": "bath",
+            "cx_ft": 38,
+            "cy_ft": 14,
+            "area_sf": 140
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_b2",
+            "name": "Bedroom 2",
+            "kind": "bed",
+            "cx_ft": 10,
+            "cy_ft": 28,
+            "area_sf": 180
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ba2",
+            "name": "Bath 2",
+            "kind": "bath",
+            "cx_ft": 10,
+            "cy_ft": 14,
+            "area_sf": 120
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": {
+              "type": "garage",
+              "bays": 2,
+              "door_face": "W",
+              "door_look": "dark_panel_top_lites"
+            },
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_gar",
+            "name": "Garage",
+            "kind": "garage",
+            "cx_ft": -19.5,
+            "cy_ft": 21,
+            "area_sf": 480
+          }
+        ]
+      },
+      "expected": {
+        "house": [
+          [
+            0.5,
+            4
+          ],
+          [
+            48.5,
+            4
+          ],
+          [
+            48.5,
+            40.5
+          ],
+          [
+            0.5,
+            40.5
+          ]
+        ],
+        "house_mode": "auto",
+        "house_pinned_edges": [],
+        "garage": [
+          [
+            -29.5,
+            9
+          ],
+          [
+            -9.5,
+            9
+          ],
+          [
+            -9.5,
+            33
+          ],
+          [
+            -29.5,
+            33
+          ]
+        ],
+        "connector": [
+          [
+            -9.5,
+            16
+          ],
+          [
+            0.5,
+            16
+          ],
+          [
+            0.5,
+            26
+          ],
+          [
+            -9.5,
+            26
+          ]
+        ]
+      }
+    },
+    {
+      "id": "v6g_garage_south_touching",
+      "description": "R7.6 Garage dragged South, touching house (no connector)",
+      "doc": {
+        "schema": "concept-bubbles/1",
+        "source": {
+          "kind": "custom",
+          "catalog_slug": null,
+          "seeded_from": "none",
+          "baseline_concept_sha256": null
+        },
+        "directions": {
+          "driveway": "S",
+          "view": "N",
+          "front_door": "S"
+        },
+        "basics": {
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "has_great_room": true,
+          "has_kitchen": true,
+          "has_dining": false,
+          "parking_type": "garage",
+          "parking_bays": 2
+        },
+        "auto_guest_closets": false,
+        "unplaced_baths": [],
+        "outlines": {
+          "garage": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "connector": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "house": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "l2": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "patios": [
+            {
+              "id": "patio_view",
+              "name": "Covered View Patio",
+              "side": "N",
+              "label_xy_ft": [
+                24.5,
+                45.5
+              ],
+              "mode": "auto",
+              "pinned_edges": [],
+              "polygon_ft": null,
+              "roof_type": "shed",
+              "pitch_in_12": 3,
+              "plate_height_ft": 10
+            }
+          ]
+        },
+        "brief": {
+          "target_living_sf": 1220,
+          "target_living_sf_locked": false,
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "storeys": 1,
+          "frame": "hybrid_steel_wood",
+          "style_words": [
+            "modern_barn",
+            "gable"
+          ]
+        },
+        "storeys": [
+          {
+            "id": "L1",
+            "revit_level": "Level 1.0",
+            "elevation_ft": 0,
+            "plate_height_ft": 11
+          }
+        ],
+        "roof": [
+          {
+            "id": "roof_main",
+            "storey": "L1",
+            "type": "gable",
+            "ridge_axis": "X",
+            "pitch_in_12": 6,
+            "overhang_ft": 1.5,
+            "heel_offset_ft": 0.5
+          }
+        ],
+        "porch_drop_in": 5,
+        "lot": null,
+        "notes": "",
+        "bubbles": [
+          {
+            "storey": "L1",
+            "ceiling": "vaulted",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_gr",
+            "name": "Great Room",
+            "kind": "great_room",
+            "cx_ft": 24,
+            "cy_ft": 28,
+            "area_sf": 340
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_kit",
+            "name": "Kitchen",
+            "kind": "kitchen",
+            "cx_ft": 24,
+            "cy_ft": 14,
+            "area_sf": 200
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ms",
+            "name": "Primary Suite",
+            "kind": "primary_bed",
+            "cx_ft": 38,
+            "cy_ft": 28,
+            "area_sf": 240
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_mb",
+            "name": "Primary Bath",
+            "kind": "bath",
+            "cx_ft": 38,
+            "cy_ft": 14,
+            "area_sf": 140
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_b2",
+            "name": "Bedroom 2",
+            "kind": "bed",
+            "cx_ft": 10,
+            "cy_ft": 28,
+            "area_sf": 180
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ba2",
+            "name": "Bath 2",
+            "kind": "bath",
+            "cx_ft": 10,
+            "cy_ft": 14,
+            "area_sf": 120
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": {
+              "type": "garage",
+              "bays": 2,
+              "door_face": "S",
+              "door_look": "dark_panel_top_lites"
+            },
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_gar",
+            "name": "Garage",
+            "kind": "garage",
+            "cx_ft": 24,
+            "cy_ft": -6,
+            "area_sf": 480
+          }
+        ]
+      },
+      "expected": {
+        "house": [
+          [
+            0.5,
+            4
+          ],
+          [
+            48.5,
+            4
+          ],
+          [
+            48.5,
+            40.5
+          ],
+          [
+            0.5,
+            40.5
+          ]
+        ],
+        "house_mode": "auto",
+        "house_pinned_edges": [],
+        "garage": [
+          [
+            12,
+            -16
+          ],
+          [
+            36,
+            -16
+          ],
+          [
+            36,
+            4
+          ],
+          [
+            12,
+            4
+          ]
+        ],
+        "connector": null
+      }
+    },
+    {
+      "id": "v6h_garage_south_apart",
+      "description": "R7.6 Garage dragged South, apart from house (South connector)",
+      "doc": {
+        "schema": "concept-bubbles/1",
+        "source": {
+          "kind": "custom",
+          "catalog_slug": null,
+          "seeded_from": "none",
+          "baseline_concept_sha256": null
+        },
+        "directions": {
+          "driveway": "S",
+          "view": "N",
+          "front_door": "S"
+        },
+        "basics": {
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "has_great_room": true,
+          "has_kitchen": true,
+          "has_dining": false,
+          "parking_type": "garage",
+          "parking_bays": 2
+        },
+        "auto_guest_closets": false,
+        "unplaced_baths": [],
+        "outlines": {
+          "garage": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "connector": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "house": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "l2": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "patios": [
+            {
+              "id": "patio_view",
+              "name": "Covered View Patio",
+              "side": "N",
+              "label_xy_ft": [
+                24.5,
+                45.5
+              ],
+              "mode": "auto",
+              "pinned_edges": [],
+              "polygon_ft": null,
+              "roof_type": "shed",
+              "pitch_in_12": 3,
+              "plate_height_ft": 10
+            }
+          ]
+        },
+        "brief": {
+          "target_living_sf": 1220,
+          "target_living_sf_locked": false,
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "storeys": 1,
+          "frame": "hybrid_steel_wood",
+          "style_words": [
+            "modern_barn",
+            "gable"
+          ]
+        },
+        "storeys": [
+          {
+            "id": "L1",
+            "revit_level": "Level 1.0",
+            "elevation_ft": 0,
+            "plate_height_ft": 11
+          }
+        ],
+        "roof": [
+          {
+            "id": "roof_main",
+            "storey": "L1",
+            "type": "gable",
+            "ridge_axis": "X",
+            "pitch_in_12": 6,
+            "overhang_ft": 1.5,
+            "heel_offset_ft": 0.5
+          }
+        ],
+        "porch_drop_in": 5,
+        "lot": null,
+        "notes": "",
+        "bubbles": [
+          {
+            "storey": "L1",
+            "ceiling": "vaulted",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_gr",
+            "name": "Great Room",
+            "kind": "great_room",
+            "cx_ft": 24,
+            "cy_ft": 28,
+            "area_sf": 340
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_kit",
+            "name": "Kitchen",
+            "kind": "kitchen",
+            "cx_ft": 24,
+            "cy_ft": 14,
+            "area_sf": 200
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ms",
+            "name": "Primary Suite",
+            "kind": "primary_bed",
+            "cx_ft": 38,
+            "cy_ft": 28,
+            "area_sf": 240
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_mb",
+            "name": "Primary Bath",
+            "kind": "bath",
+            "cx_ft": 38,
+            "cy_ft": 14,
+            "area_sf": 140
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_b2",
+            "name": "Bedroom 2",
+            "kind": "bed",
+            "cx_ft": 10,
+            "cy_ft": 28,
+            "area_sf": 180
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ba2",
+            "name": "Bath 2",
+            "kind": "bath",
+            "cx_ft": 10,
+            "cy_ft": 14,
+            "area_sf": 120
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": {
+              "type": "garage",
+              "bays": 2,
+              "door_face": "S",
+              "door_look": "dark_panel_top_lites"
+            },
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_gar",
+            "name": "Garage",
+            "kind": "garage",
+            "cx_ft": 24,
+            "cy_ft": -16,
+            "area_sf": 480
+          }
+        ]
+      },
+      "expected": {
+        "house": [
+          [
+            0.5,
+            4
+          ],
+          [
+            48.5,
+            4
+          ],
+          [
+            48.5,
+            40.5
+          ],
+          [
+            0.5,
+            40.5
+          ]
+        ],
+        "house_mode": "auto",
+        "house_pinned_edges": [],
+        "garage": [
+          [
+            12,
+            -26
+          ],
+          [
+            36,
+            -26
+          ],
+          [
+            36,
+            -6
+          ],
+          [
+            12,
+            -6
+          ]
+        ],
+        "connector": [
+          [
+            19,
+            -6
+          ],
+          [
+            29,
+            -6
+          ],
+          [
+            29,
+            4
+          ],
+          [
+            19,
+            4
+          ]
+        ]
+      }
+    },
+    {
+      "id": "v7a_one_bubble_moved",
+      "description": "R7.7a One bubble moved North: outline grows North with it",
+      "doc": {
+        "schema": "concept-bubbles/1",
+        "source": {
+          "kind": "custom",
+          "catalog_slug": null,
+          "seeded_from": "none",
+          "baseline_concept_sha256": null
+        },
+        "directions": {
+          "driveway": "S",
+          "view": "N",
+          "front_door": "S"
+        },
+        "basics": {
+          "bedrooms": 3,
+          "full_baths": 2,
+          "half_baths": 0,
+          "has_great_room": true,
+          "has_kitchen": true,
+          "has_dining": true,
+          "parking_type": "none",
+          "parking_bays": 0
+        },
+        "auto_guest_closets": false,
+        "unplaced_baths": [],
+        "outlines": {
+          "garage": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "connector": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "house": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "l2": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "patios": [
+            {
+              "id": "patio_view",
+              "name": "Covered View Patio",
+              "side": "N",
+              "label_xy_ft": [
+                17.5,
+                71.5
+              ],
+              "mode": "auto",
+              "pinned_edges": [],
+              "polygon_ft": [
+                [
+                  -4,
+                  66.5
+                ],
+                [
+                  38.5,
+                  66.5
+                ],
+                [
+                  38.5,
+                  76.5
+                ],
+                [
+                  -4,
+                  76.5
+                ]
+              ],
+              "roof_type": "shed",
+              "pitch_in_12": 3,
+              "plate_height_ft": 10
+            }
+          ]
+        },
+        "brief": {
+          "target_living_sf": 1780,
+          "target_living_sf_locked": false,
+          "bedrooms": 3,
+          "full_baths": 2,
+          "half_baths": 0,
+          "storeys": 1,
+          "frame": "hybrid_steel_wood",
+          "style_words": [
+            "modern_barn",
+            "gable"
+          ]
+        },
+        "storeys": [
+          {
+            "id": "L1",
+            "revit_level": "Level 1.0",
+            "elevation_ft": 0,
+            "plate_height_ft": 11
+          }
+        ],
+        "roof": [
+          {
+            "id": "roof_main",
+            "storey": "L1",
+            "type": "gable",
+            "ridge_axis": "X",
+            "pitch_in_12": 6,
+            "overhang_ft": 1.5,
+            "heel_offset_ft": 0.5
+          }
+        ],
+        "porch_drop_in": 5,
+        "lot": null,
+        "notes": "",
+        "bubbles": [
+          {
+            "storey": "L1",
+            "ceiling": "vaulted",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_gr",
+            "name": "Great Room",
+            "kind": "great_room",
+            "cx_ft": 10,
+            "cy_ft": 14,
+            "area_sf": 340
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_foy",
+            "name": "Foyer",
+            "kind": "foyer",
+            "cx_ft": 4,
+            "cy_ft": 14,
+            "area_sf": 120
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_kit",
+            "name": "Kitchen",
+            "kind": "kitchen",
+            "cx_ft": 26,
+            "cy_ft": 14,
+            "area_sf": 220
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_din",
+            "name": "Dining",
+            "kind": "dining",
+            "cx_ft": 39,
+            "cy_ft": 14,
+            "area_sf": 200
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ms",
+            "name": "Primary Suite",
+            "kind": "primary_bed",
+            "cx_ft": 52,
+            "cy_ft": 14,
+            "area_sf": 240
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_mb",
+            "name": "Primary Bath",
+            "kind": "bath",
+            "cx_ft": 64,
+            "cy_ft": 14,
+            "area_sf": 180
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_b2",
+            "name": "Bedroom 2",
+            "kind": "bed",
+            "cx_ft": 13,
+            "cy_ft": 30,
+            "area_sf": 180
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ba2",
+            "name": "Bath 2",
+            "kind": "bath",
+            "cx_ft": 13,
+            "cy_ft": 41,
+            "area_sf": 120
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_b3",
+            "name": "Bedroom 3",
+            "kind": "bed",
+            "cx_ft": 13,
+            "cy_ft": 57,
+            "area_sf": 180
+          }
+        ]
+      },
+      "expected": {
+        "house": [
+          [
+            -4,
+            1.5
+          ],
+          [
+            73.5,
+            1.5
+          ],
+          [
+            73.5,
+            24.5
+          ],
+          [
+            22.5,
+            24.5
+          ],
+          [
+            22.5,
+            66.5
+          ],
+          [
+            3.5,
+            66.5
+          ],
+          [
+            3.5,
+            26.5
+          ],
+          [
+            -4,
+            26.5
+          ]
+        ],
+        "house_mode": "auto",
+        "house_pinned_edges": [],
+        "garage": null,
+        "connector": null
+      }
+    },
+    {
+      "id": "v7b_one_edge_pinned_rest_follows",
+      "description": "R7.7b East edge pinned at x=78 and North bubble moved: pinned East edge stays and North follows",
+      "doc": {
+        "schema": "concept-bubbles/1",
+        "source": {
+          "kind": "custom",
+          "catalog_slug": null,
+          "seeded_from": "none",
+          "baseline_concept_sha256": null
+        },
+        "directions": {
+          "driveway": "S",
+          "view": "N",
+          "front_door": "S"
+        },
+        "basics": {
+          "bedrooms": 3,
+          "full_baths": 2,
+          "half_baths": 0,
+          "has_great_room": true,
+          "has_kitchen": true,
+          "has_dining": true,
+          "parking_type": "none",
+          "parking_bays": 0
+        },
+        "auto_guest_closets": false,
+        "unplaced_baths": [],
+        "outlines": {
+          "garage": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "connector": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "house": {
+            "mode": "adjusted",
+            "pinned_edges": [
+              1
+            ],
+            "polygon_ft": [
+              [
+                -4,
+                1.5
+              ],
+              [
+                78,
+                1.5
+              ],
+              [
+                78,
+                24.5
+              ],
+              [
+                22.5,
+                24.5
+              ],
+              [
+                22.5,
+                61.5
+              ],
+              [
+                3.5,
+                61.5
+              ],
+              [
+                3.5,
+                26.5
+              ],
+              [
+                -4,
+                26.5
+              ]
+            ]
+          },
+          "l2": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "patios": [
+            {
+              "id": "patio_view",
+              "name": "Covered View Patio",
+              "side": "N",
+              "label_xy_ft": [
+                18.5,
+                66.5
+              ],
+              "mode": "auto",
+              "pinned_edges": [],
+              "polygon_ft": [
+                [
+                  -4,
+                  61.5
+                ],
+                [
+                  41,
+                  61.5
+                ],
+                [
+                  41,
+                  71.5
+                ],
+                [
+                  -4,
+                  71.5
+                ]
+              ],
+              "roof_type": "shed",
+              "pitch_in_12": 3,
+              "plate_height_ft": 10
+            }
+          ]
+        },
+        "brief": {
+          "target_living_sf": 1780,
+          "target_living_sf_locked": false,
+          "bedrooms": 3,
+          "full_baths": 2,
+          "half_baths": 0,
+          "storeys": 1,
+          "frame": "hybrid_steel_wood",
+          "style_words": [
+            "modern_barn",
+            "gable"
+          ]
+        },
+        "storeys": [
+          {
+            "id": "L1",
+            "revit_level": "Level 1.0",
+            "elevation_ft": 0,
+            "plate_height_ft": 11
+          }
+        ],
+        "roof": [
+          {
+            "id": "roof_main",
+            "storey": "L1",
+            "type": "gable",
+            "ridge_axis": "X",
+            "pitch_in_12": 6,
+            "overhang_ft": 1.5,
+            "heel_offset_ft": 0.5
+          }
+        ],
+        "porch_drop_in": 5,
+        "lot": null,
+        "notes": "",
+        "bubbles": [
+          {
+            "storey": "L1",
+            "ceiling": "vaulted",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_gr",
+            "name": "Great Room",
+            "kind": "great_room",
+            "cx_ft": 10,
+            "cy_ft": 14,
+            "area_sf": 340
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_foy",
+            "name": "Foyer",
+            "kind": "foyer",
+            "cx_ft": 4,
+            "cy_ft": 14,
+            "area_sf": 120
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_kit",
+            "name": "Kitchen",
+            "kind": "kitchen",
+            "cx_ft": 26,
+            "cy_ft": 14,
+            "area_sf": 220
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_din",
+            "name": "Dining",
+            "kind": "dining",
+            "cx_ft": 39,
+            "cy_ft": 14,
+            "area_sf": 200
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ms",
+            "name": "Primary Suite",
+            "kind": "primary_bed",
+            "cx_ft": 52,
+            "cy_ft": 14,
+            "area_sf": 240
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_mb",
+            "name": "Primary Bath",
+            "kind": "bath",
+            "cx_ft": 64,
+            "cy_ft": 14,
+            "area_sf": 180
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_b2",
+            "name": "Bedroom 2",
+            "kind": "bed",
+            "cx_ft": 13,
+            "cy_ft": 30,
+            "area_sf": 180
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_ba2",
+            "name": "Bath 2",
+            "kind": "bath",
+            "cx_ft": 13,
+            "cy_ft": 41,
+            "area_sf": 120
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": false,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": null,
+            "id": "b_b3",
+            "name": "Bedroom 3",
+            "kind": "bed",
+            "cx_ft": 13,
+            "cy_ft": 57,
+            "area_sf": 180
+          }
+        ]
+      },
+      "expected": {
+        "house": [
+          [
+            -4,
+            1.5
+          ],
+          [
+            78,
+            1.5
+          ],
+          [
+            78,
+            24.5
+          ],
+          [
+            22.5,
+            24.5
+          ],
+          [
+            22.5,
+            66.5
+          ],
+          [
+            3.5,
+            66.5
+          ],
+          [
+            3.5,
+            26.5
+          ],
+          [
+            -4,
+            26.5
+          ]
+        ],
+        "house_mode": "adjusted",
+        "house_pinned_edges": [
+          1
+        ],
+        "garage": null,
+        "connector": null
+      }
+    },
+    {
+      "id": "v8a_baseline_untouched",
+      "description": "R7.8a Stored document with outlines.baseline untouched: baseline outline stays fixed",
+      "doc": {
+        "schema": "concept-bubbles/1",
+        "source": {
+          "kind": "concept",
+          "catalog_slug": null,
+          "seeded_from": "concept",
+          "baseline_concept_sha256": "12aaf3cb5b45571378263278ed4b801fab0362b77ebdd12508ecc0880cbdbdde"
+        },
+        "directions": {
+          "driveway": "E",
+          "view": "N",
+          "front_door": "E"
+        },
+        "basics": {
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "has_great_room": true,
+          "has_kitchen": true,
+          "has_dining": true,
+          "parking_type": "garage",
+          "parking_bays": 2
+        },
+        "auto_guest_closets": false,
+        "unplaced_baths": [],
+        "outlines": {
+          "garage": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": [
+              [
+                18,
+                0
+              ],
+              [
+                42,
+                0
+              ],
+              [
+                42,
+                20
+              ],
+              [
+                18,
+                20
+              ]
+            ]
+          },
+          "connector": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "house": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": [
+              [
+                0,
+                0
+              ],
+              [
+                42,
+                0
+              ],
+              [
+                42,
+                48
+              ],
+              [
+                0,
+                48
+              ]
+            ]
+          },
+          "l2": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "patios": [
+            {
+              "id": "porch_front",
+              "name": "Covered Front Porch",
+              "side": "E",
+              "label_xy_ft": [
+                46,
+                36.5
+              ],
+              "mode": "adjusted",
+              "pinned_edges": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "polygon_ft": [
+                [
+                  42,
+                  25
+                ],
+                [
+                  50,
+                  25
+                ],
+                [
+                  50,
+                  48
+                ],
+                [
+                  42,
+                  48
+                ]
+              ],
+              "roof_type": "shed",
+              "pitch_in_12": 3,
+              "plate_height_ft": 9,
+              "baseline": {
+                "polygon_ft": [
+                  [
+                    42,
+                    25
+                  ],
+                  [
+                    50,
+                    25
+                  ],
+                  [
+                    50,
+                    48
+                  ],
+                  [
+                    42,
+                    48
+                  ]
+                ]
+              }
+            }
+          ],
+          "baseline": {
+            "garage": {
+              "polygon_ft": [
+                [
+                  18,
+                  0
+                ],
+                [
+                  42,
+                  0
+                ],
+                [
+                  42,
+                  20
+                ],
+                [
+                  18,
+                  20
+                ]
+              ]
+            },
+            "connector": {
+              "polygon_ft": null
+            },
+            "house": {
+              "polygon_ft": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  42,
+                  0
+                ],
+                [
+                  42,
+                  48
+                ],
+                [
+                  0,
+                  48
+                ]
+              ]
+            },
+            "l2": {
+              "polygon_ft": null
+            },
+            "patios": [
+              {
+                "id": "porch_front",
+                "name": "Covered Front Porch",
+                "side": "E",
+                "label_xy_ft": [
+                  46,
+                  36.5
+                ],
+                "mode": "adjusted",
+                "pinned_edges": [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                "polygon_ft": [
+                  [
+                    42,
+                    25
+                  ],
+                  [
+                    50,
+                    25
+                  ],
+                  [
+                    50,
+                    48
+                  ],
+                  [
+                    42,
+                    48
+                  ]
+                ],
+                "roof_type": "shed",
+                "pitch_in_12": 3,
+                "plate_height_ft": 9,
+                "baseline": {
+                  "polygon_ft": [
+                    [
+                      42,
+                      25
+                    ],
+                    [
+                      50,
+                      25
+                    ],
+                    [
+                      50,
+                      48
+                    ],
+                    [
+                      42,
+                      48
+                    ]
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "brief": {
+          "target_living_sf": 1550,
+          "target_living_sf_locked": true,
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "storeys": 1,
+          "frame": "hybrid_steel_wood",
+          "style_words": [
+            "modern_barn",
+            "shed_roof",
+            "two_tone_metal",
+            "timber_porch"
+          ]
+        },
+        "storeys": [
+          {
+            "id": "L1",
+            "revit_level": "Level 1.0",
+            "elevation_ft": 0,
+            "plate_height_ft": 10.5
+          }
+        ],
+        "roof": [
+          {
+            "id": "roof_garage_wing",
+            "storey": "L1",
+            "type": "shed",
+            "ridge_axis": "X",
+            "pitch_in_12": 3.25,
+            "overhang_ft": 1.5,
+            "heel_offset_ft": 0.5,
+            "footprint_rect_ft": [
+              0,
+              0,
+              42,
+              25
+            ]
+          },
+          {
+            "id": "roof_living_wing",
+            "storey": "L1",
+            "type": "shed",
+            "ridge_axis": "Y",
+            "pitch_in_12": 1,
+            "overhang_ft": 1.25,
+            "heel_offset_ft": 2,
+            "footprint_rect_ft": [
+              0,
+              25,
+              42,
+              23
+            ]
+          }
+        ],
+        "porch_drop_in": 5,
+        "lot": null,
+        "notes": "",
+        "bubbles": [
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": {
+              "type": "garage",
+              "bays": 2,
+              "door_face": "E",
+              "door_look": "full_view_glass"
+            },
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 30,
+              "cy_ft": 10,
+              "area_sf": 480,
+              "cell": {
+                "rect_ft": [
+                  18,
+                  0,
+                  24,
+                  20
+                ]
+              }
+            },
+            "id": "101",
+            "name": "Garage",
+            "kind": "garage",
+            "cx_ft": 30,
+            "cy_ft": 10,
+            "area_sf": 480
+          },
+          {
+            "storey": "L1",
+            "ceiling": "vaulted",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 35,
+              "cy_ft": 22.5,
+              "area_sf": 70,
+              "cell": {
+                "rect_ft": [
+                  28,
+                  20,
+                  14,
+                  5
+                ]
+              }
+            },
+            "id": "102",
+            "name": "Foyer",
+            "kind": "foyer",
+            "cx_ft": 35,
+            "cy_ft": 22.5,
+            "area_sf": 70
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 23,
+              "cy_ft": 22.5,
+              "area_sf": 50,
+              "cell": {
+                "rect_ft": [
+                  18,
+                  20,
+                  10,
+                  5
+                ]
+              }
+            },
+            "id": "103",
+            "name": "Mud / Laundry",
+            "kind": "laundry",
+            "cx_ft": 23,
+            "cy_ft": 22.5,
+            "area_sf": 50
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 7,
+              "cy_ft": 7,
+              "area_sf": 196,
+              "cell": {
+                "rect_ft": [
+                  0,
+                  0,
+                  14,
+                  14
+                ]
+              }
+            },
+            "id": "104",
+            "name": "Bedroom 2",
+            "kind": "bed",
+            "cx_ft": 7,
+            "cy_ft": 7,
+            "area_sf": 196
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 16,
+              "cy_ft": 7,
+              "area_sf": 56,
+              "cell": {
+                "rect_ft": [
+                  14,
+                  0,
+                  4,
+                  14
+                ]
+              }
+            },
+            "id": "105",
+            "name": "Closet 2",
+            "kind": "closet",
+            "cx_ft": 16,
+            "cy_ft": 7,
+            "area_sf": 56
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 5,
+              "cy_ft": 17,
+              "area_sf": 60,
+              "cell": {
+                "rect_ft": [
+                  0,
+                  14,
+                  10,
+                  6
+                ]
+              }
+            },
+            "id": "106",
+            "name": "Hall Bath",
+            "kind": "bath",
+            "cx_ft": 5,
+            "cy_ft": 17,
+            "area_sf": 60
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 5,
+              "cy_ft": 22.5,
+              "area_sf": 50,
+              "cell": {
+                "rect_ft": [
+                  0,
+                  20,
+                  10,
+                  5
+                ]
+              }
+            },
+            "id": "107",
+            "name": "Pantry",
+            "kind": "pantry",
+            "cx_ft": 5,
+            "cy_ft": 22.5,
+            "area_sf": 50
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 14,
+              "cy_ft": 19.5,
+              "area_sf": 88,
+              "cell": {
+                "rect_ft": [
+                  10,
+                  14,
+                  8,
+                  11
+                ]
+              }
+            },
+            "id": "108",
+            "name": "Hall",
+            "kind": "hall",
+            "cx_ft": 14,
+            "cy_ft": 19.5,
+            "area_sf": 88
+          },
+          {
+            "storey": "L1",
+            "ceiling": "vaulted",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 33,
+              "cy_ft": 36.5,
+              "area_sf": 414,
+              "cell": {
+                "rect_ft": [
+                  24,
+                  25,
+                  18,
+                  23
+                ]
+              }
+            },
+            "id": "109",
+            "name": "Great Room",
+            "kind": "great_room",
+            "cx_ft": 33,
+            "cy_ft": 36.5,
+            "area_sf": 414
+          },
+          {
+            "storey": "L1",
+            "ceiling": "vaulted",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 19,
+              "cy_ft": 31.5,
+              "area_sf": 130,
+              "cell": {
+                "rect_ft": [
+                  14,
+                  25,
+                  10,
+                  13
+                ]
+              }
+            },
+            "id": "110",
+            "name": "Kitchen",
+            "kind": "kitchen",
+            "cx_ft": 19,
+            "cy_ft": 31.5,
+            "area_sf": 130
+          },
+          {
+            "storey": "L1",
+            "ceiling": "vaulted",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 19,
+              "cy_ft": 43,
+              "area_sf": 100,
+              "cell": {
+                "rect_ft": [
+                  14,
+                  38,
+                  10,
+                  10
+                ]
+              }
+            },
+            "id": "111",
+            "name": "Dining",
+            "kind": "dining",
+            "cx_ft": 19,
+            "cy_ft": 43,
+            "area_sf": 100
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 7,
+              "cy_ft": 41,
+              "area_sf": 196,
+              "cell": {
+                "rect_ft": [
+                  0,
+                  34,
+                  14,
+                  14
+                ]
+              }
+            },
+            "id": "112",
+            "name": "Primary Bedroom",
+            "kind": "primary_bed",
+            "cx_ft": 7,
+            "cy_ft": 41,
+            "area_sf": 196
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 4.5,
+              "cy_ft": 29.5,
+              "area_sf": 81,
+              "cell": {
+                "rect_ft": [
+                  0,
+                  25,
+                  9,
+                  9
+                ]
+              }
+            },
+            "id": "113",
+            "name": "Primary Bath",
+            "kind": "bath",
+            "cx_ft": 4.5,
+            "cy_ft": 29.5,
+            "area_sf": 81
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 11.5,
+              "cy_ft": 29.5,
+              "area_sf": 45,
+              "cell": {
+                "rect_ft": [
+                  9,
+                  25,
+                  5,
+                  9
+                ]
+              }
+            },
+            "id": "114",
+            "name": "Primary Closet",
+            "kind": "closet",
+            "cx_ft": 11.5,
+            "cy_ft": 29.5,
+            "area_sf": 45
+          }
+        ]
+      },
+      "expected": {
+        "house": [
+          [
+            0,
+            0
+          ],
+          [
+            42,
+            0
+          ],
+          [
+            42,
+            48
+          ],
+          [
+            0,
+            48
+          ]
+        ],
+        "house_mode": "auto",
+        "house_pinned_edges": [],
+        "garage": [
+          [
+            18,
+            0
+          ],
+          [
+            42,
+            0
+          ],
+          [
+            42,
+            20
+          ],
+          [
+            18,
+            20
+          ]
+        ],
+        "connector": null
+      }
+    },
+    {
+      "id": "v8b_baseline_one_bubble_moved",
+      "description": "R7.8b Stored document with outlines.baseline after one bubble moved: outline follows bubbles",
+      "doc": {
+        "schema": "concept-bubbles/1",
+        "source": {
+          "kind": "concept",
+          "catalog_slug": null,
+          "seeded_from": "concept",
+          "baseline_concept_sha256": "12aaf3cb5b45571378263278ed4b801fab0362b77ebdd12508ecc0880cbdbdde"
+        },
+        "directions": {
+          "driveway": "E",
+          "view": "N",
+          "front_door": "E"
+        },
+        "basics": {
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "has_great_room": true,
+          "has_kitchen": true,
+          "has_dining": true,
+          "parking_type": "garage",
+          "parking_bays": 2
+        },
+        "auto_guest_closets": false,
+        "unplaced_baths": [],
+        "outlines": {
+          "garage": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": [
+              [
+                18,
+                0
+              ],
+              [
+                42,
+                0
+              ],
+              [
+                42,
+                20
+              ],
+              [
+                18,
+                20
+              ]
+            ]
+          },
+          "connector": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "house": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": [
+              [
+                0,
+                0
+              ],
+              [
+                42,
+                0
+              ],
+              [
+                42,
+                48
+              ],
+              [
+                0,
+                48
+              ]
+            ]
+          },
+          "l2": {
+            "mode": "auto",
+            "pinned_edges": [],
+            "polygon_ft": null
+          },
+          "patios": [
+            {
+              "id": "porch_front",
+              "name": "Covered Front Porch",
+              "side": "E",
+              "label_xy_ft": [
+                46,
+                36.5
+              ],
+              "mode": "adjusted",
+              "pinned_edges": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "polygon_ft": [
+                [
+                  42,
+                  25
+                ],
+                [
+                  50,
+                  25
+                ],
+                [
+                  50,
+                  48
+                ],
+                [
+                  42,
+                  48
+                ]
+              ],
+              "roof_type": "shed",
+              "pitch_in_12": 3,
+              "plate_height_ft": 9,
+              "baseline": {
+                "polygon_ft": [
+                  [
+                    42,
+                    25
+                  ],
+                  [
+                    50,
+                    25
+                  ],
+                  [
+                    50,
+                    48
+                  ],
+                  [
+                    42,
+                    48
+                  ]
+                ]
+              }
+            }
+          ],
+          "baseline": {
+            "garage": {
+              "polygon_ft": [
+                [
+                  18,
+                  0
+                ],
+                [
+                  42,
+                  0
+                ],
+                [
+                  42,
+                  20
+                ],
+                [
+                  18,
+                  20
+                ]
+              ]
+            },
+            "connector": {
+              "polygon_ft": null
+            },
+            "house": {
+              "polygon_ft": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  42,
+                  0
+                ],
+                [
+                  42,
+                  48
+                ],
+                [
+                  0,
+                  48
+                ]
+              ]
+            },
+            "l2": {
+              "polygon_ft": null
+            },
+            "patios": [
+              {
+                "id": "porch_front",
+                "name": "Covered Front Porch",
+                "side": "E",
+                "label_xy_ft": [
+                  46,
+                  36.5
+                ],
+                "mode": "adjusted",
+                "pinned_edges": [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                "polygon_ft": [
+                  [
+                    42,
+                    25
+                  ],
+                  [
+                    50,
+                    25
+                  ],
+                  [
+                    50,
+                    48
+                  ],
+                  [
+                    42,
+                    48
+                  ]
+                ],
+                "roof_type": "shed",
+                "pitch_in_12": 3,
+                "plate_height_ft": 9,
+                "baseline": {
+                  "polygon_ft": [
+                    [
+                      42,
+                      25
+                    ],
+                    [
+                      50,
+                      25
+                    ],
+                    [
+                      50,
+                      48
+                    ],
+                    [
+                      42,
+                      48
+                    ]
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "brief": {
+          "target_living_sf": 1550,
+          "target_living_sf_locked": true,
+          "bedrooms": 2,
+          "full_baths": 2,
+          "half_baths": 0,
+          "storeys": 1,
+          "frame": "hybrid_steel_wood",
+          "style_words": [
+            "modern_barn",
+            "shed_roof",
+            "two_tone_metal",
+            "timber_porch"
+          ]
+        },
+        "storeys": [
+          {
+            "id": "L1",
+            "revit_level": "Level 1.0",
+            "elevation_ft": 0,
+            "plate_height_ft": 10.5
+          }
+        ],
+        "roof": [
+          {
+            "id": "roof_garage_wing",
+            "storey": "L1",
+            "type": "shed",
+            "ridge_axis": "X",
+            "pitch_in_12": 3.25,
+            "overhang_ft": 1.5,
+            "heel_offset_ft": 0.5,
+            "footprint_rect_ft": [
+              0,
+              0,
+              42,
+              25
+            ]
+          },
+          {
+            "id": "roof_living_wing",
+            "storey": "L1",
+            "type": "shed",
+            "ridge_axis": "Y",
+            "pitch_in_12": 1,
+            "overhang_ft": 1.25,
+            "heel_offset_ft": 2,
+            "footprint_rect_ft": [
+              0,
+              25,
+              42,
+              23
+            ]
+          }
+        ],
+        "porch_drop_in": 5,
+        "lot": null,
+        "notes": "",
+        "bubbles": [
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": {
+              "type": "garage",
+              "bays": 2,
+              "door_face": "E",
+              "door_look": "full_view_glass"
+            },
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 30,
+              "cy_ft": 10,
+              "area_sf": 480,
+              "cell": {
+                "rect_ft": [
+                  18,
+                  0,
+                  24,
+                  20
+                ]
+              }
+            },
+            "id": "101",
+            "name": "Garage",
+            "kind": "garage",
+            "cx_ft": 30,
+            "cy_ft": 10,
+            "area_sf": 480
+          },
+          {
+            "storey": "L1",
+            "ceiling": "vaulted",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 35,
+              "cy_ft": 22.5,
+              "area_sf": 70,
+              "cell": {
+                "rect_ft": [
+                  28,
+                  20,
+                  14,
+                  5
+                ]
+              }
+            },
+            "id": "102",
+            "name": "Foyer",
+            "kind": "foyer",
+            "cx_ft": 35,
+            "cy_ft": 22.5,
+            "area_sf": 70
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 23,
+              "cy_ft": 22.5,
+              "area_sf": 50,
+              "cell": {
+                "rect_ft": [
+                  18,
+                  20,
+                  10,
+                  5
+                ]
+              }
+            },
+            "id": "103",
+            "name": "Mud / Laundry",
+            "kind": "laundry",
+            "cx_ft": 23,
+            "cy_ft": 22.5,
+            "area_sf": 50
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 7,
+              "cy_ft": 7,
+              "area_sf": 196,
+              "cell": {
+                "rect_ft": [
+                  0,
+                  0,
+                  14,
+                  14
+                ]
+              }
+            },
+            "id": "104",
+            "name": "Bedroom 2",
+            "kind": "bed",
+            "cx_ft": 7,
+            "cy_ft": 7,
+            "area_sf": 196
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 16,
+              "cy_ft": 7,
+              "area_sf": 56,
+              "cell": {
+                "rect_ft": [
+                  14,
+                  0,
+                  4,
+                  14
+                ]
+              }
+            },
+            "id": "105",
+            "name": "Closet 2",
+            "kind": "closet",
+            "cx_ft": 16,
+            "cy_ft": 7,
+            "area_sf": 56
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 5,
+              "cy_ft": 17,
+              "area_sf": 60,
+              "cell": {
+                "rect_ft": [
+                  0,
+                  14,
+                  10,
+                  6
+                ]
+              }
+            },
+            "id": "106",
+            "name": "Hall Bath",
+            "kind": "bath",
+            "cx_ft": 5,
+            "cy_ft": 17,
+            "area_sf": 60
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 5,
+              "cy_ft": 22.5,
+              "area_sf": 50,
+              "cell": {
+                "rect_ft": [
+                  0,
+                  20,
+                  10,
+                  5
+                ]
+              }
+            },
+            "id": "107",
+            "name": "Pantry",
+            "kind": "pantry",
+            "cx_ft": 5,
+            "cy_ft": 22.5,
+            "area_sf": 50
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 14,
+              "cy_ft": 19.5,
+              "area_sf": 88,
+              "cell": {
+                "rect_ft": [
+                  10,
+                  14,
+                  8,
+                  11
+                ]
+              }
+            },
+            "id": "108",
+            "name": "Hall",
+            "kind": "hall",
+            "cx_ft": 14,
+            "cy_ft": 19.5,
+            "area_sf": 88
+          },
+          {
+            "storey": "L1",
+            "ceiling": "vaulted",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 33,
+              "cy_ft": 36.5,
+              "area_sf": 414,
+              "cell": {
+                "rect_ft": [
+                  24,
+                  25,
+                  18,
+                  23
+                ]
+              }
+            },
+            "id": "109",
+            "name": "Great Room",
+            "kind": "great_room",
+            "cx_ft": 30,
+            "cy_ft": 36.5,
+            "area_sf": 414
+          },
+          {
+            "storey": "L1",
+            "ceiling": "vaulted",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 19,
+              "cy_ft": 31.5,
+              "area_sf": 130,
+              "cell": {
+                "rect_ft": [
+                  14,
+                  25,
+                  10,
+                  13
+                ]
+              }
+            },
+            "id": "110",
+            "name": "Kitchen",
+            "kind": "kitchen",
+            "cx_ft": 19,
+            "cy_ft": 31.5,
+            "area_sf": 130
+          },
+          {
+            "storey": "L1",
+            "ceiling": "vaulted",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 19,
+              "cy_ft": 43,
+              "area_sf": 100,
+              "cell": {
+                "rect_ft": [
+                  14,
+                  38,
+                  10,
+                  10
+                ]
+              }
+            },
+            "id": "111",
+            "name": "Dining",
+            "kind": "dining",
+            "cx_ft": 19,
+            "cy_ft": 43,
+            "area_sf": 100
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 7,
+              "cy_ft": 41,
+              "area_sf": 196,
+              "cell": {
+                "rect_ft": [
+                  0,
+                  34,
+                  14,
+                  14
+                ]
+              }
+            },
+            "id": "112",
+            "name": "Primary Bedroom",
+            "kind": "primary_bed",
+            "cx_ft": 7,
+            "cy_ft": 41,
+            "area_sf": 196
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 4.5,
+              "cy_ft": 29.5,
+              "area_sf": 81,
+              "cell": {
+                "rect_ft": [
+                  0,
+                  25,
+                  9,
+                  9
+                ]
+              }
+            },
+            "id": "113",
+            "name": "Primary Bath",
+            "kind": "bath",
+            "cx_ft": 4.5,
+            "cy_ft": 29.5,
+            "area_sf": 81
+          },
+          {
+            "storey": "L1",
+            "ceiling": "flat",
+            "notes": [],
+            "glass": [],
+            "dismissed_auto_glass": true,
+            "stair_group_id": null,
+            "parking": null,
+            "kind_inferred": false,
+            "placement_rank": null,
+            "baseline": {
+              "cx_ft": 11.5,
+              "cy_ft": 29.5,
+              "area_sf": 45,
+              "cell": {
+                "rect_ft": [
+                  9,
+                  25,
+                  5,
+                  9
+                ]
+              }
+            },
+            "id": "114",
+            "name": "Primary Closet",
+            "kind": "closet",
+            "cx_ft": 11.5,
+            "cy_ft": 29.5,
+            "area_sf": 45
+          }
+        ]
+      },
+      "expected": {
+        "house": [
+          [
+            -3,
+            -3
+          ],
+          [
+            17,
+            -3
+          ],
+          [
+            17,
+            1
+          ],
+          [
+            22,
+            1
+          ],
+          [
+            22,
+            16
+          ],
+          [
+            43.5,
+            16
+          ],
+          [
+            43.5,
+            51
+          ],
+          [
+            -3,
+            51
+          ]
+        ],
+        "house_mode": "auto",
+        "house_pinned_edges": [],
+        "garage": [
+          [
+            20,
+            -2
+          ],
+          [
+            40,
+            -2
+          ],
+          [
+            40,
+            22
+          ],
+          [
+            20,
+            22
+          ]
+        ],
+        "connector": null
+      }
+    }
+  ]
+}

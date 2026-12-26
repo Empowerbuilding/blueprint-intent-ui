@@ -235,7 +235,7 @@ export function BubbleCanvasEditor({
     testPrefix: string,
   ) => {
     if (!poly || poly.length < 4) return null
-    const allPinned = mode === 'adjusted' && (pinnedEdges.length === 0 || poly.length !== 4)
+    const allPinned = mode === 'adjusted' && pinnedEdges.length === 0
     return poly.map((p1, idx) => {
       const p2 = poly[(idx + 1) % poly.length]
       const isVertical = Math.abs(p1[0] - p2[0]) < 0.05

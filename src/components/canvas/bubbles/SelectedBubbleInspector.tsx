@@ -64,7 +64,7 @@ export function SelectedBubbleInspector({
         data-testid="bubble-inspector-idle"
       >
         <span>
-          Click any room bubble to rename, add 1–2 room notes, or tag glass · Drag any circle rim to resize SF · Drag any wall outline edge to pin & adjust
+          Click any room bubble to rename, add 1–2 room notes, or tag glass · Drag any circle rim to resize SF · The dotted outline follows the rooms, and a dragged room takes its outline with it · Drag any wall outline edge to pin & adjust
         </span>
         {(doc.outlines.house.mode === 'adjusted' ||
           doc.outlines.garage.mode === 'adjusted' ||
