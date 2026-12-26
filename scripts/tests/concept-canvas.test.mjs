@@ -68,6 +68,7 @@ standInFor({
 const { POST: lockRoom } = await import('@/app/api/canvas/rooms/[id]/lock/route')
 const { default: ProjectCanvasPage } = await import('@/app/(app)/projects/[id]/canvas/page')
 const { CanvasStudio } = await import('@/components/canvas/live/CanvasStudio')
+const { ConceptBubblesWorkspace } = await import('@/components/canvas/bubbles/ConceptBubblesWorkspace')
 const { canvasHasConceptRoom, ensureConceptRoomIfPresent, resetSiteEngineReachability } = await import('@/lib/site-room')
 const { writeCanvasPlace } = await import('@/lib/canvas/slim')
 const { renderToStaticMarkup } = await import('react-dom/server')
@@ -762,5 +763,144 @@ test('concept EmitPage SSR (d1_build): loads CONCEPT row with live canvas approv
       ok(html.includes('✓ Canvas approved'), 'EmitPage hydrates saved canvas state for CONCEPT on d1_build')
     },
   ))
+
+test('hallway1 D3 (CanvasStudio): ConceptBubblesWorkspace stays mounted when viewing Concept Sheet and updates sheet img src with a new stamp when job ends without reload', async () => {
+  const memStore = new Map()
+  const fakeSessionStorage = {
+    getItem: (k) => (memStore.has(k) ? memStore.get(k) : null),
+    setItem: (k, v) => { memStore.set(k, String(v)) },
+    removeItem: (k) => { memStore.delete(k) },
+  }
+  writeCanvasPlace(fakeSessionStorage, 'p1', { mode: 'rooms', room: 'CONCEPT' })
+
+  const origWindow = globalThis.window
+  const origDocument = globalThis.document
+  const origSessionStorage = globalThis.sessionStorage
+  const origFetch = globalThis.fetch
+
+  const p1Stamp = 1798320450000
+  let serverSheetUpdatedAt = p1Stamp
+
+  const driver = { states: [], refs: [], effectDeps: [], pendingEffects: [], stateIdx: 0, refIdx: 0, effectIdx: 0 }
+  const renderStudio = (props) => {
+    driver.stateIdx = 0
+    driver.refIdx = 0
+    driver.effectIdx = 0
+    driver.pendingEffects = []
+    return CanvasStudio(props)
+  }
+  const cleanups = []
+  const flushEffects = () => {
+    for (const eff of driver.pendingEffects.splice(0)) {
+      const cleanup = eff.fn()
+      if (typeof cleanup === 'function') cleanups.push(cleanup)
+    }
+  }
+
+  globalThis.window = { location: { search: '', protocol: 'https:' }, addEventListener() {}, removeEventListener() {} }
+  globalThis.document = { cookie: '', addEventListener() {}, removeEventListener() {}, getElementById() { return null } }
+  globalThis.sessionStorage = fakeSessionStorage
+  globalThis.fetch = async (url) => {
+    const u = String(url)
+    if (u.startsWith('/api/canvas/state')) {
+      return new Response(
+        JSON.stringify({
+          project_id: 'p1',
+          defaultRoomId: 'CONCEPT',
+          rooms: [
+            {
+              id: 'CONCEPT',
+              room: 'CONCEPT',
+              name: 'House Concept & Massing',
+              level: 'All Levels',
+              engine: 'concept_canvas_pack/1',
+              roomVersion: 'v1',
+              status: 'pending',
+              sheetFile: 'prelock_p1_CONCEPT_sheet_v1.png',
+              sheetUpdatedAt: serverSheetUpdatedAt,
+              editableSpec: {},
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )
+    }
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }
+
+  const props = {
+    projectId: 'p1',
+    projectLabel: 'Hallway1 Test',
+    knownRoomIds: ['CONCEPT'],
+    roomIdByCode: { CONCEPT: 'room-concept' },
+    drawRooms: [{ code: 'CONCEPT', name: 'House Concept & Massing', role: 'concept', needs_2d: true }],
+  }
+
+  globalThis.__conceptHookDriver = driver
+  try {
+    renderStudio(props)
+    flushEffects()
+    await new Promise((r) => setTimeout(r, 20))
+
+    // 1. User is viewing the Concept Sheet (Phase 1 draft, stamp = p1Stamp) while job runs
+    const treeSheet1 = renderStudio(props)
+    flushEffects()
+    const wsOnSheet = findElements(treeSheet1, (el) => el.type === ConceptBubblesWorkspace)
+    eq(wsOnSheet.length, 1, 'ConceptBubblesWorkspace stays mounted while Concept Sheet is open so job poller is never cancelled')
+    eq(wsOnSheet[0].props.hidden, true, 'ConceptBubblesWorkspace is hidden while viewing Concept Sheet')
+
+    const imgsBefore = findElements(treeSheet1, (el) => el.type === 'img' && String(el.props?.src || '').includes('prelock_p1_CONCEPT_sheet_v1.png'))
+    eq(imgsBefore.length, 1)
+    const srcBefore = imgsBefore[0].props.src
+    eq(srcBefore, `/api/canvas/sheets/prelock_p1_CONCEPT_sheet_v1.png?t=${p1Stamp}`)
+
+    // 2. Also verify starting on Layout Bubbles -> Phase 1 packs -> job finishes -> auto-switches to Concept Sheet with changed stamp (even if /api/canvas/state returned equal stamp)
+    wsOnSheet[0].props.onConceptPacked({
+      version: 'v1',
+      sheetFile: 'prelock_p1_CONCEPT_sheet_v1.png',
+      sheetUpdatedAt: p1Stamp,
+    })
+    const treeBubbles = renderStudio(props)
+    flushEffects()
+    const wsOnBubbles = findElements(treeBubbles, (el) => el.type === ConceptBubblesWorkspace)
+    eq([wsOnBubbles.length, wsOnBubbles[0].props.hidden], [1, false], 'Phase 1 shows Layout Bubbles')
+
+    // User switches to Concept Sheet while job is still running (3:27 PM scenario)
+    const switchInsideToolbar = findElements(wsOnBubbles[0].props.headerToolbar, (el) => typeof el.props?.onSelectView === 'function')
+    eq(switchInsideToolbar.length, 1)
+    switchInsideToolbar[0].props.onSelectView('sheet')
+
+    const treeMidJob = renderStudio(props)
+    flushEffects()
+    const wsMidJob = findElements(treeMidJob, (el) => el.type === ConceptBubblesWorkspace)
+    eq([wsMidJob.length, wsMidJob[0].props.hidden], [1, true], 'Switching to Concept Sheet mid-job keeps poller mounted')
+
+    // 3. Render job ends (3:32 PM): even with same sheetFile name, stamp advances and img src updates without reload
+    const p2Stamp = p1Stamp + 420_000
+    // Deliberately leave serverSheetUpdatedAt at p1Stamp first to prove mergeRefreshedConceptStamp never regresses the stamp
+    wsMidJob[0].props.onConceptPacked({
+      version: 'v1',
+      sheetFile: 'prelock_p1_CONCEPT_sheet_v1.png',
+      sheetUpdatedAt: p2Stamp,
+      phase2Done: true,
+    })
+    await new Promise((r) => setTimeout(r, 20))
+    const treeAfterDone = renderStudio(props)
+    flushEffects()
+
+    const imgsAfter = findElements(treeAfterDone, (el) => el.type === 'img' && String(el.props?.src || '').includes('prelock_p1_CONCEPT_sheet_v1.png'))
+    eq(imgsAfter.length, 1, 'Concept Sheet is shown automatically when job ends')
+    const srcAfter = imgsAfter[0].props.src
+    ok(srcAfter !== srcBefore, `Sheet picture URL changed on job completion without reload: ${srcBefore} -> ${srcAfter}`)
+    eq(srcAfter, `/api/canvas/sheets/prelock_p1_CONCEPT_sheet_v1.png?t=${p2Stamp}`)
+  } finally {
+    for (const fn of cleanups) { try { fn() } catch {} }
+    delete globalThis.__conceptHookDriver
+    globalThis.window = origWindow
+    globalThis.document = origDocument
+    globalThis.sessionStorage = origSessionStorage
+    globalThis.fetch = origFetch
+  }
+})
 
 await run()

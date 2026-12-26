@@ -73,6 +73,7 @@ const {
   RENDER_POLL_INTERVAL_MS,
   RENDER_POLL_MIN_WAIT_MS,
   formatConceptMakingNotice,
+  nextConceptSheetStamp,
   pollConceptRenderJob,
 } = await import('@/components/canvas/bubbles/ConceptBubblesWorkspace')
 const { BubblePaletteAndBrief } = await import('@/components/canvas/bubbles/BubblePaletteAndBrief')
@@ -642,6 +643,83 @@ test('conceptwait1 Point 3: ConceptBubblesWorkspace polls render job until done 
   }
   ok(clock3 - start3 >= 30 * 60 * 1000, `elapsed before timeout was ${clock3 - start3} ms (< 30 min)`)
   ok(calls3 >= 1200, `polled ${calls3} times before 30-minute timeout`)
+})
+
+test('hallway1 D3: pollConceptRenderJob advances sheetUpdatedAt stamp on done and failed, and hidden mode keeps workspace mounted', async () => {
+  // 1. Stamp strictly increases even when reported stamp is missing or equal to Phase 1 stamp
+  const p1Stamp = 1798320450000
+  eq(nextConceptSheetStamp(undefined, p1Stamp, p1Stamp), p1Stamp + 1)
+  eq(nextConceptSheetStamp(p1Stamp, p1Stamp, p1Stamp), p1Stamp + 1)
+  eq(nextConceptSheetStamp(p1Stamp + 9500, p1Stamp, p1Stamp), p1Stamp + 9500)
+
+  // 2. Job finishing with same filename and missing/equal mtime still emits a changed stamp > initialSheetUpdatedAt
+  let doneInfo = null
+  pollConceptRenderJob({
+    projectId: 'p1',
+    jobId: 'job_stamp_done',
+    fallbackSheet: { version: 'v1', sheetFile: 'prelock_p1_CONCEPT_sheet_v1.png' },
+    initialSheetUpdatedAt: p1Stamp,
+    now: () => p1Stamp,
+    fetchJob: async () => ({
+      ok: true,
+      status: 'done',
+      version: 'v1',
+      sheetFile: 'prelock_p1_CONCEPT_sheet_v1.png',
+      sheetUpdatedAt: p1Stamp,
+      renders: ['r1', 'r2', 'r3', 'r4'],
+    }),
+    onDone: (info) => {
+      doneInfo = info
+    },
+  })
+  await new Promise((r) => setImmediate(r))
+  ok(Boolean(doneInfo) && doneInfo.sheetUpdatedAt > p1Stamp, 'done stamp strictly increased past Phase 1 stamp')
+  const urlBefore = roomSheetSrc({
+    sheetFile: 'prelock_p1_CONCEPT_sheet_v1.png',
+    roomVersion: 'v1',
+    sheetUpdatedAt: p1Stamp,
+  })
+  const urlAfter = roomSheetSrc({
+    sheetFile: doneInfo.sheetFile,
+    roomVersion: doneInfo.version,
+    sheetUpdatedAt: doneInfo.sheetUpdatedAt,
+  })
+  ok(urlBefore !== urlAfter && urlAfter.includes(`?t=${doneInfo.sheetUpdatedAt}`), `URL stamp changed: ${urlBefore} -> ${urlAfter}`)
+
+  // 3. Failed job also emits a changed stamp so the error-banded sheet is re-fetched
+  let failedInfo = null
+  let failedErr = null
+  pollConceptRenderJob({
+    projectId: 'p1',
+    jobId: 'job_stamp_fail',
+    fallbackSheet: { version: 'v1', sheetFile: 'prelock_p1_CONCEPT_sheet_v1.png' },
+    initialSheetUpdatedAt: p1Stamp,
+    now: () => p1Stamp,
+    fetchJob: async () => ({
+      ok: true,
+      status: 'failed',
+      version: 'v1',
+      sheetFile: 'prelock_p1_CONCEPT_sheet_v1.png',
+      error: 'Painter failed',
+    }),
+    onFailed: (err, info) => {
+      failedErr = err
+      failedInfo = info
+    },
+  })
+  await new Promise((r) => setImmediate(r))
+  eq(failedErr, 'Painter failed')
+  ok(Boolean(failedInfo) && failedInfo.sheetUpdatedAt > p1Stamp, 'failed stamp strictly increased past Phase 1 stamp')
+
+  // 4. Hidden workspace renders inside hidden container rather than unmounting
+  const htmlHidden = renderToStaticMarkup(
+    createElement(ConceptBubblesWorkspace, { projectId: 'p-empty', hidden: true }),
+  )
+  ok(
+    htmlHidden.includes('data-testid="concept-bubbles-hidden-poller"') &&
+      htmlHidden.includes('class="hidden"'),
+    'hidden workspace stays mounted inside display:none wrapper',
+  )
 })
 
 try {

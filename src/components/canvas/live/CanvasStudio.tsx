@@ -46,7 +46,13 @@ import type { PlanRoom } from '@/lib/canvas/drawing-contract'
 import { SiteEditorModal } from '@/components/canvas/site-editor/SiteEditorModal'
 import type { SitePlanV2 } from '@/lib/site-editor/types'
 // bubblesbuild1b: Concept Layout Bubbles workspace & view switch
-import { ConceptBubblesWorkspace, ConceptStageSwitch, SYNTH_DRAFT_CONCEPT_ENTRY } from '@/components/canvas/bubbles/ConceptBubblesWorkspace'
+import {
+  ConceptBubblesWorkspace,
+  ConceptStageSwitch,
+  SYNTH_DRAFT_CONCEPT_ENTRY,
+  nextConceptSheetStamp,
+  type ConceptPackedInfo,
+} from '@/components/canvas/bubbles/ConceptBubblesWorkspace'
 
 type Mode = 'shell' | 'rooms' | 'library' | '3stage' | 'contract'
 type InspectorTab = 'spec' | 'transcripts' | 'shell' | 'standards'
@@ -395,6 +401,51 @@ export function mergeSavedSiteRoom(
   }
 }
 
+export function applyConceptPackedToState(
+  prev: StudioStateV16 | null,
+  info: ConceptPackedInfo,
+  nowMs: number = Date.now(),
+): StudioStateV16 | null {
+  if (!prev || !info.sheetFile) return prev
+  const idx = prev.rooms.findIndex((r) => isConceptSection(r.id))
+  const base: RoomCanvasEntry =
+    idx >= 0 ? prev.rooms[idx] : ({ ...SYNTH_DRAFT_CONCEPT_ENTRY } as RoomCanvasEntry)
+  const nextStamp = nextConceptSheetStamp(info.sheetUpdatedAt, base.sheetUpdatedAt, nowMs)
+  const updated: RoomCanvasEntry = {
+    ...base,
+    roomVersion: info.version || base.roomVersion,
+    sheetFile: info.sheetFile,
+    sheetUpdatedAt: nextStamp,
+  }
+  const nextRooms =
+    idx >= 0
+      ? prev.rooms.map((r, i) => (i === idx ? updated : r))
+      : [updated, ...prev.rooms]
+  return { ...prev, rooms: nextRooms }
+}
+
+export function mergeRefreshedConceptStamp(
+  prev: StudioStateV16 | null,
+  next: StudioStateV16,
+  sameProject: boolean,
+): StudioStateV16 {
+  if (!sameProject || !prev) return next
+  const prevConcept = prev.rooms.find((r) => isConceptSection(r.id))
+  if (!prevConcept || typeof prevConcept.sheetUpdatedAt !== 'number' || prevConcept.sheetUpdatedAt <= 0) {
+    return next
+  }
+  const idx = next.rooms.findIndex((r) => isConceptSection(r.id))
+  if (idx < 0) return next
+  const cur = next.rooms[idx]
+  if (cur.sheetFile !== prevConcept.sheetFile) return next
+  const curStamp = typeof cur.sheetUpdatedAt === 'number' ? cur.sheetUpdatedAt : 0
+  if (curStamp >= prevConcept.sheetUpdatedAt) return next
+  const rooms = next.rooms.map((r, i) =>
+    i === idx ? { ...r, sheetUpdatedAt: prevConcept.sheetUpdatedAt } : r,
+  )
+  return { ...next, rooms }
+}
+
 export function CanvasStudio({
   projectLabel,
   projectId,
@@ -525,7 +576,7 @@ export function CanvasStudio({
       const scopeProject = projectId ?? null
       const sameProject = loadedProjectRef.current === scopeProject
       loadedProjectRef.current = scopeProject
-      setState(safe)
+      setState((prev) => mergeRefreshedConceptStamp(prev, safe, sameProject))
       setPhase('ready')
       const roomIds = safe.rooms.map((r) => r.id)
       if (projectId && !safe.rooms.some((r) => isSiteCanvasRoom(r))) {
@@ -1455,7 +1506,7 @@ export function CanvasStudio({
             ))}
           </nav>
 
-          {/* ---- BEGIN bubblesbuild1b & sitecard1: Site Editor | Layout Bubbles | Sheet stage branch ---- */}
+          {/* ---- BEGIN bubblesbuild1b & sitecard1 & hallway1: Site Editor | Layout Bubbles | Sheet stage branch ---- */}
           {siteEditorOpen && projectId ? (
             <SiteEditorModal
               projectId={projectId}
@@ -1465,10 +1516,12 @@ export function CanvasStudio({
               onClose={() => setSiteEditorOpen(false)}
               onSaved={handleSiteEditorSaved}
             />
-          ) : isConceptStage && conceptView === 'bubbles' ? (
+          ) : isConceptStage ? (
             <ConceptBubblesWorkspace
               projectId={projectId}
               locked={roomLocked}
+              hidden={conceptView !== 'bubbles'}
+              onRenderJobNotice={(n) => setNotice(n)}
               onOpenSitePlan={
                 projectId
                   ? () => {
@@ -1478,7 +1531,12 @@ export function CanvasStudio({
                   : undefined
               }
               onConceptPacked={(info) => {
-                setConceptViewOverride(info?.phase2Done ? 'sheet' : 'bubbles')
+                setState((prev) => applyConceptPackedToState(prev, info))
+                if (info?.phase2Done) {
+                  setConceptViewOverride('sheet')
+                } else if (!info?.phase2Failed) {
+                  setConceptViewOverride('bubbles')
+                }
                 void refresh()
               }}
               headerToolbar={
@@ -1499,7 +1557,10 @@ export function CanvasStudio({
                 </div>
               }
             />
-          ) : (
+          ) : null}
+          {/* hallway1 D1'/D3: the bubbles workspace stays mounted for the whole concept stage so its
+              render-job poller keeps running while the sheet view shows the loading state. */}
+          {!(siteEditorOpen && projectId) && (!isConceptStage || conceptView !== 'bubbles') && (
           <>
           {/* ---- END bubblesbuild1b (sheet branch below) ---- */}
           {/* center: stage — full-bleed, sheet dominates */}
