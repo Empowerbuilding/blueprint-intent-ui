@@ -141,6 +141,7 @@ export interface ConceptBubblesWorkspaceProps {
   locked?: boolean
   headerToolbar?: React.ReactNode
   onConceptPacked?: (info: { version: string; sheetFile: string; phase2Done?: boolean }) => void
+  onOpenSitePlan?: () => void
 }
 
 export function ConceptBubblesWorkspace({
@@ -148,6 +149,7 @@ export function ConceptBubblesWorkspace({
   locked = false,
   headerToolbar,
   onConceptPacked,
+  onOpenSitePlan,
 }: ConceptBubblesWorkspaceProps) {
   const [doc, setDoc] = useState<ConceptBubblesDocV1>(() => seedMichaelStarter())
   const [seededFrom, setSeededFrom] = useState<string | null>(null)
@@ -539,29 +541,44 @@ export function ConceptBubblesWorkspace({
         />
       </section>
 
-      <BubblePaletteAndBrief
-        doc={doc}
-        activeStorey={activeStorey}
-        busyAction={busyAction}
-        renderJobStatus={renderJobStatus}
-        refusals={combinedRefusals}
-        changes={changes}
-        lastVersion={lastVersion}
-        locked={locked}
-        onUpdateDoc={updateDocFromUser}
-        onSetStoreys={(st) => {
-          updateDocFromUser(setStoreysCount(doc, st))
-          if (st === 1) {
-            setActiveStorey('L1')
-            setSplitStoreys(false)
-          }
-        }}
-        onAddExtraBubble={handleAddExtraBubble}
-        onAddPatioLabel={handleAddPatioLabel}
-        onSaveDraft={() => void handleSaveDraft()}
-        onUpdatePlan={() => void runMake(false)}
-        onMakeConceptAndRenders={() => void runMake(true)}
-      />
+      <div className="flex flex-col gap-2 min-h-0">
+        <div className="rounded-xl border border-bh-border bg-bh-card p-2.5 flex items-center justify-between gap-2 shrink-0">
+          <span className="text-[10px] uppercase tracking-[0.18em] text-slate-400 font-semibold">
+            Lot &amp; Site (A100.2)
+          </span>
+          <button
+            type="button"
+            onClick={() => onOpenSitePlan?.()}
+            data-testid="btn-concept-site-plan"
+            className="btn-secondary-sm border-gold/60 text-gold-light hover:border-gold font-semibold"
+          >
+            Site plan
+          </button>
+        </div>
+        <BubblePaletteAndBrief
+          doc={doc}
+          activeStorey={activeStorey}
+          busyAction={busyAction}
+          renderJobStatus={renderJobStatus}
+          refusals={combinedRefusals}
+          changes={changes}
+          lastVersion={lastVersion}
+          locked={locked}
+          onUpdateDoc={updateDocFromUser}
+          onSetStoreys={(st) => {
+            updateDocFromUser(setStoreysCount(doc, st))
+            if (st === 1) {
+              setActiveStorey('L1')
+              setSplitStoreys(false)
+            }
+          }}
+          onAddExtraBubble={handleAddExtraBubble}
+          onAddPatioLabel={handleAddPatioLabel}
+          onSaveDraft={() => void handleSaveDraft()}
+          onUpdatePlan={() => void runMake(false)}
+          onMakeConceptAndRenders={() => void runMake(true)}
+        />
+      </div>
     </>
   )
 }

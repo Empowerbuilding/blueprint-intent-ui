@@ -163,7 +163,7 @@ export function SiteInfoCard({
   const completedCount = Number(hasAddress) + Number(Boolean(info.survey)) + Number(Boolean(info.sketch))
 
   return (
-    <section className="card p-5 space-y-5" data-testid="site-info-card">
+    <section id="site-info" className="card p-5 space-y-5 scroll-mt-20" data-testid="site-info-card">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <span className="text-xs uppercase tracking-wide text-slate-400">Site information</span>

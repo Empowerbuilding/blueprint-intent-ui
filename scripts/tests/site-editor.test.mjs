@@ -855,6 +855,11 @@ test('(e) website isolation: zero static references and zero runtime requests to
     saveBtn.props.onClick()
     await new Promise((r) => setTimeout(r, 15))
 
+    const savedTree = renderModal()
+    const closeBtn = findByTestId(savedTree, 'site-editor-close')
+    ok(closeBtn && typeof closeBtn.props.onClick === 'function', 'found Close button handler')
+    closeBtn.props.onClick()
+
     eq(seenUrls, [
       { url: '/api/projects/p1/site-editor', method: 'GET' },
       { url: '/api/projects/p1/site-editor', method: 'PUT' },

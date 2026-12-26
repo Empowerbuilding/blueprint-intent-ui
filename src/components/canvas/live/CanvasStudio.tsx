@@ -329,6 +329,28 @@ function formatLwd(lwd: { l?: number; w?: number; d?: number; h?: number; unit?:
   return parts.join(' × ')
 }
 
+export const SYNTH_DRAFT_SITE_ENTRY: RoomCanvasEntry = {
+  id: 'SITE',
+  code: 'SITE',
+  name: 'Site plan — draft',
+  category: 'Site & Civil',
+  level: 'Site',
+  sheetFile: '',
+  baselineFile: '',
+  engine: 'site_canvas_page/2',
+  status: 'draft',
+  editableSpec: {},
+  transcripts: [],
+  shellAndNotes: { dimensions: 'Draft Site Plan', revitElements: [], planNotes: [] },
+  knowledgeBase: { standardDoc: 'page-a100-2', rules: [] },
+}
+
+export function roomNavigatorSubtitle(room: RoomCanvasEntry): string {
+  const name = room.name ?? ''
+  if (name === SYNTH_DRAFT_SITE_ENTRY.name) return name
+  return name.split('—')[1] ?? name
+}
+
 export function isSiteCanvasRoom(room: RoomCanvasEntry | null | undefined): boolean {
   if (!room) return false
   return room.id === 'SITE' || isSiteSection(room.code || room.id)
@@ -506,6 +528,9 @@ export function CanvasStudio({
       setState(safe)
       setPhase('ready')
       const roomIds = safe.rooms.map((r) => r.id)
+      if (projectId && !safe.rooms.some((r) => isSiteCanvasRoom(r))) {
+        roomIds.push(SYNTH_DRAFT_SITE_ENTRY.id)
+      }
       setActiveRoomId((cur) => {
         if (sameProject && cur && roomIds.includes(cur)) return cur
         // This tab had this canvas open before: the room it had open comes back
@@ -570,6 +595,26 @@ export function CanvasStudio({
     }
   }, [moreTabsOpen])
 
+  // ---- BEGIN bubblesbuild1b & sitecard1 (draft CONCEPT + draft SITE entries) ----
+  const [conceptViewOverride, setConceptViewOverride] = useState<'bubbles' | 'sheet' | null>(null)
+  const savedSiteRoom = useMemo<RoomCanvasEntry | null>(
+    () => state?.rooms.find((r) => isSiteCanvasRoom(r)) ?? null,
+    [state],
+  )
+  const hasSavedSiteRoom = Boolean(savedSiteRoom)
+  const siteRoomLocked = savedSiteRoom?.status === 'frozen' || savedSiteRoom?.status === 'approved'
+  const effectiveRooms = useMemo<RoomCanvasEntry[]>(() => {
+    if (!state) return []
+    const base =
+      state.rooms.length === 0 && !shellLanding
+        ? [SYNTH_DRAFT_CONCEPT_ENTRY as RoomCanvasEntry]
+        : state.rooms
+    if (projectId && !base.some((r) => isSiteCanvasRoom(r))) {
+      return [...base, SYNTH_DRAFT_SITE_ENTRY]
+    }
+    return base
+  }, [state, shellLanding, projectId])
+
   useEffect(() => {
     if (!state) return
     const scopeKey = projectId ?? '__default__'
@@ -578,7 +623,7 @@ export function CanvasStudio({
     if (typeof window === 'undefined') return
     const wanted = readRoomParam(window.location.search)
     if (!wanted) return
-    const match = findCanvasRoom(state.rooms, wanted)
+    const match = findCanvasRoom(effectiveRooms, wanted)
     if (match) {
       setActiveRoomId(match.id)
       setMode('rooms')
@@ -599,7 +644,7 @@ export function CanvasStudio({
     } else if (placeRef.current) {
       setMode(placeRef.current.mode)
     }
-  }, [state, projectId])
+  }, [state, projectId, effectiveRooms])
 
   // The canvas is home (20 December 2026, Mitch): coming back from another page opens the canvas
   // where this tab left it. A link that names a room (?room=, set above) wins over the remembered place.
@@ -619,17 +664,6 @@ export function CanvasStudio({
     }
   }, [projectId])
 
-  // ---- BEGIN bubblesbuild1b (House Concept & Massing -> Layout Bubbles) ----
-  const [conceptViewOverride, setConceptViewOverride] = useState<'bubbles' | 'sheet' | null>(null)
-  const effectiveRooms = useMemo<RoomCanvasEntry[]>(
-    () =>
-      state
-        ? state.rooms.length === 0 && !shellLanding
-          ? [SYNTH_DRAFT_CONCEPT_ENTRY as RoomCanvasEntry]
-          : state.rooms
-        : [],
-    [state, shellLanding],
-  )
   const activeRoom = useMemo<RoomCanvasEntry | null>(
     () => effectiveRooms.find((r) => r.id === activeRoomId) ?? effectiveRooms[0] ?? null,
     [effectiveRooms, activeRoomId],
@@ -642,7 +676,7 @@ export function CanvasStudio({
       : conceptViewOverride === 'bubbles' || !conceptHasSheet
         ? 'bubbles'
         : 'sheet'
-  // ---- END bubblesbuild1b ----
+  // ---- END bubblesbuild1b & sitecard1 ----
   // and this tab remembers the open tab and room for its next visit
   const openRoomId = activeRoom?.id ?? null
   useEffect(() => {
@@ -665,12 +699,11 @@ export function CanvasStudio({
   // Drawing Contract -> Room Studio: open the room with this number when the engine has it
   const onOpenRoom = useCallback(
     (code: string) => {
-      const rooms = state?.rooms ?? []
-      const room = findCanvasRoom(rooms, code)
+      const room = findCanvasRoom(effectiveRooms, code)
       if (room) setActiveRoomId(room.id)
       setMode('rooms')
     },
-    [state],
+    [effectiveRooms],
   )
 
   const fitFullSheet = useCallback(() => {
@@ -1386,7 +1419,11 @@ export function CanvasStudio({
                   return (
                     <button
                       key={r.id}
-                      onClick={() => setActiveRoomId(r.id)}
+                      onClick={() => {
+                        setActiveRoomId(r.id)
+                        if (!isSiteCanvasRoom(r)) setSiteEditorOpen(false)
+                      }}
+                      data-testid={r === SYNTH_DRAFT_SITE_ENTRY ? 'site-plan-draft-card' : undefined}
                       className={`text-left rounded-lg border px-2.5 py-1.5 min-w-[130px] transition-colors ${
                         r.id === activeRoom?.id
                           ? 'border-gold bg-gold/10'
@@ -1409,7 +1446,7 @@ export function CanvasStudio({
                         )}
                       </span>
                       <span className="block text-[10px] text-slate-400 truncate">
-                        {(r.name ?? '').split('—')[1] ?? r.name}
+                        {roomNavigatorSubtitle(r)}
                       </span>
                     </button>
                   )
@@ -1418,11 +1455,28 @@ export function CanvasStudio({
             ))}
           </nav>
 
-          {/* ---- BEGIN bubblesbuild1b: Layout Bubbles | Concept Sheet stage branch ---- */}
-          {isConceptStage && conceptView === 'bubbles' ? (
+          {/* ---- BEGIN bubblesbuild1b & sitecard1: Site Editor | Layout Bubbles | Sheet stage branch ---- */}
+          {siteEditorOpen && projectId ? (
+            <SiteEditorModal
+              projectId={projectId}
+              projectLabel={projectLabel}
+              roomLocked={siteRoomLocked}
+              hasSavedSitePlan={hasSavedSiteRoom}
+              onClose={() => setSiteEditorOpen(false)}
+              onSaved={handleSiteEditorSaved}
+            />
+          ) : isConceptStage && conceptView === 'bubbles' ? (
             <ConceptBubblesWorkspace
               projectId={projectId}
               locked={roomLocked}
+              onOpenSitePlan={
+                projectId
+                  ? () => {
+                      setActiveRoomId(savedSiteRoom?.id ?? SYNTH_DRAFT_SITE_ENTRY.id)
+                      setSiteEditorOpen(true)
+                    }
+                  : undefined
+              }
               onConceptPacked={(info) => {
                 setConceptViewOverride(info?.phase2Done ? 'sheet' : 'bubbles')
                 void refresh()
@@ -1570,7 +1624,7 @@ export function CanvasStudio({
               onLostPointerCapture={onPointerUp}
               onDragStart={(e) => e.preventDefault()}
             >
-              {activeRoom && (
+              {activeRoom && activeRoom.sheetFile ? (
                 <div
                   className="relative"
                   style={{
@@ -1670,7 +1724,27 @@ export function CanvasStudio({
                     </svg>
                   )}
                 </div>
-              )}
+              ) : activeRoom && activeIsSiteRoom ? (
+                <div
+                  className="flex flex-col items-center justify-center gap-3 p-8 text-center max-w-md"
+                  data-testid="site-draft-empty-stage"
+                >
+                  <span className="text-sm font-semibold text-slate-200">{SYNTH_DRAFT_SITE_ENTRY.name}</span>
+                  <p className="text-xs text-slate-400">
+                    No A100.2 site plan has been saved yet. Open the map editor to place the lot and the house.
+                  </p>
+                  {projectId && (
+                    <button
+                      type="button"
+                      className="btn-primary-sm"
+                      onClick={() => setSiteEditorOpen(true)}
+                      data-testid="stage-open-site-editor-btn"
+                    >
+                      Edit Site Plan on Map
+                    </button>
+                  )}
+                </div>
+              ) : null}
               {shellLanding && mode === 'rooms' && (
                 <button
                   onClick={() => setMode('shell')}
@@ -1986,15 +2060,6 @@ export function CanvasStudio({
           {state.version} · generated {fmtStamp(state.generatedAt)}
           {state.constraints?.frozenRoomsProtected ? ' · frozen rooms protected' : ''}
         </p>
-      )}
-      {siteEditorOpen && projectId && (
-        <SiteEditorModal
-          projectId={projectId}
-          projectLabel={projectLabel}
-          roomLocked={roomLocked}
-          onClose={() => setSiteEditorOpen(false)}
-          onSaved={handleSiteEditorSaved}
-        />
       )}
     </div>
   )
