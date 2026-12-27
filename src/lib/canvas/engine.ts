@@ -4,6 +4,8 @@
 // (INTENT-CANVAS-TAB-SCOPE.md §1) — every caller must handle the
 // offline case gracefully. Never import from client components.
 
+import { isDeveloperText, siteEditorMessage } from '@/lib/site-editor-messages'
+
 import type { CanvasPictureInput } from './types'
 
 const getEngineUrl = (): string => (process.env.CANVAS_ENGINE_URL || 'http://127.0.0.1:8787').replace(/\/+$/, '')
@@ -26,15 +28,23 @@ export type EngineResult<T> =
 
 async function engineFetch<T>(
   path: string,
-  init: { method?: string; body?: unknown; timeoutMs?: number },
+  init: { method?: string; body?: unknown; timeoutMs?: number; extraHeaders?: Record<string, string> },
 ): Promise<EngineResult<T>> {
-  const { method = 'GET', body, timeoutMs = 8000 } = init
+  const { method = 'GET', body, timeoutMs = 8000, extraHeaders } = init
+  const siteTimeoutKey = path.startsWith('/api/site-editor/repull')
+    ? 'engine_timeout'
+    : method === 'GET'
+      ? 'open_timeout'
+      : 'save_timeout'
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
     const res = await fetch(`${getEngineUrl()}${path}`, {
       method,
-      headers: engineHeaders(body !== undefined ? { 'content-type': 'application/json' } : undefined),
+      headers: engineHeaders({
+        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+        ...(extraHeaders ?? {}),
+      }),
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: controller.signal,
       cache: 'no-store',
@@ -50,15 +60,24 @@ async function engineFetch<T>(
       } catch {
         if (text) message = text.slice(0, 200)
       }
+      if (path.startsWith('/api/site-editor') && isDeveloperText(message)) {
+        message = siteEditorMessage(code === 'engine_timeout' ? siteTimeoutKey : code)
+      }
       return { ok: false, status: res.status, error: message, code }
     }
     return { ok: true, data: JSON.parse(text) as T }
   } catch (e) {
     const aborted = e instanceof Error && e.name === 'AbortError'
+    const code = aborted ? 'engine_timeout' : 'engine_unreachable'
     return {
       ok: false,
       status: 504,
-      error: aborted ? 'engine timeout' : 'engine unreachable',
+      error: path.startsWith('/api/site-editor')
+        ? siteEditorMessage(aborted ? siteTimeoutKey : code)
+        : aborted
+          ? 'engine timeout'
+          : 'engine unreachable',
+      ...(path.startsWith('/api/site-editor') ? { code } : {}),
     }
   } finally {
     clearTimeout(timer)
@@ -275,10 +294,12 @@ export async function engineSheet(
 /** GET /api/site-editor?project_id=<id> — bootstrap project lot, topo, house footprint & site_plan.json. */
 export function engineSiteEditorGet(
   projectId: string,
-  opts?: { timeoutMs?: number },
+  opts?: { timeoutMs?: number; projectName?: string },
 ): Promise<EngineResult<Record<string, unknown>>> {
+  const pname = opts?.projectName?.trim()
   return engineFetch<Record<string, unknown>>(withProject('/api/site-editor', projectId), {
     timeoutMs: opts?.timeoutMs ?? 15000,
+    ...(pname ? { extraHeaders: { 'x-project-name': encodeURIComponent(pname) } } : {}),
   })
 }
 
@@ -288,16 +309,20 @@ export function engineSiteEditorSave(
   body: {
     sitePlan: Record<string, unknown>
     requestedBy?: string
+    projectName?: string
   },
   opts?: { timeoutMs?: number },
 ): Promise<EngineResult<Record<string, unknown>>> {
+  const pname = body.projectName?.trim()
   return engineFetch<Record<string, unknown>>(withProject('/api/site-editor', projectId), {
     method: 'POST',
+    ...(pname ? { extraHeaders: { 'x-project-name': encodeURIComponent(pname) } } : {}),
     body: {
       project_id: projectId,
       sitePlan: body.sitePlan,
       site_plan: body.sitePlan,
       ...(body.requestedBy ? { requestedBy: body.requestedBy } : {}),
+      ...(pname ? { project_name: pname } : {}),
     },
     timeoutMs: opts?.timeoutMs ?? 55000,
   })

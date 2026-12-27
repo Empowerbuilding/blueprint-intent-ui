@@ -27,7 +27,7 @@ export async function GET(
     return Response.json({ ok: false, error: auth.error }, { status: auth.status, headers: PRIVATE_HEADERS })
   }
 
-  const result = await engineSiteEditorGet(id)
+  const result = await engineSiteEditorGet(id, { projectName: auth.project.name })
   if (!result.ok) {
     return Response.json(
       { ok: false, error: result.error, ...(result.code ? { code: result.code } : {}) },
@@ -85,6 +85,7 @@ export async function PUT(
   const result = await engineSiteEditorSave(id, {
     sitePlan: sitePlan as Record<string, unknown>,
     requestedBy: auth.actor?.label,
+    projectName: auth.project.name,
   })
   if (!result.ok) {
     return Response.json(

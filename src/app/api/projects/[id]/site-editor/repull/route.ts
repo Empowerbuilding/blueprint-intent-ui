@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { isDeveloperText, siteEditorMessage } from '@/lib/site-editor-messages'
 import { createClient } from '@/lib/supabase/server'
 import {
   authorizeSiteInfoAccess,
@@ -63,7 +64,10 @@ export async function POST(
       }
     }
   } catch {
-    return Response.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400, headers: PRIVATE_HEADERS })
+    return Response.json(
+      { ok: false, code: 'bad_request', error: siteEditorMessage('bad_request') },
+      { status: 400, headers: PRIVATE_HEADERS },
+    )
   }
 
   let candidateAddress: SiteAddressFields | null = null
@@ -88,19 +92,21 @@ export async function POST(
       {
         ok: false,
         code: 'incomplete_address',
-        error: 'Add the lot address on the Site information card to see your lot',
+        error: siteEditorMessage('incomplete_address'),
       },
       { status: 400, headers: PRIVATE_HEADERS },
     )
   }
 
   const formattedAddress = formatSiteAddress(candidateAddress)
+  const projectName = auth.project.name.trim()
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 45000)
   try {
     const headers: Record<string, string> = { 'content-type': 'application/json' }
     const secret = getEngineSecret()
     if (secret) headers['x-canvas-secret'] = secret
+    if (projectName) headers['x-project-name'] = encodeURIComponent(projectName)
 
     const res = await fetch(
       `${getEngineUrl()}/api/site-editor/repull?project_id=${encodeURIComponent(id)}`,
@@ -110,6 +116,7 @@ export async function POST(
         body: JSON.stringify({
           project_id: id,
           address: formattedAddress,
+          ...(projectName ? { project_name: projectName } : {}),
         }),
         signal: controller.signal,
         cache: 'no-store',
@@ -124,7 +131,10 @@ export async function POST(
         message = parsed.error || parsed.message || message
         code = parsed.code
       } catch {
-        if (text) message = text.slice(0, 200)
+        message = `engine ${res.status}`
+      }
+      if (isDeveloperText(message)) {
+        message = siteEditorMessage(code)
       }
       return Response.json(
         { ok: false, error: message, ...(code ? { code } : {}) },
@@ -150,7 +160,7 @@ export async function POST(
       {
         ok: false,
         code: aborted ? 'engine_timeout' : 'engine_unreachable',
-        error: aborted ? 'engine timeout' : 'engine unreachable',
+        error: siteEditorMessage(aborted ? 'engine_timeout' : 'engine_unreachable'),
       },
       { status: 504, headers: PRIVATE_HEADERS },
     )

@@ -825,7 +825,7 @@ test('3b (S3 modal): full address calls lookup once on 1st opening and not again
         if (u === '/api/projects/p-fail/site-editor/repull' && init?.method === 'POST') {
           repullCallsFail += 1
           return new Response(
-            JSON.stringify({ ok: false, code: 'pull_failed', error: 'No recorded lot boundary found.' }),
+            JSON.stringify({ ok: false, code: 'pull_failed' }),
             { status: 502, headers: { 'content-type': 'application/json' } },
           )
         }
