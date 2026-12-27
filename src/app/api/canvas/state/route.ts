@@ -18,12 +18,16 @@ export async function GET(req: Request) {
 
   let result: EngineResult<Record<string, unknown>> = await engineState(projectId)
   const engineData = result.ok ? result.data : null
+  const activeConceptRenderJob =
+    engineData && typeof engineData === 'object'
+      ? (engineData as { activeConceptRenderJob?: unknown }).activeConceptRenderJob
+      : undefined
   const rooms = engineData && typeof engineData === 'object' ? (engineData as { rooms?: unknown }).rooms : undefined
   const engineEmpty =
     !result.ok || !engineData || !Array.isArray(rooms) || (rooms as unknown[]).length === 0
   let hydratedFromDb = false
 
-  if (engineEmpty && projectId) {
+  if (engineEmpty && projectId && !activeConceptRenderJob) {
     const snap = await hydrateMatrix(projectId)
     if (snap) {
       result = { ok: true, data: snap }

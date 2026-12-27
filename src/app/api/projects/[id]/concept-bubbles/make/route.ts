@@ -68,7 +68,10 @@ export async function POST(
     )
   }
 
-  await snapshotMatrix(id)
+  const renderJobId = res.data.renderJobId ?? res.data.render_job_id ?? null
+  if (!renderLive || !renderJobId) {
+    await snapshotMatrix(id)
+  }
 
   return Response.json(
     { ok: true, ...res.data },
