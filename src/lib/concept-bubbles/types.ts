@@ -49,6 +49,13 @@ export type BubbleRoomKind = (typeof VALID_ROOM_KINDS)[number]
 export const UNCONDITIONED_KINDS: ReadonlySet<string> = new Set(['garage', 'carport', 'shop'])
 export const WET_ROOM_KINDS: ReadonlySet<string> = new Set(['bath', 'half_bath', 'kitchen', 'laundry'])
 
+export function roomKindLabel(kind: string): string {
+  if (kind === 'hall') return 'Hallway'
+  if (kind === 'half_bath') return 'Powder Bath'
+  if (kind === 'primary_bed') return 'Primary Bed'
+  return kind.replace(/_/g, ' ')
+}
+
 export const STYLE_WORD_OPTIONS = [
   'modern_barn',
   'board_and_batten',
@@ -229,6 +236,7 @@ export type CompileChangeKind =
   | 'neighbor_adjusted'
   | 'auto_closet_added'
   | 'auto_hall_added'
+  | 'widened_to_4ft'
   | 'auto_bath_placed'
   | 'porch_updated'
   | 'outline_updated'

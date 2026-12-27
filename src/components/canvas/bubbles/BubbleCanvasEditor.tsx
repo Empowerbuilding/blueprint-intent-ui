@@ -69,6 +69,7 @@ function bubbleColors(kind: string): { fill: string; stroke: string; text: strin
   if (kind === 'bath' || kind === 'half_bath') return { fill: 'rgba(14, 165, 233, 0.22)', stroke: '#38bdf8', text: '#bae6fd' }
   if (kind === 'garage' || kind === 'carport' || kind === 'shop') return { fill: 'rgba(100, 116, 139, 0.25)', stroke: '#94a3b8', text: '#e2e8f0' }
   if (kind === 'stair') return { fill: 'rgba(244, 114, 182, 0.22)', stroke: '#f472b6', text: '#fbcfe8' }
+  if (kind === 'hall' || kind === 'foyer') return { fill: 'rgba(245, 158, 11, 0.20)', stroke: '#fbbf24', text: '#fde68a' }
   return { fill: 'rgba(71, 85, 105, 0.22)', stroke: '#cbd5e1', text: '#f1f5f9' }
 }
 

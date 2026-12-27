@@ -17,6 +17,7 @@ import {
 } from '@/lib/concept-bubbles/types'
 
 const EXTRA_ROOM_CHIPS: ReadonlyArray<{ label: string; kind: BubbleRoomKind; area_sf: number }> = [
+  { label: 'Hallway', kind: 'hall', area_sf: 68 },
   { label: 'Office', kind: 'office', area_sf: 130 },
   { label: 'Pantry', kind: 'pantry', area_sf: 45 },
   { label: 'Mud / Laundry', kind: 'laundry', area_sf: 70 },

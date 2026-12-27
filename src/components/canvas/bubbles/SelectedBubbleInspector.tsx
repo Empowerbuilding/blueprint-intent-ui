@@ -14,6 +14,7 @@ import {
   VALID_CARDINALS,
   VALID_ROOM_KINDS,
   VALID_ROOF_TYPES,
+  roomKindLabel,
   type BubbleGlassKind,
   type BubbleItem,
   type BubbleRoomKind,
@@ -268,7 +269,7 @@ export function SelectedBubbleInspector({
         >
           {VALID_ROOM_KINDS.map((k) => (
             <option key={k} value={k}>
-              {k.replace(/_/g, ' ')}
+              {roomKindLabel(k)}
             </option>
           ))}
         </select>
