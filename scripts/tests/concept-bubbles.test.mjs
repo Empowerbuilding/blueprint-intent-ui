@@ -337,7 +337,8 @@ test('Proof F & Catalog 55: Update Plan, Make Concept and Renders + job polling,
     [200, 'v1', null, true, true],
   )
 
-  // Make Concept and Renders (renderLive: true) spawns job & polling finishes with 4 renders + section.png
+  // Make Concept and Renders (renderLive: true) spawns job, defers state.json & snapshotMatrix until Phase 2 finishes
+  globalThis.__codieMatrixSnapshots = []
   const rMake = await postMake(
     new Request('http://localhost/api/projects/p-empty/concept-bubbles/make', {
       method: 'POST',
@@ -348,6 +349,20 @@ test('Proof F & Catalog 55: Update Plan, Make Concept and Renders + job polling,
   )
   const jMake = await rMake.json()
   eq([rMake.status, jMake.version, Boolean(jMake.renderJobId)], [200, 'v2', true])
+  eq(
+    globalThis.__codieMatrixSnapshots.includes('p-empty'),
+    false,
+    'Phase 1 of renderLive:true must not call snapshotMatrix before Phase 2 finishes',
+  )
+  const stDuring = await realEngineMod.engineState('p-empty')
+  eq(
+    [
+      stDuring.ok,
+      (stDuring.data.rooms || []).find((r) => r.id === 'CONCEPT')?.roomVersion,
+      stDuring.data.activeConceptRenderJob?.jobId,
+    ],
+    [true, 'v1', jMake.renderJobId],
+  )
   await new Promise((r) => setTimeout(r, 550))
   const rJob = await getJob(
     new Request(`http://localhost/api/projects/p-empty/concept-bubbles/job/${jMake.renderJobId}`),
@@ -355,6 +370,17 @@ test('Proof F & Catalog 55: Update Plan, Make Concept and Renders + job polling,
   )
   const jJob = await rJob.json()
   eq([rJob.status, jJob.status, jJob.renders.length], [200, 'done', 5])
+  eq(
+    globalThis.__codieMatrixSnapshots.includes('p-empty'),
+    true,
+    'Phase 2 completion calls snapshotMatrix',
+  )
+  const stAfter = await realEngineMod.engineState('p-empty')
+  eq(
+    (stAfter.data.rooms || []).find((r) => r.id === 'CONCEPT')?.roomVersion,
+    'v2',
+    'Phase 2 completion commits v2 into state.json',
+  )
 
   // Frozen CONCEPT returns HTTP 423
   const rFrozen = await saveBubbles(

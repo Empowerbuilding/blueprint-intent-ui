@@ -1,13 +1,15 @@
 // conceptwire1-app (20 December 2026): CONCEPT ("House Concept & Massing") emission,
 // lock route auto-upsert, ProjectCanvasPage + CanvasStudio handling, and Lock & Emit menu.
 import * as RealReact from 'react'
-import { pathToFileURL } from 'node:url'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { test, eq, ok, run } from '../test-support/runner.mjs'
 import { createFakeDb } from '../test-support/fake-db.mjs'
 import { selectDb } from '../test-support/current.mjs'
 import { emitSeed, houseRow, roomRow, ticked, setEnv, captureFetch } from '../test-support/seeds.mjs'
 import { standInFor } from '../test-support/own.mjs'
 
+const nativeFetch = globalThis.fetch
 globalThis.__conceptRealReact = RealReact
 const moduleUrl = (source) => 'data:text/javascript,' + encodeURIComponent(source)
 const reactWrapperSource = [
@@ -63,11 +65,38 @@ standInFor({
       "export function usePathname() { return '/projects/p1/canvas' }",
     ].join('; '),
   ),
+  '@/lib/canvas/engine': moduleUrl(
+    [
+      'export async function engineRoomLock(...a) { if (globalThis.__fix2bRealEngine) return globalThis.__fix2bRealEngine.engineRoomLock(...a); (globalThis.__codieEngineCalls || (globalThis.__codieEngineCalls = [])).push(a); const r = globalThis.__codieEngineLock; return typeof r === "function" ? r(...a) : { ok: true, data: { id: a[0], status: a[1], locked: a[1] === "frozen" } } }',
+      'export async function engineState(...a) { if (globalThis.__fix2bRealEngine) return globalThis.__fix2bRealEngine.engineState(...a); (globalThis.__codieEngineStateCalls || (globalThis.__codieEngineStateCalls = [])).push(a); const r = globalThis.__codieEngineState || globalThis.__revEngineState; return typeof r === "function" ? r(...a) : { ok: false, status: 504, code: "engine_unavailable", error: "engine unreachable" } }',
+      'export async function engineSiteEditorGet(...a) { if (globalThis.__fix2bRealEngine) return globalThis.__fix2bRealEngine.engineSiteEditorGet(...a); (globalThis.__codieEngineSiteGetCalls || (globalThis.__codieEngineSiteGetCalls = [])).push(a); const r = globalThis.__codieEngineSiteGet; return typeof r === "function" ? r(...a) : { ok: false, status: 504, code: "engine_unavailable", error: "engine unreachable" } }',
+      'export async function engineSiteEditorSave(...a) { if (globalThis.__fix2bRealEngine) return globalThis.__fix2bRealEngine.engineSiteEditorSave(...a); (globalThis.__codieEngineSiteSaveCalls || (globalThis.__codieEngineSiteSaveCalls = [])).push(a); const r = globalThis.__codieEngineSiteSave; return typeof r === "function" ? r(...a) : { ok: false, status: 504, code: "engine_unavailable", error: "engine unreachable" } }',
+      'export async function engineConceptBubblesGet(...a) { return globalThis.__fix2bRealEngine.engineConceptBubblesGet(...a) }',
+      'export async function engineConceptBubblesSave(...a) { return globalThis.__fix2bRealEngine.engineConceptBubblesSave(...a) }',
+      'export async function engineConceptBubblesMake(...a) { return globalThis.__fix2bRealEngine.engineConceptBubblesMake(...a) }',
+      'export async function engineConceptBubblesJob(...a) { return globalThis.__fix2bRealEngine.engineConceptBubblesJob(...a) }',
+    ].join('\n'),
+  ),
 })
 
+const realEngineForFix2b = await import(
+  pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/lib/canvas/engine.ts')).href + '?fix2b=1'
+)
+
 const { POST: lockRoom } = await import('@/app/api/canvas/rooms/[id]/lock/route')
+const { GET: getCanvasStateRoute } = await import('@/app/api/canvas/state/route')
+const { GET: getConceptBubblesRoute } = await import('@/app/api/projects/[id]/concept-bubbles/route')
+const { POST: postConceptBubblesMakeRoute } = await import('@/app/api/projects/[id]/concept-bubbles/make/route')
+const { GET: getConceptBubblesJobRoute } = await import('@/app/api/projects/[id]/concept-bubbles/job/[jobId]/route')
 const { default: ProjectCanvasPage } = await import('@/app/(app)/projects/[id]/canvas/page')
-const { CanvasStudio, applyConceptPackedToState, guardRefreshedConceptDraft } = await import('@/components/canvas/live/CanvasStudio')
+const { CanvasStudio, applyConceptPackedToState } = await import('@/components/canvas/live/CanvasStudio')
+const {
+  createStandinEngineServer,
+  seedStandinProject,
+  setStandinMakePolicy,
+  finishStandinJob,
+  readStandinStateJson,
+} = await import('../test-support/bubbles-standin.mjs')
 const {
   ConceptBubblesWorkspace,
   ConceptStageSwitch,
@@ -1073,6 +1102,9 @@ function makeStudioSlotHarness({ projectId, initialRooms, handleFetch }) {
   let serverRooms = structuredClone(initialRooms)
   globalThis.fetch = async (url, init) => {
     const u = String(url)
+    if (/^https?:\/\/127\.0\.0\.1:/i.test(u)) {
+      return nativeFetch(url, init)
+    }
     const custom = await handleFetch?.(u, init, {
       getRooms: () => serverRooms,
       setRooms: (r) => { serverRooms = r },
@@ -1176,8 +1208,15 @@ function makeStudioSlotHarness({ projectId, initialRooms, handleFetch }) {
     globalThis.fetch = origFetch
   }
 
+  const reload = () => {
+    unmountSlot('bubbles')
+    unmountSlot('studio')
+    return render()
+  }
+
   return {
     render,
+    reload,
     cleanupAll,
     getServerRooms: () => serverRooms,
     setServerRooms: (r) => { serverRooms = r },
@@ -1585,23 +1624,9 @@ test('hallway1fix1 Change 3 Case (d): failed run stores no phase-1 draft sheet a
   const h = makeStudioSlotHarness({
     projectId: 'pd',
     initialRooms: [],
-    handleFetch: async (u, init, ctx) => {
+    handleFetch: async (u, init) => {
       if (u.endsWith('/concept-bubbles/make') && init?.method === 'POST') {
-        // Server Phase 1 wrote draft sheet on disk
-        ctx.setRooms([
-          {
-            id: 'CONCEPT',
-            room: 'CONCEPT',
-            name: 'House Concept & Massing',
-            level: 'All Levels',
-            engine: 'concept_canvas_pack/1',
-            roomVersion: 'v1',
-            status: 'pending',
-            sheetFile: 'prelock_pd_CONCEPT_sheet_v1.png',
-            sheetUpdatedAt: 2100,
-            editableSpec: {},
-          },
-        ])
+        // hallway1fix2b: Phase 1 of renderLive:true does NOT write draft sheet into state.json
         return new Response(
           JSON.stringify({
             ok: true,
@@ -1620,8 +1645,8 @@ test('hallway1fix1 Change 3 Case (d): failed run stores no phase-1 draft sheet a
             ok: true,
             status: 'failed',
             version: 'v1',
-            sheetFile: 'prelock_pd_CONCEPT_sheet_v1.png',
-            sheetUpdatedAt: 2200,
+            sheetFile: null,
+            sheetUpdatedAt: null,
             error: 'Render worker crashed',
           }),
           { status: 200, headers: { 'content-type': 'application/json' } },
@@ -1663,8 +1688,7 @@ test('hallway1fix1 Change 3 Case (d): failed run stores no phase-1 draft sheet a
       'Case (d): no phase-1 draft sheet can be viewed after Start it again',
     )
 
-    // Even if onConceptPacked is invoked with phase2Failed or refresh() reads server state holding the failed phase-1 draft,
-    // the failed version's phase-1 draft sheet is STILL never stored or promoted
+    // Even if onConceptPacked is invoked with phase2Failed, no sheet is stored or promoted
     snap.wsEl.props.onConceptPacked({
       version: 'v1',
       sheetFile: 'prelock_pd_CONCEPT_sheet_v1.png',
@@ -1677,13 +1701,18 @@ test('hallway1fix1 Change 3 Case (d): failed run stores no phase-1 draft sheet a
       0,
       'Case (d): phase2Failed onConceptPacked stores and promotes no sheet',
     )
-    const guarded = guardRefreshedConceptDraft(
-      { ...baseState, rooms: h.getServerRooms() },
-      { version: 'v1', sheetFile: 'prelock_pd_CONCEPT_sheet_v1.png', fallbackRoom: null },
-    )
-    eq(guarded.rooms[0].sheetFile, '', 'Case (d): refresh() guard strips unconfirmed phase-1 draft sheet')
     const switchAfterGuard = findElements(snap.wsEl.props.headerToolbar, (el) => el.type === ConceptStageSwitch)[0]
     eq(switchAfterGuard.props.hasSheet, false)
+
+    // Unmount + remount browser reload assertion (imgsAfterReload === 0)
+    h.reload()
+    await waitMs(25)
+    snap = h.render()
+    const imgsAfterReload = findElements(
+      snap.studioTree,
+      (el) => el.type === 'img' && String(el.props?.src || '').includes('CONCEPT_sheet_v1.png'),
+    ).length
+    eq(imgsAfterReload, 0, 'Case (d): browser reload after failed run shows no sheet of failed run')
 
     inspector = findElements(snap.bubblesTree, (el) => typeof el.props?.onMakeConceptAndRenders === 'function')[0]
     inspector.props.onMakeConceptAndRenders()
@@ -1698,6 +1727,318 @@ test('hallway1fix1 Change 3 Case (d): failed run stores no phase-1 draft sheet a
   } finally {
     h.cleanupAll()
   }
+})
+
+async function withRealConceptRoutesHarness({ projectId, withPriorSheet = false }, fn) {
+  const standin = createStandinEngineServer({ secret: 'fix2b-secret' })
+  await new Promise((r) => standin.listen(0, '127.0.0.1', r))
+  const port = standin.address().port
+  const restoreEnv = setEnv({
+    CANVAS_ENGINE_URL: `http://127.0.0.1:${port}`,
+    CANVAS_ENGINE_SECRET: 'fix2b-secret',
+  })
+  seedStandinProject(projectId, { withCampfireConcept: withPriorSheet })
+  const db = createFakeDb({
+    intent_projects: [{ id: projectId, name: 'Fix2b Project', created_by: 'u-mitch' }],
+    intent_approvers: [{ user_id: 'u-mitch' }],
+    intent_rooms: [],
+    intent_decisions: [],
+    intent_emissions: [],
+  })
+  patchNotFilter(db)
+  db.state.user = { id: 'u-mitch', email: 'mitchell@empowerbuilding.ai' }
+  selectDb(db)
+  globalThis.__codieMatrixSnapshots = []
+  globalThis.__fix2bRealEngine = realEngineForFix2b
+
+  const h = makeStudioSlotHarness({
+    projectId,
+    initialRooms: [],
+    handleFetch: async (u, init) => {
+      const fullUrl = u.startsWith('http') ? u : `http://test.local${u}`
+      const parsed = new URL(fullUrl)
+      if (parsed.pathname === '/api/canvas/state') {
+        return getCanvasStateRoute(new Request(fullUrl, init))
+      }
+      const mBubbles = parsed.pathname.match(/^\/api\/projects\/([^/]+)\/concept-bubbles$/)
+      if (mBubbles && (!init?.method || init.method === 'GET')) {
+        return getConceptBubblesRoute(new Request(fullUrl, init), {
+          params: Promise.resolve({ id: decodeURIComponent(mBubbles[1]) }),
+        })
+      }
+      const mMake = parsed.pathname.match(/^\/api\/projects\/([^/]+)\/concept-bubbles\/make$/)
+      if (mMake && init?.method === 'POST') {
+        return postConceptBubblesMakeRoute(new Request(fullUrl, init), {
+          params: Promise.resolve({ id: decodeURIComponent(mMake[1]) }),
+        })
+      }
+      const mJob = parsed.pathname.match(/^\/api\/projects\/([^/]+)\/concept-bubbles\/job\/([^/]+)$/)
+      if (mJob) {
+        return getConceptBubblesJobRoute(new Request(fullUrl, init), {
+          params: Promise.resolve({
+            id: decodeURIComponent(mJob[1]),
+            jobId: decodeURIComponent(mJob[2]),
+          }),
+        })
+      }
+      return null
+    },
+  })
+
+  const renderAndSettle = async () => {
+    h.render()
+    await waitMs(35)
+    h.render()
+    await waitMs(35)
+    return h.render()
+  }
+
+  const reloadAndSettle = async () => {
+    h.reload()
+    await waitMs(35)
+    h.render()
+    await waitMs(35)
+    return h.render()
+  }
+
+  try {
+    await fn({ h, projectId, renderAndSettle, reloadAndSettle })
+  } finally {
+    delete globalThis.__fix2bRealEngine
+    setStandinMakePolicy(projectId, null)
+    h.cleanupAll()
+    selectDb(null)
+    delete globalThis.__codieMatrixSnapshots
+    restoreEnv()
+    await new Promise((r) => standin.close(r))
+  }
+}
+
+test('hallway1fix2b Proof 1 & Proof 2: failed run followed by reload (and Start it again + reload) shows no sheet of the failed run on new and prior-sheet projects', async () => {
+  // (1a & 2a) Brand-new project: failed v1 run -> reload -> imgsAfterReload === 0; Start it again -> reload -> imgsAfterReload === 0
+  await withRealConceptRoutesHarness(
+    { projectId: 'p-fix2b-new', withPriorSheet: false },
+    async ({ h, projectId, renderAndSettle, reloadAndSettle }) => {
+      setStandinMakePolicy(projectId, { simulateRenderFail: true, autoSettleMs: 10, errorText: 'Render worker crashed' })
+      let snap = await renderAndSettle()
+
+      const inspector = findElements(snap.bubblesTree, (el) => typeof el.props?.onMakeConceptAndRenders === 'function')[0]
+      ok(Boolean(inspector), 'Proof 1 new: found Make Concept & Renders handler')
+      inspector.props.onMakeConceptAndRenders()
+      await waitMs(60)
+      snap = h.render()
+      await waitMs(1580)
+      snap = h.render()
+
+      eq(
+        findElements(snap.studioTree, (el) => el.props?.['data-testid'] === 'concept-making-failed-line').length,
+        1,
+        'Proof 1 new: failure line shown before reload',
+      )
+      eq(globalThis.__codieMatrixSnapshots.length, 0, 'Proof 1 new: snapshotMatrix never called on failed run')
+      eq((readStandinStateJson(projectId)?.rooms || []).length, 0, 'Proof 1 new: state.json holds no CONCEPT sheet')
+
+      // Browser reload directly after failure
+      snap = await reloadAndSettle()
+      const imgsAfterReloadNew = findElements(
+        snap.studioTree,
+        (el) => el.type === 'img' && String(el.props?.src || '').includes('CONCEPT_sheet_v1.png'),
+      ).length
+      eq(imgsAfterReloadNew, 0, 'Proof 1 new: imgsAfterReload === 0 after reload on new project')
+
+      // Proof 2 on new project: fail again -> press "Start it again" -> reload -> no sheet of failed run
+      const inspector2 = findElements(snap.bubblesTree, (el) => typeof el.props?.onMakeConceptAndRenders === 'function')[0]
+      inspector2.props.onMakeConceptAndRenders()
+      await waitMs(60)
+      snap = h.render()
+      await waitMs(1580)
+      snap = h.render()
+      const retryBtn = findElements(snap.studioTree, (el) => el.props?.['data-testid'] === 'concept-making-retry')[0]
+      ok(Boolean(retryBtn), 'Proof 2 new: Start it again button shown')
+      retryBtn.props.onClick()
+      snap = h.render()
+
+      snap = await reloadAndSettle()
+      eq(
+        findElements(snap.studioTree, (el) => el.type === 'img' && String(el.props?.src || '').includes('CONCEPT_sheet_')).length,
+        0,
+        'Proof 2 new: no sheet of failed run after Start it again + reload',
+      )
+    },
+  )
+
+  // (1b & 2b) Project that already had v1 sheet before: failed v2 run -> reload -> no v2 sheet (imgsAfterReload === 0), v1 intact
+  await withRealConceptRoutesHarness(
+    { projectId: 'p-fix2b-prior', withPriorSheet: true },
+    async ({ h, projectId, renderAndSettle, reloadAndSettle }) => {
+      setStandinMakePolicy(projectId, { simulateRenderFail: true, autoSettleMs: 10, errorText: 'Render worker crashed' })
+      let snap = await renderAndSettle()
+
+      // Switch from v1 Concept Sheet to Layout Bubbles to start v2 run
+      const sw = findElements(snap.studioTree, (el) => el.type === ConceptStageSwitch)[0]
+      sw.props.onSelectView('bubbles')
+      snap = h.render()
+      await waitMs(40)
+      snap = h.render()
+
+      const inspector = findElements(snap.bubblesTree, (el) => typeof el.props?.onMakeConceptAndRenders === 'function')[0]
+      inspector.props.onMakeConceptAndRenders()
+      await waitMs(60)
+      snap = h.render()
+      await waitMs(1580)
+      snap = h.render()
+
+      eq(
+        findElements(snap.studioTree, (el) => el.props?.['data-testid'] === 'concept-making-failed-line').length,
+        1,
+        'Proof 1 prior: failure line shown for failed v2',
+      )
+      eq(globalThis.__codieMatrixSnapshots.length, 0, 'Proof 1 prior: snapshotMatrix never called for failed v2')
+
+      // Browser reload after failure
+      snap = await reloadAndSettle()
+      const imgsAfterReloadFailedV2 = findElements(
+        snap.studioTree,
+        (el) => el.type === 'img' && String(el.props?.src || '').includes('CONCEPT_sheet_v2.png'),
+      ).length
+      const imgsPriorV1 = findElements(
+        snap.studioTree,
+        (el) => el.type === 'img' && String(el.props?.src || '').includes('CONCEPT_sheet_v1.png'),
+      ).length
+      eq(imgsAfterReloadFailedV2, 0, 'Proof 1 prior: imgsAfterReload === 0 for failed v2 sheet')
+      eq(imgsPriorV1, 1, 'Proof 1 prior: confirmed v1 sheet from before the run remains intact')
+    },
+  )
+})
+
+test('hallway1fix2b Proof 3 & Proof 4: reload while run is going on shows loading state and zero run sheet, then shows finished new sheet without another reload and stores it in state.json', async () => {
+  // (a) Prior-sheet project running v2 + reload mid-run -> loading state, zero v2 img, then finishes without another reload
+  await withRealConceptRoutesHarness(
+    { projectId: 'p-fix2b-running', withPriorSheet: true },
+    async ({ h, projectId, renderAndSettle, reloadAndSettle }) => {
+      setStandinMakePolicy(projectId, { manualJobControl: true, initialRenders: ['render_01_front_golden.png'] })
+      let snap = await renderAndSettle()
+
+      const sw = findElements(snap.studioTree, (el) => el.type === ConceptStageSwitch)[0]
+      sw.props.onSelectView('bubbles')
+      snap = h.render()
+      await waitMs(40)
+      snap = h.render()
+
+      const inspector = findElements(snap.bubblesTree, (el) => typeof el.props?.onMakeConceptAndRenders === 'function')[0]
+      inspector.props.onMakeConceptAndRenders()
+      await waitMs(60)
+      snap = h.render()
+
+      const stateWhileRunning = readStandinStateJson(projectId)
+      eq(
+        (stateWhileRunning?.rooms || []).find((r) => r.id === 'CONCEPT')?.roomVersion,
+        'v1',
+        'Proof 3: state.json still holds v1 while v2 run is going on',
+      )
+      eq(globalThis.__codieMatrixSnapshots.length, 0, 'Proof 3: snapshotMatrix not called while v2 run is going on')
+
+      // Reload the page while the run is going on
+      snap = await reloadAndSettle()
+
+      const loadingAfterReload = findElements(
+        snap.studioTree,
+        (el) => el.props?.['data-testid'] === 'concept-making-loading',
+      )
+      const v2ImgsWhileRunning = findElements(
+        snap.studioTree,
+        (el) => el.type === 'img' && String(el.props?.src || '').includes('CONCEPT_sheet_v2.png'),
+      )
+      eq(loadingAfterReload.length, 1, 'Proof 3: loading state Making your concept and the renders… shows again after reload')
+      eq(v2ImgsWhileRunning.length, 0, 'Proof 3: sheet of the in-progress run does not show after reload')
+
+      // Now the run ends well on the server; result must appear WITHOUT another reload
+      const stResp = await (await getCanvasStateRoute(new Request(`http://test.local/api/canvas/state?project_id=${projectId}`))).json()
+      const activeJobId = stResp.activeConceptRenderJob?.jobId
+      ok(Boolean(activeJobId), 'Proof 3: activeConceptRenderJob exposed by /api/canvas/state')
+      finishStandinJob(projectId, activeJobId, 'done')
+
+      await waitMs(1580)
+      snap = h.render()
+      await waitMs(60)
+      snap = h.render()
+
+      eq(
+        findElements(snap.studioTree, (el) => el.props?.['data-testid'] === 'concept-making-loading').length,
+        0,
+        'Proof 3 & 4: loading state clears when run finishes',
+      )
+      eq(
+        findElements(snap.studioTree, (el) => el.type === 'img' && String(el.props?.src || '').includes('CONCEPT_sheet_v2.png')).length,
+        1,
+        'Proof 3 & 4: finished v2 sheet shows without another reload',
+      )
+      const stateAfterDone = readStandinStateJson(projectId)
+      const conceptRoomDone = (stateAfterDone?.rooms || []).find((r) => r.id === 'CONCEPT')
+      eq(
+        [conceptRoomDone?.roomVersion, conceptRoomDone?.sheetFile, globalThis.__codieMatrixSnapshots.includes(projectId)],
+        ['v2', `prelock_${projectId}_CONCEPT_sheet_v2.png`, true],
+        'Proof 4: state.json and snapshotMatrix hold the new finished v2 sheet',
+      )
+    },
+  )
+
+  // (b) Brand-new project running v1 + reload mid-run -> loading state, zero img, then finishes without another reload
+  await withRealConceptRoutesHarness(
+    { projectId: 'p-fix2b-running-new', withPriorSheet: false },
+    async ({ h, projectId, renderAndSettle, reloadAndSettle }) => {
+      setStandinMakePolicy(projectId, { manualJobControl: true })
+      let snap = await renderAndSettle()
+      const inspector = findElements(snap.bubblesTree, (el) => typeof el.props?.onMakeConceptAndRenders === 'function')[0]
+      inspector.props.onMakeConceptAndRenders()
+      await waitMs(60)
+      snap = h.render()
+
+      snap = await reloadAndSettle()
+      eq(
+        findElements(snap.studioTree, (el) => el.props?.['data-testid'] === 'concept-making-loading').length,
+        1,
+        'Proof 3 new: loading state shows again after reload on new project',
+      )
+      eq(findElements(snap.studioTree, (el) => el.type === 'img').length, 0, 'Proof 3 new: no sheet img while running')
+
+      const stResp = await (await getCanvasStateRoute(new Request(`http://test.local/api/canvas/state?project_id=${projectId}`))).json()
+      finishStandinJob(projectId, stResp.activeConceptRenderJob.jobId, 'done')
+
+      await waitMs(1580)
+      snap = h.render()
+      await waitMs(60)
+      snap = h.render()
+      eq(
+        findElements(snap.studioTree, (el) => el.type === 'img' && String(el.props?.src || '').includes('CONCEPT_sheet_v1.png')).length,
+        1,
+        'Proof 3 & 4 new: finished v1 sheet shows without another reload on new project',
+      )
+    },
+  )
+})
+
+test('hallway1fix2b Proof 5: Update Plan without renders writes its sheet into state.json and snapshotMatrix at once, as before', async () => {
+  await withRealConceptRoutesHarness(
+    { projectId: 'p-fix2b-update', withPriorSheet: false },
+    async ({ h, projectId, renderAndSettle }) => {
+      let snap = await renderAndSettle()
+
+      const inspector = findElements(snap.bubblesTree, (el) => typeof el.props?.onUpdatePlan === 'function')[0]
+      ok(Boolean(inspector), 'Proof 5: found Update Plan handler')
+      inspector.props.onUpdatePlan()
+      await waitMs(80)
+      snap = h.render()
+
+      const stateNow = readStandinStateJson(projectId)
+      const conceptNow = (stateNow?.rooms || []).find((r) => r.id === 'CONCEPT')
+      eq(
+        [conceptNow?.roomVersion, conceptNow?.sheetFile, globalThis.__codieMatrixSnapshots.includes(projectId)],
+        ['v1', `prelock_${projectId}_CONCEPT_sheet_v1.png`, true],
+        'Proof 5: Update Plan writes sheet into state.json and calls snapshotMatrix at once',
+      )
+    },
+  )
 })
 
 await run()

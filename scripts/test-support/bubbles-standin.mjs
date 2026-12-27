@@ -518,8 +518,71 @@ export function compileBubblesToConceptStandin(doc, prevPlan = null, forbiddenTo
   return { ok: true, conceptPlan, changes, report }
 }
 
+const standinMakePolicies = new Map()
+
+export function setStandinMakePolicy(projectId, policy = null) {
+  if (!policy) standinMakePolicies.delete(projectId)
+  else standinMakePolicies.set(projectId, policy)
+}
+
+export function readStandinStateJson(projectId) {
+  return readJsonIfExists(path.join(projDir(projectId), 'state.json'))
+}
+
+export function finishStandinJob(projectId, jobId, outcome = 'done', errorText = 'Render worker crashed') {
+  const dir = projDir(projectId)
+  const jobFile = path.join(dir, 'concept', 'jobs', `${jobId}.json`)
+  const job = readJsonIfExists(jobFile)
+  if (!job) throw new Error(`Job not found: ${projectId}/${jobId}`)
+  if (outcome === 'failed') {
+    job.status = 'failed'
+    job.error = errorText
+    writeJsonAtomic(jobFile, job)
+    return job
+  }
+  job.status = 'done'
+  job.renders = [
+    'render_01_front_golden.png',
+    'render_02_aerial.png',
+    'render_03_interior_main.png',
+    'render_04_front_dusk.png',
+    'section.png',
+  ]
+  writeJsonAtomic(jobFile, job)
+  const st = readJsonIfExists(path.join(dir, 'state.json')) || {
+    project_id: projectId,
+    constraints: { revitWrites: 0, frozenRoomsProtected: true },
+    rooms: [],
+    library: { patterns: [] },
+  }
+  const promotedRoom = {
+    ...(job.pendingConceptRoom || {
+      id: 'CONCEPT',
+      code: 'CONCEPT',
+      roomVersion: job.version,
+      sheetFile: job.sheetFile,
+    }),
+    views: [
+      { id: 'plan_l1', label: '2D Floor Plan' },
+      { id: 'render_01_front_golden', label: 'Front Golden Hour' },
+      { id: 'render_02_aerial', label: 'Aerial Approach' },
+      { id: 'render_03_interior_main', label: 'Great Room Interior' },
+      { id: 'render_04_front_dusk', label: 'Front Blue Hour Dusk' },
+      { id: 'section', label: 'Building Section' },
+    ],
+  }
+  const otherRooms = Array.isArray(st.rooms) ? st.rooms.filter((r) => r.id !== 'CONCEPT') : []
+  st.rooms = [promotedRoom, ...otherRooms]
+  st.defaultRoomId = st.defaultRoomId || 'CONCEPT'
+  writeJsonAtomic(path.join(dir, 'state.json'), st)
+  return job
+}
+
 export function seedStandinProject(projectId, opts = {}) {
   const dir = projDir(projectId)
+  if (fs.existsSync(path.join(dir, 'concept', 'jobs'))) {
+    fs.rmSync(path.join(dir, 'concept', 'jobs'), { recursive: true, force: true })
+  }
   fs.mkdirSync(dir, { recursive: true })
   if (opts.withCampfireConcept) {
     const raw = fs.existsSync(path.join(FIXTURES_DIR, 'campfire_concept.json')) ? fs.readFileSync(path.join(FIXTURES_DIR, 'campfire_concept.json'), 'utf8') : JSON.stringify(CAMPFIRE_FIXTURE, null, 2)
@@ -604,11 +667,35 @@ export function createStandinEngineServer(opts = {}) {
       return sendJson(res, 200, { schema: 'barnhaus-intent-drawing-contract/1', version: '1.1.0', stages: [], room_bindings: [], tool_upgrade_backlog: [], proven_discipline_engines: [] })
     }
     if (req.method === 'GET' && pathname === '/api/state') {
-      const st = readJsonIfExists(path.join(projDir(projectId), 'state.json')) || {
+      const dir = projDir(projectId)
+      const st = readJsonIfExists(path.join(dir, 'state.json')) || {
         project_id: projectId,
         constraints: { revitWrites: 0, frozenRoomsProtected: true },
         rooms: [],
         library: { patternCount: 0, roomSettingsFileCount: 0, totalSettingsKeys: 0, primitiveCount: 0, patterns: [], settingsByType: {}, primitives: [] },
+      }
+      const jobsDir = path.join(dir, 'concept', 'jobs')
+      if (fs.existsSync(jobsDir)) {
+        const activeJobs = fs
+          .readdirSync(jobsDir)
+          .filter((f) => f.endsWith('.json'))
+          .map((f) => readJsonIfExists(path.join(jobsDir, f)))
+          .filter((j) => j && (j.status === 'queued' || j.status === 'running'))
+          .sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0))
+        const newest = activeJobs[activeJobs.length - 1]
+        if (newest) {
+          st.activeConceptRenderJob = {
+            ok: true,
+            jobId: newest.jobId,
+            project_id: projectId,
+            version: newest.version,
+            sheetFile: newest.sheetFile,
+            sheetUpdatedAt: newest.createdAtMs || Date.now(),
+            status: newest.status,
+            renders: newest.renders || [],
+            error: null,
+          }
+        }
       }
       return sendJson(res, 200, st)
     }
@@ -758,23 +845,30 @@ export function createStandinEngineServer(opts = {}) {
           { id: 'massing_rear', label: '3D Massing (Approach)' },
         ],
       }
-      const otherRooms = (st.rooms || []).filter((r) => r.id !== 'CONCEPT')
-      st.rooms = [conceptRoomEntry, ...otherRooms]
-      st.defaultRoomId = st.defaultRoomId || 'CONCEPT'
-      writeJsonAtomic(path.join(dir, 'state.json'), st)
-
       let renderJobId = null
       if (body.renderLive) {
+        const policy = standinMakePolicies.get(projectId) || {}
         renderJobId = `job_${Date.now()}_${nextVerNum}`
         writeJsonAtomic(path.join(dir, 'concept', 'jobs', `${renderJobId}.json`), {
           jobId: renderJobId,
           projectId,
           version,
           sheetFile,
+          pendingConceptRoom: conceptRoomEntry,
+          shouldFail: Boolean(body.simulateRenderFail ?? policy.simulateRenderFail),
+          manualControl: Boolean(body.manualJobControl ?? policy.manualJobControl),
+          autoSettleMs: Number(policy.autoSettleMs ?? 500),
+          errorText: policy.errorText || 'Render worker failed.',
           createdAtMs: Date.now(),
           status: 'running',
-          renders: [],
+          renders: policy.initialRenders || [],
+          error: null,
         })
+      } else {
+        const otherRooms = (st.rooms || []).filter((r) => r.id !== 'CONCEPT')
+        st.rooms = [conceptRoomEntry, ...otherRooms]
+        st.defaultRoomId = st.defaultRoomId || 'CONCEPT'
+        writeJsonAtomic(path.join(dir, 'state.json'), st)
       }
 
       return sendJson(res, 200, {
@@ -797,38 +891,31 @@ export function createStandinEngineServer(opts = {}) {
       const jobFile = path.join(dir, 'concept', 'jobs', `${jobId}.json`)
       const job = readJsonIfExists(jobFile)
       if (!job) return sendJson(res, 404, { ok: false, code: 'job_not_found', error: 'Render job not found.' })
-      if (job.status === 'running' && Date.now() - (job.createdAtMs || 0) >= 500) {
-        job.status = 'done'
-        job.renders = ['render_01_front_golden.png', 'render_02_aerial.png', 'render_03_interior_main.png', 'render_04_front_dusk.png', 'section.png']
-        writeJsonAtomic(jobFile, job)
-        const st = readJsonIfExists(path.join(dir, 'state.json'))
-        if (st && Array.isArray(st.rooms)) {
-          st.rooms = st.rooms.map((r) =>
-            r.id === 'CONCEPT'
-              ? {
-                  ...r,
-                  views: [
-                    { id: 'plan_l1', label: '2D Floor Plan' },
-                    { id: 'render_01_front_golden', label: 'Front Golden Hour' },
-                    { id: 'render_02_aerial', label: 'Aerial Approach' },
-                    { id: 'render_03_interior_main', label: 'Great Room Interior' },
-                    { id: 'render_04_front_dusk', label: 'Front Blue Hour Dusk' },
-                    { id: 'section', label: 'Building Section' },
-                  ],
-                }
-              : r,
-          )
-          writeJsonAtomic(path.join(dir, 'state.json'), st)
-        }
+      if (
+        job.status === 'running' &&
+        !job.manualControl &&
+        Date.now() - (job.createdAtMs || 0) >= (job.autoSettleMs ?? 500)
+      ) {
+        finishStandinJob(projectId, jobId, job.shouldFail ? 'failed' : 'done', job.errorText)
+        const updated = readJsonIfExists(jobFile)
+        return sendJson(res, 200, {
+          ok: true,
+          jobId: updated.jobId,
+          status: updated.status,
+          version: updated.version,
+          sheetFile: updated.status === 'failed' ? null : updated.sheetFile,
+          renders: updated.renders || [],
+          error: updated.error || null,
+        })
       }
       return sendJson(res, 200, {
         ok: true,
         jobId: job.jobId,
         status: job.status,
         version: job.version,
-        sheetFile: job.sheetFile,
+        sheetFile: job.status === 'failed' ? null : job.sheetFile,
         renders: job.renders || [],
-        error: null,
+        error: job.error || null,
       })
     }
 
