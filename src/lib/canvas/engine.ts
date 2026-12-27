@@ -4,6 +4,8 @@
 // (INTENT-CANVAS-TAB-SCOPE.md §1) — every caller must handle the
 // offline case gracefully. Never import from client components.
 
+import { isDeveloperText, siteEditorMessage } from '@/lib/site-editor-messages'
+
 import type { CanvasPictureInput } from './types'
 
 const getEngineUrl = (): string => (process.env.CANVAS_ENGINE_URL || 'http://127.0.0.1:8787').replace(/\/+$/, '')
@@ -50,15 +52,24 @@ async function engineFetch<T>(
       } catch {
         if (text) message = text.slice(0, 200)
       }
+      if (path.startsWith('/api/site-editor') && isDeveloperText(message)) {
+        message = siteEditorMessage(code)
+      }
       return { ok: false, status: res.status, error: message, code }
     }
     return { ok: true, data: JSON.parse(text) as T }
   } catch (e) {
     const aborted = e instanceof Error && e.name === 'AbortError'
+    const code = aborted ? 'engine_timeout' : 'engine_unreachable'
     return {
       ok: false,
       status: 504,
-      error: aborted ? 'engine timeout' : 'engine unreachable',
+      error: path.startsWith('/api/site-editor')
+        ? siteEditorMessage(code)
+        : aborted
+          ? 'engine timeout'
+          : 'engine unreachable',
+      ...(path.startsWith('/api/site-editor') ? { code } : {}),
     }
   } finally {
     clearTimeout(timer)
