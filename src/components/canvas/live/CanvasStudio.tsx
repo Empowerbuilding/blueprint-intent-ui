@@ -51,7 +51,10 @@ import {
   ConceptStageSwitch,
   SYNTH_DRAFT_CONCEPT_ENTRY,
   nextConceptSheetStamp,
+  CONCEPT_MAKING_TEXT,
+  conceptLoadingStepText,
   type ConceptPackedInfo,
+  type ConceptRenderJobState,
 } from '@/components/canvas/bubbles/ConceptBubblesWorkspace'
 
 type Mode = 'shell' | 'rooms' | 'library' | '3stage' | 'contract'
@@ -519,6 +522,8 @@ export function CanvasStudio({
   const [lockBusy, setLockBusy] = useState(false)
   const [redrawing, setRedrawing] = useState(false)
   const [notice, setNotice] = useState<{ tone: 'green' | 'red' | 'amber'; text: string } | null>(null)
+  /* hallway1 D1': the state of the job that makes the concept and the renders. */
+  const [conceptJobState, setConceptJobState] = useState<ConceptRenderJobState>({ phase: 'idle' })
 
   // CAD vector overlay (contract v2), cached per room — null = fetch failed.
   // OFF by default: the sheet is the primary view; vectors are an opt-in tool
@@ -1522,6 +1527,7 @@ export function CanvasStudio({
               locked={roomLocked}
               hidden={conceptView !== 'bubbles'}
               onRenderJobNotice={(n) => setNotice(n)}
+              onRenderJobState={(st) => setConceptJobState(st)}
               onOpenSitePlan={
                 projectId
                   ? () => {
@@ -1685,7 +1691,48 @@ export function CanvasStudio({
               onLostPointerCapture={onPointerUp}
               onDragStart={(e) => e.preventDefault()}
             >
-              {activeRoom && activeRoom.sheetFile ? (
+              {/* ---- BEGIN hallway1 D1': loading state in the place of the result ---- */}
+              {isConceptStage && conceptJobState.phase === 'running' ? (
+                <div
+                  className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center"
+                  data-testid="concept-making-loading"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <span
+                    className="h-10 w-10 animate-spin rounded-full border-2 border-slate-600 border-t-gold"
+                    aria-hidden="true"
+                  />
+                  <p className="text-sm font-semibold text-slate-200">{CONCEPT_MAKING_TEXT}</p>
+                  {conceptLoadingStepText(conceptJobState) && (
+                    <p className="text-xs text-slate-400" data-testid="concept-making-step">
+                      {conceptLoadingStepText(conceptJobState)}
+                    </p>
+                  )}
+                </div>
+              ) : isConceptStage && conceptJobState.phase === 'failed' ? (
+                <div
+                  className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center"
+                  data-testid="concept-making-failed"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <p className="text-sm text-red-300" data-testid="concept-making-failed-line">
+                    {`Your concept did not finish — ${conceptJobState.error}`}
+                  </p>
+                  <button
+                    type="button"
+                    className="btn-primary-sm"
+                    data-testid="concept-making-retry"
+                    onClick={() => {
+                      setConceptJobState({ phase: 'idle' })
+                      setConceptViewOverride('bubbles')
+                    }}
+                  >
+                    Start it again
+                  </button>
+                </div>
+              ) : activeRoom && activeRoom.sheetFile ? (
                 <div
                   className="relative"
                   style={{

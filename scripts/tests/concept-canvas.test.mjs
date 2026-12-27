@@ -68,7 +68,7 @@ standInFor({
 const { POST: lockRoom } = await import('@/app/api/canvas/rooms/[id]/lock/route')
 const { default: ProjectCanvasPage } = await import('@/app/(app)/projects/[id]/canvas/page')
 const { CanvasStudio } = await import('@/components/canvas/live/CanvasStudio')
-const { ConceptBubblesWorkspace } = await import('@/components/canvas/bubbles/ConceptBubblesWorkspace')
+const { ConceptBubblesWorkspace, CONCEPT_MAKING_TEXT, conceptLoadingStepText } = await import('@/components/canvas/bubbles/ConceptBubblesWorkspace')
 const { canvasHasConceptRoom, ensureConceptRoomIfPresent, resetSiteEngineReachability } = await import('@/lib/site-room')
 const { writeCanvasPlace } = await import('@/lib/canvas/slim')
 const { renderToStaticMarkup } = await import('react-dom/server')
@@ -901,6 +901,147 @@ test('hallway1 D3 (CanvasStudio): ConceptBubblesWorkspace stays mounted when vie
     globalThis.sessionStorage = origSessionStorage
     globalThis.fetch = origFetch
   }
+})
+
+// hallway1 D1' (addendum, 26 Dec 5:00 PM): while the job runs, no sheet of that version stands in
+// the place of the result - a loading state does. After an error one line plus a way to start again.
+test("hallway1 D1' (CanvasStudio): the job's loading state replaces the sheet, and an error shows one line with a way to start again", async () => {
+  const memStore = new Map()
+  const fakeSessionStorage = {
+    getItem: (k) => (memStore.has(k) ? memStore.get(k) : null),
+    setItem: (k, v) => { memStore.set(k, String(v)) },
+    removeItem: (k) => { memStore.delete(k) },
+  }
+  writeCanvasPlace(fakeSessionStorage, 'p1', { mode: 'rooms', room: 'CONCEPT' })
+
+  const origWindow = globalThis.window
+  const origDocument = globalThis.document
+  const origSessionStorage = globalThis.sessionStorage
+  const origFetch = globalThis.fetch
+
+  const stamp = 1798320450000
+  const driver = { states: [], refs: [], effectDeps: [], pendingEffects: [], stateIdx: 0, refIdx: 0, effectIdx: 0 }
+  const renderStudio = (props) => {
+    driver.stateIdx = 0; driver.refIdx = 0; driver.effectIdx = 0; driver.pendingEffects = []
+    return CanvasStudio(props)
+  }
+  const cleanups = []
+  const flushEffects = () => {
+    for (const eff of driver.pendingEffects.splice(0)) {
+      const cleanup = eff.fn()
+      if (typeof cleanup === 'function') cleanups.push(cleanup)
+    }
+  }
+
+  globalThis.window = { location: { search: '', protocol: 'https:' }, addEventListener() {}, removeEventListener() {} }
+  globalThis.document = { cookie: '', addEventListener() {}, removeEventListener() {}, getElementById() { return null } }
+  globalThis.sessionStorage = fakeSessionStorage
+  globalThis.fetch = async (url) => {
+    const u = String(url)
+    if (u.startsWith('/api/canvas/state')) {
+      return new Response(
+        JSON.stringify({
+          project_id: 'p1',
+          defaultRoomId: 'CONCEPT',
+          rooms: [
+            {
+              id: 'CONCEPT',
+              room: 'CONCEPT',
+              name: 'House Concept & Massing',
+              level: 'All Levels',
+              engine: 'concept_canvas_pack/1',
+              roomVersion: 'v1',
+              status: 'pending',
+              sheetFile: 'prelock_p1_CONCEPT_sheet_v1.png',
+              sheetUpdatedAt: stamp,
+              editableSpec: {},
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )
+    }
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }
+  globalThis.__conceptHookDriver = driver
+
+  try {
+    const props = {
+      projectId: 'p1',
+      projectLabel: 'Hallway1 D1 Test',
+      knownRoomIds: ['CONCEPT'],
+      roomIdByCode: { CONCEPT: 'room-concept' },
+      drawRooms: [{ code: 'CONCEPT', name: 'House Concept & Massing', role: 'concept', needs_2d: true }],
+    }
+    renderStudio(props)
+    flushEffects()
+    await new Promise((r) => setTimeout(r, 20))
+
+    // Switch to the Concept Sheet place, where the result is shown.
+    let tree = renderStudio(props)
+    flushEffects()
+    let ws = findElements(tree, (el) => el.type === ConceptBubblesWorkspace)
+    eq(ws.length, 1, 'the bubbles workspace is mounted on the concept stage')
+    const toolbarSwitch = findElements(ws[0].props.headerToolbar, (el) => typeof el.props?.onSelectView === 'function')
+    if (toolbarSwitch.length) toolbarSwitch[0].props.onSelectView('sheet')
+
+    tree = renderStudio(props)
+    flushEffects()
+    ws = findElements(tree, (el) => el.type === ConceptBubblesWorkspace)
+    ok(typeof ws[0].props.onRenderJobState === 'function', "D1': the workspace is given onRenderJobState")
+
+    // The sheet is there before the job starts.
+    const imgsIdle = findElements(tree, (el) => el.type === 'img' && String(el.props?.src || '').includes('CONCEPT_sheet_v1.png'))
+    eq(imgsIdle.length, 1, 'the saved sheet is shown while no job runs')
+
+    // 1. The job starts: the loading state takes the place of the sheet.
+    ws[0].props.onRenderJobState({ phase: 'running', version: 'v2', status: 'rendering', readyCount: 2 })
+    const treeRunning = renderStudio(props)
+    flushEffects()
+    const loading = findElements(treeRunning, (el) => el.props?.['data-testid'] === 'concept-making-loading')
+    eq(loading.length, 1, "D1': the loading state stands in the place of the result while the job runs")
+    const loadingText = JSON.stringify(loading[0])
+    ok(loadingText.includes(CONCEPT_MAKING_TEXT), `D1': the words "${CONCEPT_MAKING_TEXT}" are shown`)
+    const step = findElements(treeRunning, (el) => el.props?.['data-testid'] === 'concept-making-step')
+    eq(step.length, 1, "D1': the step of the job is named when the status names one")
+    const imgsRunning = findElements(treeRunning, (el) => el.type === 'img' && String(el.props?.src || '').includes('CONCEPT_sheet_v1.png'))
+    eq(imgsRunning.length, 0, "D1': NO sheet of that version is shown while the job runs")
+
+    // 2. The job ends with an error: one line and a way to start again. No sheet.
+    ws[0].props.onRenderJobState({ phase: 'failed', version: 'v2', error: 'the render tool refused' })
+    const treeFailed = renderStudio(props)
+    flushEffects()
+    const failed = findElements(treeFailed, (el) => el.props?.['data-testid'] === 'concept-making-failed-line')
+    eq(failed.length, 1, "D1': after an error one line says it did not finish and why")
+    ok(JSON.stringify(failed[0]).includes('the render tool refused'), "D1': the line names why")
+    const retry = findElements(treeFailed, (el) => el.props?.['data-testid'] === 'concept-making-retry')
+    eq(retry.length, 1, "D1': after an error there is a way to start it again")
+    const imgsFailed = findElements(treeFailed, (el) => el.type === 'img' && String(el.props?.src || '').includes('CONCEPT_sheet_v1.png'))
+    eq(imgsFailed.length, 0, "D1': no sheet is shown as the result after an error")
+
+    // 3. The job ends well: the loading state goes and the sheet is back (D3).
+    ws[0].props.onRenderJobState({ phase: 'idle' })
+    const treeDone = renderStudio(props)
+    flushEffects()
+    eq(findElements(treeDone, (el) => el.props?.['data-testid'] === 'concept-making-loading').length, 0)
+    const imgsDone = findElements(treeDone, (el) => el.type === 'img' && String(el.props?.src || '').includes('CONCEPT_sheet_v1.png'))
+    eq(imgsDone.length, 1, 'the finished sheet takes the place of the loading state when the job ends')
+  } finally {
+    for (const fn of cleanups) { try { fn() } catch {} }
+    delete globalThis.__conceptHookDriver
+    globalThis.window = origWindow
+    globalThis.document = origDocument
+    globalThis.sessionStorage = origSessionStorage
+    globalThis.fetch = origFetch
+  }
+})
+
+// hallway1 D1': the step line, on its own.
+test("hallway1 D1' (helper): conceptLoadingStepText names the step only while the job runs", () => {
+  eq(conceptLoadingStepText({ phase: 'idle' }), null)
+  eq(conceptLoadingStepText({ phase: 'failed', version: 'v2', error: 'x' }), null)
+  eq(conceptLoadingStepText({ phase: 'running', version: 'v2', status: 'rendering', readyCount: 3 }), 'Concept v2 · rendering · 3/4 views ready')
+  eq(conceptLoadingStepText({ phase: 'running', version: 'v2', status: null, readyCount: 0 }), 'Concept v2')
 })
 
 await run()

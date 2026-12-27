@@ -80,6 +80,33 @@ export function formatConceptMakingNotice(
   return `Concept ${version} is still being made (${progress}) — waiting for renders & section…`
 }
 
+/* ---- BEGIN hallway1 D1': the concept render job state the sheet place listens to ---- */
+/**
+ * D1' of the addendum (Tony, 26 Dec 5:00 PM): while the job that makes the concept and the
+ * renders runs, the app shows NO sheet of that version in the place of the result — it shows a
+ * loading state there. When the job ends well the finished sheet takes its place (D3). When it
+ * ends with an error that place says in one line that it did not finish and why, with a way to
+ * start it again.
+ */
+export type ConceptRenderJobState =
+  | { phase: 'idle' }
+  | { phase: 'running'; version: string; status?: string | null; readyCount?: number }
+  | { phase: 'failed'; version: string; error: string }
+
+export const CONCEPT_MAKING_TEXT = 'Making your concept and the renders…'
+
+/** The one line under the moving symbol: the step of the job when the status names one. */
+export function conceptLoadingStepText(state: ConceptRenderJobState): string | null {
+  if (state.phase !== 'running') return null
+  const ready = typeof state.readyCount === 'number' && state.readyCount > 0
+    ? `${state.readyCount}/4 views ready`
+    : ''
+  const step = (state.status || '').trim()
+  const parts = [state.version ? `Concept ${state.version}` : '', step, ready].filter(Boolean)
+  return parts.length ? parts.join(' · ') : null
+}
+/* ---- END hallway1 D1' ---- */
+
 export interface PollConceptRenderJobOptions {
   projectId: string
   jobId: string
@@ -189,6 +216,8 @@ export interface ConceptBubblesWorkspaceProps {
   onConceptPacked?: (info: ConceptPackedInfo) => void
   onOpenSitePlan?: () => void
   onRenderJobNotice?: (notice: { tone: 'green' | 'amber' | 'red'; text: string } | null) => void
+  /* hallway1 D1': the sheet place subscribes to the job state to show its loading state. */
+  onRenderJobState?: (state: ConceptRenderJobState) => void
 }
 
 export function ConceptBubblesWorkspace({
@@ -199,6 +228,7 @@ export function ConceptBubblesWorkspace({
   onConceptPacked,
   onOpenSitePlan,
   onRenderJobNotice,
+  onRenderJobState,
 }: ConceptBubblesWorkspaceProps) {
   const [doc, setDoc] = useState<ConceptBubblesDocV1>(() => seedMichaelStarter())
   const [seededFrom, setSeededFrom] = useState<string | null>(null)
@@ -370,6 +400,7 @@ export function ConceptBubblesWorkspace({
           }
           setStatusNotice(notice)
           onRenderJobNotice?.(notice)
+          onRenderJobState?.({ phase: 'running', version, status, readyCount })
         },
         onDone: ({ version: doneVersion, sheetFile: doneSheetFile, sheetUpdatedAt: doneStamp, rendersCount }) => {
           const nextStamp = nextConceptSheetStamp(doneStamp, lastSheetStampRef.current)
@@ -382,6 +413,7 @@ export function ConceptBubblesWorkspace({
           }
           setStatusNotice(notice)
           onRenderJobNotice?.(notice)
+          onRenderJobState?.({ phase: 'idle' })
           onConceptPacked?.({
             version: doneVersion,
             sheetFile: doneSheetFile,
@@ -397,6 +429,7 @@ export function ConceptBubblesWorkspace({
           const notice = { tone: 'red' as const, text: errorText }
           setStatusNotice(notice)
           onRenderJobNotice?.(notice)
+          onRenderJobState?.({ phase: 'failed', version: failInfo.version, error: errorText })
           onConceptPacked?.({
             version: failInfo.version,
             sheetFile: failInfo.sheetFile,
@@ -414,10 +447,11 @@ export function ConceptBubblesWorkspace({
           }
           setStatusNotice(notice)
           onRenderJobNotice?.(notice)
+          onRenderJobState?.({ phase: 'idle' })
         },
       })
     },
-    [projectId, onConceptPacked, onRenderJobNotice],
+    [projectId, onConceptPacked, onRenderJobNotice, onRenderJobState],
   )
 
   const runMake = async (renderLive: boolean, supersedeApproved = false) => {
@@ -484,19 +518,26 @@ export function ConceptBubblesWorkspace({
         lastSheetStampRef.current,
       )
       lastSheetStampRef.current = p1Stamp
-      if (sFile) onConceptPacked?.({ version: ver, sheetFile: sFile, sheetUpdatedAt: p1Stamp })
-
       const jobId = data.renderJobId ?? data.render_job_id ?? null
-      if (renderLive && jobId) {
+      /* hallway1 D1': when the render job runs, the phase-1 sheet is NEVER handed to the sheet
+         place — the loading state stands there until the job ends. "Update Plan" (no renders)
+         keeps its sheet as its result, as today. */
+      const willRunRenderJob = Boolean(renderLive && jobId)
+      if (sFile && !willRunRenderJob) {
+        onConceptPacked?.({ version: ver, sheetFile: sFile, sheetUpdatedAt: p1Stamp })
+      }
+
+      if (willRunRenderJob) {
         setBusyAction('poll')
         setRenderJobStatus('running')
+        onRenderJobState?.({ phase: 'running', version: ver, status: 'running', readyCount: 0 })
         const notice = {
           tone: 'amber' as const,
           text: `Squared plan ${ver} packed (${nextChanges.length} room updates). ${formatConceptMakingNotice(ver, 'running', 0)}`,
         }
         setStatusNotice(notice)
         onRenderJobNotice?.(notice)
-        pollJob(jobId, MAX_RENDER_POLL_ATTEMPTS, { version: ver, sheetFile: sFile }, p1Stamp)
+        pollJob(jobId as string, MAX_RENDER_POLL_ATTEMPTS, { version: ver, sheetFile: sFile }, p1Stamp)
       } else {
         setBusyAction(null)
         onRenderJobNotice?.(null)
