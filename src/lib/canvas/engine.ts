@@ -28,9 +28,9 @@ export type EngineResult<T> =
 
 async function engineFetch<T>(
   path: string,
-  init: { method?: string; body?: unknown; timeoutMs?: number },
+  init: { method?: string; body?: unknown; timeoutMs?: number; extraHeaders?: Record<string, string> },
 ): Promise<EngineResult<T>> {
-  const { method = 'GET', body, timeoutMs = 8000 } = init
+  const { method = 'GET', body, timeoutMs = 8000, extraHeaders } = init
   const siteTimeoutKey = path.startsWith('/api/site-editor/repull')
     ? 'engine_timeout'
     : method === 'GET'
@@ -41,7 +41,10 @@ async function engineFetch<T>(
   try {
     const res = await fetch(`${getEngineUrl()}${path}`, {
       method,
-      headers: engineHeaders(body !== undefined ? { 'content-type': 'application/json' } : undefined),
+      headers: engineHeaders({
+        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+        ...(extraHeaders ?? {}),
+      }),
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: controller.signal,
       cache: 'no-store',
@@ -291,10 +294,12 @@ export async function engineSheet(
 /** GET /api/site-editor?project_id=<id> — bootstrap project lot, topo, house footprint & site_plan.json. */
 export function engineSiteEditorGet(
   projectId: string,
-  opts?: { timeoutMs?: number },
+  opts?: { timeoutMs?: number; projectName?: string },
 ): Promise<EngineResult<Record<string, unknown>>> {
+  const pname = opts?.projectName?.trim()
   return engineFetch<Record<string, unknown>>(withProject('/api/site-editor', projectId), {
     timeoutMs: opts?.timeoutMs ?? 15000,
+    ...(pname ? { extraHeaders: { 'x-project-name': encodeURIComponent(pname) } } : {}),
   })
 }
 
@@ -304,16 +309,20 @@ export function engineSiteEditorSave(
   body: {
     sitePlan: Record<string, unknown>
     requestedBy?: string
+    projectName?: string
   },
   opts?: { timeoutMs?: number },
 ): Promise<EngineResult<Record<string, unknown>>> {
+  const pname = body.projectName?.trim()
   return engineFetch<Record<string, unknown>>(withProject('/api/site-editor', projectId), {
     method: 'POST',
+    ...(pname ? { extraHeaders: { 'x-project-name': encodeURIComponent(pname) } } : {}),
     body: {
       project_id: projectId,
       sitePlan: body.sitePlan,
       site_plan: body.sitePlan,
       ...(body.requestedBy ? { requestedBy: body.requestedBy } : {}),
+      ...(pname ? { project_name: pname } : {}),
     },
     timeoutMs: opts?.timeoutMs ?? 55000,
   })

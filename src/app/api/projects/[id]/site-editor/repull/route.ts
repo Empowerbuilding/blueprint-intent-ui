@@ -99,12 +99,14 @@ export async function POST(
   }
 
   const formattedAddress = formatSiteAddress(candidateAddress)
+  const projectName = auth.project.name.trim()
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 45000)
   try {
     const headers: Record<string, string> = { 'content-type': 'application/json' }
     const secret = getEngineSecret()
     if (secret) headers['x-canvas-secret'] = secret
+    if (projectName) headers['x-project-name'] = encodeURIComponent(projectName)
 
     const res = await fetch(
       `${getEngineUrl()}/api/site-editor/repull?project_id=${encodeURIComponent(id)}`,
@@ -114,6 +116,7 @@ export async function POST(
         body: JSON.stringify({
           project_id: id,
           address: formattedAddress,
+          ...(projectName ? { project_name: projectName } : {}),
         }),
         signal: controller.signal,
         cache: 'no-store',

@@ -69,6 +69,8 @@ const reactWrapperSource = [
   '}',
 ].join('\n')
 
+const stubEngineUrl = pathToFileURL(path.resolve(here, '../test-support/stubs/canvas-engine.mjs')).href
+
 standInFor({
   react: moduleUrl(reactWrapperSource),
   'next/link': moduleUrl(
@@ -79,6 +81,13 @@ standInFor({
       "export function useRouter() { return { push() {}, replace() {}, refresh() {} } }",
       "export function usePathname() { return '/projects/p1/canvas' }",
     ].join('; '),
+  ),
+  '@/lib/canvas/engine': moduleUrl(
+    [
+      `export * from ${JSON.stringify(stubEngineUrl)}`,
+      'export function engineSiteEditorGet(projectId, opts) { return globalThis.__sd1RealEngine.engineSiteEditorGet(projectId, opts) }',
+      'export function engineSiteEditorSave(projectId, body, opts) { return globalThis.__sd1RealEngine.engineSiteEditorSave(projectId, body, opts) }',
+    ].join('\n'),
   ),
 })
 
@@ -450,6 +459,89 @@ test('2 (Change 3): bad_request sentence matches engine and open/save timeouts n
     }
   } finally {
     globalThis.fetch = origFetch
+  }
+})
+
+test('3 (Change 5): site-editor GET/PUT and repull POST send auth.project.name to the engine', async () => {
+  const pid = '22222222-3333-4444-8555-666666666666'
+  const uid = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+  const realName = 'Madison Hill — Creek Ranch'
+  const seed = emitSeed()
+  seed.intent_projects = [{ id: pid, name: realName, status: 'design', created_by: uid }]
+  const db = createFakeDb(seed)
+  db.state.user = { id: uid, email: 'homeowner@example.test' }
+  selectDb(db)
+
+  const seen = []
+  const origFetch = globalThis.fetch
+  try {
+    globalThis.fetch = async (url, init) => {
+      const headers = init?.headers ?? {}
+      const rawBody = typeof init?.body === 'string' ? JSON.parse(init.body) : null
+      seen.push({
+        url: String(url),
+        method: init?.method || 'GET',
+        headers,
+        body: rawBody,
+      })
+      return new Response(JSON.stringify({ ok: true, project_id: pid, version: 'v1', room: { id: 'SITE' } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }
+
+    const siteRoute = await import('@/app/api/projects/[id]/site-editor/route')
+    const repullRoute = await import('@/app/api/projects/[id]/site-editor/repull/route')
+
+    const getRes = await siteRoute.GET(new Request(`http://localhost/api/projects/${pid}/site-editor`), {
+      params: Promise.resolve({ id: pid }),
+    })
+    eq(getRes.status, 200, 'GET site-editor 200')
+    eq(seen.length, 1, 'GET forwarded once')
+    eq(
+      decodeURIComponent(seen[0].headers['x-project-name'] || ''),
+      realName,
+      'GET sends auth.project.name in x-project-name header',
+    )
+
+    const putRes = await siteRoute.PUT(
+      new Request(`http://localhost/api/projects/${pid}/site-editor`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sitePlan: { schema: 'site-plan-canvas/2' } }),
+      }),
+      { params: Promise.resolve({ id: pid }) },
+    )
+    eq(putRes.status, 200, 'PUT site-editor 200')
+    eq(seen.length, 2, 'PUT forwarded once')
+    eq(seen[1].body?.project_name, realName, 'PUT sends auth.project.name as project_name in body')
+    eq(
+      decodeURIComponent(seen[1].headers['x-project-name'] || ''),
+      realName,
+      'PUT sends auth.project.name in x-project-name header',
+    )
+
+    const repRes = await repullRoute.POST(
+      new Request(`http://localhost/api/projects/${pid}/site-editor/repull`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          address: { street: '742 Test Rd', city: 'Boerne', state: 'TX', zip: '78006' },
+        }),
+      }),
+      { params: Promise.resolve({ id: pid }) },
+    )
+    eq(repRes.status, 200, 'POST repull 200')
+    eq(seen.length, 3, 'POST repull forwarded once')
+    eq(seen[2].body?.project_name, realName, 'POST repull sends auth.project.name as project_name in body')
+    eq(
+      decodeURIComponent(seen[2].headers['x-project-name'] || ''),
+      realName,
+      'POST repull sends auth.project.name in x-project-name header',
+    )
+  } finally {
+    globalThis.fetch = origFetch
+    selectDb(null)
   }
 })
 
