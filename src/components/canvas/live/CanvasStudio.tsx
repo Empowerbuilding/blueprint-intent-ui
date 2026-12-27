@@ -50,11 +50,18 @@ import {
   ConceptBubblesWorkspace,
   ConceptStageSwitch,
   SYNTH_DRAFT_CONCEPT_ENTRY,
+  MAX_RENDER_POLL_ATTEMPTS,
+  RENDER_POLL_INTERVAL_MS,
+  RENDER_POLL_MIN_WAIT_MS,
+  pollConceptRenderJob,
+  formatConceptMakingNotice,
   nextConceptSheetStamp,
   CONCEPT_MAKING_TEXT,
   conceptLoadingStepText,
   type ConceptPackedInfo,
+  type ConceptRenderJobStartInfo,
   type ConceptRenderJobState,
+  type ConceptRenderJobPollHandle,
 } from '@/components/canvas/bubbles/ConceptBubblesWorkspace'
 
 type Mode = 'shell' | 'rooms' | 'library' | '3stage' | 'contract'
@@ -522,8 +529,14 @@ export function CanvasStudio({
   const [lockBusy, setLockBusy] = useState(false)
   const [redrawing, setRedrawing] = useState(false)
   const [notice, setNotice] = useState<{ tone: 'green' | 'red' | 'amber'; text: string } | null>(null)
-  /* hallway1 D1': the state of the job that makes the concept and the renders. */
+  /* hallway1 D1' & hallway1fix1 D3: the state and poller of the job that makes the concept and the renders,
+     kept at the CanvasStudio workspace level so stage/room switches and the site editor never stop polling. */
   const [conceptJobState, setConceptJobState] = useState<ConceptRenderJobState>({ phase: 'idle' })
+  const conceptPollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const conceptPollRunIdRef = useRef(0)
+  const studioUnmountedRef = useRef(false)
+  const lastConceptSheetStampRef = useRef(0)
+  const activeConceptPollRef = useRef<ConceptRenderJobPollHandle | null>(null)
 
   // CAD vector overlay (contract v2), cached per room — null = fetch failed.
   // OFF by default: the sheet is the primary view; vectors are an opt-in tool
@@ -732,6 +745,136 @@ export function CanvasStudio({
       : conceptViewOverride === 'bubbles' || !conceptHasSheet
         ? 'bubbles'
         : 'sheet'
+
+  const handleConceptPacked = useCallback(
+    (info: ConceptPackedInfo) => {
+      setState((prev) => applyConceptPackedToState(prev, info))
+      if (info?.phase2Done) {
+        setConceptViewOverride('sheet')
+      } else if (!info?.phase2Failed) {
+        setConceptViewOverride('bubbles')
+      }
+      void refresh()
+    },
+    [refresh],
+  )
+
+  useEffect(() => {
+    studioUnmountedRef.current = false
+    setConceptJobState({ phase: 'idle' })
+    return () => {
+      studioUnmountedRef.current = true
+      conceptPollRunIdRef.current += 1
+      activeConceptPollRef.current = null
+      if (conceptPollTimerRef.current) {
+        clearTimeout(conceptPollTimerRef.current)
+        conceptPollTimerRef.current = null
+      }
+    }
+  }, [projectId])
+
+  const startConceptRenderJobPoll = useCallback(
+    (startInfo: ConceptRenderJobStartInfo) => {
+      if (!projectId) return
+      if (conceptPollTimerRef.current) {
+        clearTimeout(conceptPollTimerRef.current)
+        conceptPollTimerRef.current = null
+      }
+      const myRunId = ++conceptPollRunIdRef.current
+      const p1Stamp = nextConceptSheetStamp(
+        startInfo.initialSheetUpdatedAt,
+        lastConceptSheetStampRef.current,
+      )
+      lastConceptSheetStampRef.current = p1Stamp
+      const startNotice = {
+        tone: 'amber' as const,
+        text: `Squared plan ${startInfo.version} packed (${startInfo.changesCount} room updates). ${formatConceptMakingNotice(startInfo.version, 'running', 0)}`,
+      }
+      setNotice(startNotice)
+      setConceptJobState({
+        phase: 'running',
+        version: startInfo.version,
+        status: 'running',
+        readyCount: 0,
+      })
+      activeConceptPollRef.current = pollConceptRenderJob({
+        projectId,
+        jobId: startInfo.jobId,
+        fallbackSheet: { version: startInfo.version, sheetFile: startInfo.draftSheetFile },
+        initialSheetUpdatedAt: p1Stamp,
+        maxAttempts: MAX_RENDER_POLL_ATTEMPTS,
+        minWaitMs: RENDER_POLL_MIN_WAIT_MS,
+        intervalMs: RENDER_POLL_INTERVAL_MS,
+        isCancelled: () => studioUnmountedRef.current || conceptPollRunIdRef.current !== myRunId,
+        scheduleNext: (fn, ms) => {
+          conceptPollTimerRef.current = setTimeout(fn, ms)
+        },
+        onProgress: ({ status, readyCount, version }) => {
+          setNotice({
+            tone: 'amber',
+            text: formatConceptMakingNotice(version, status, readyCount),
+          })
+          setConceptJobState({ phase: 'running', version, status, readyCount })
+        },
+        onDone: ({ version: doneVersion, sheetFile: doneSheetFile, sheetUpdatedAt: doneStamp, rendersCount }) => {
+          activeConceptPollRef.current = null
+          const nextStamp = nextConceptSheetStamp(doneStamp, lastConceptSheetStampRef.current)
+          lastConceptSheetStampRef.current = nextStamp
+          setNotice({
+            tone: 'green',
+            text: `Photorealistic renders & section finished (${rendersCount} views live on Concept Sheet).`,
+          })
+          setConceptJobState({ phase: 'idle' })
+          handleConceptPacked({
+            version: doneVersion,
+            sheetFile: doneSheetFile,
+            sheetUpdatedAt: nextStamp,
+            phase2Done: true,
+          })
+        },
+        onFailed: (errorText, failInfo) => {
+          activeConceptPollRef.current = null
+          const nextStamp = nextConceptSheetStamp(
+            failInfo.sheetUpdatedAt,
+            lastConceptSheetStampRef.current,
+          )
+          lastConceptSheetStampRef.current = nextStamp
+          setNotice({ tone: 'red', text: errorText })
+          setConceptJobState({ phase: 'failed', version: failInfo.version, error: errorText })
+          handleConceptPacked({
+            version: failInfo.version,
+            sheetFile: failInfo.sheetFile,
+            sheetUpdatedAt: nextStamp,
+            phase2Failed: true,
+            error: errorText,
+          })
+        },
+        onTimeout: () => {
+          activeConceptPollRef.current = null
+          setNotice({
+            tone: 'amber',
+            text: 'Concept is still being made after 30 minutes — check Concept Sheet shortly.',
+          })
+          setConceptJobState({ phase: 'idle' })
+        },
+      })
+    },
+    [projectId, handleConceptPacked],
+  )
+
+  const conceptStageVisible = mode === 'rooms' && isConceptStage && !(siteEditorOpen && projectId)
+  const prevConceptStageVisibleRef = useRef(conceptStageVisible)
+  useEffect(() => {
+    const becameVisible = !prevConceptStageVisibleRef.current && conceptStageVisible
+    prevConceptStageVisibleRef.current = conceptStageVisible
+    if (becameVisible && activeConceptPollRef.current) {
+      if (conceptPollTimerRef.current) {
+        clearTimeout(conceptPollTimerRef.current)
+        conceptPollTimerRef.current = null
+      }
+      activeConceptPollRef.current.poke()
+    }
+  }, [conceptStageVisible])
   // ---- END bubblesbuild1b & sitecard1 ----
   // and this tab remembers the open tab and room for its next visit
   const openRoomId = activeRoom?.id ?? null
@@ -1526,6 +1669,8 @@ export function CanvasStudio({
               projectId={projectId}
               locked={roomLocked}
               hidden={conceptView !== 'bubbles'}
+              renderJobState={conceptJobState}
+              onStartRenderJobPoll={startConceptRenderJobPoll}
               onRenderJobNotice={(n) => setNotice(n)}
               onRenderJobState={(st) => setConceptJobState(st)}
               onOpenSitePlan={
@@ -1536,15 +1681,7 @@ export function CanvasStudio({
                     }
                   : undefined
               }
-              onConceptPacked={(info) => {
-                setState((prev) => applyConceptPackedToState(prev, info))
-                if (info?.phase2Done) {
-                  setConceptViewOverride('sheet')
-                } else if (!info?.phase2Failed) {
-                  setConceptViewOverride('bubbles')
-                }
-                void refresh()
-              }}
+              onConceptPacked={handleConceptPacked}
               headerToolbar={
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="font-semibold text-slate-200">{activeRoom?.code || activeRoom?.id}</span>

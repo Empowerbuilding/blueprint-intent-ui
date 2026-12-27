@@ -68,7 +68,13 @@ standInFor({
 const { POST: lockRoom } = await import('@/app/api/canvas/rooms/[id]/lock/route')
 const { default: ProjectCanvasPage } = await import('@/app/(app)/projects/[id]/canvas/page')
 const { CanvasStudio } = await import('@/components/canvas/live/CanvasStudio')
-const { ConceptBubblesWorkspace, CONCEPT_MAKING_TEXT, conceptLoadingStepText } = await import('@/components/canvas/bubbles/ConceptBubblesWorkspace')
+const {
+  ConceptBubblesWorkspace,
+  ConceptStageSwitch,
+  CONCEPT_MAKING_TEXT,
+  conceptLoadingStepText,
+} = await import('@/components/canvas/bubbles/ConceptBubblesWorkspace')
+const { SiteEditorModal } = await import('@/components/canvas/site-editor/SiteEditorModal')
 const { canvasHasConceptRoom, ensureConceptRoomIfPresent, resetSiteEngineReachability } = await import('@/lib/site-room')
 const { writeCanvasPlace } = await import('@/lib/canvas/slim')
 const { renderToStaticMarkup } = await import('react-dom/server')
@@ -1042,6 +1048,372 @@ test("hallway1 D1' (helper): conceptLoadingStepText names the step only while th
   eq(conceptLoadingStepText({ phase: 'failed', version: 'v2', error: 'x' }), null)
   eq(conceptLoadingStepText({ phase: 'running', version: 'v2', status: 'rendering', readyCount: 3 }), 'Concept v2 · rendering · 3/4 views ready')
   eq(conceptLoadingStepText({ phase: 'running', version: 'v2', status: null, readyCount: 0 }), 'Concept v2')
+})
+
+const waitMs = (ms) => new Promise((r) => setTimeout(r, ms))
+
+function makeStudioSlotHarness({ projectId, initialRooms, handleFetch }) {
+  const memStore = new Map()
+  const fakeSessionStorage = {
+    getItem: (k) => (memStore.has(k) ? memStore.get(k) : null),
+    setItem: (k, v) => { memStore.set(k, String(v)) },
+    removeItem: (k) => { memStore.delete(k) },
+  }
+  writeCanvasPlace(fakeSessionStorage, projectId, { mode: 'rooms', room: 'CONCEPT' })
+
+  const origWindow = globalThis.window
+  const origDocument = globalThis.document
+  const origSessionStorage = globalThis.sessionStorage
+  const origFetch = globalThis.fetch
+
+  globalThis.window = { location: { search: '', protocol: 'https:' }, addEventListener() {}, removeEventListener() {} }
+  globalThis.document = { cookie: '', addEventListener() {}, removeEventListener() {}, getElementById() { return null } }
+  globalThis.sessionStorage = fakeSessionStorage
+
+  let serverRooms = structuredClone(initialRooms)
+  globalThis.fetch = async (url, init) => {
+    const u = String(url)
+    const custom = await handleFetch?.(u, init, {
+      getRooms: () => serverRooms,
+      setRooms: (r) => { serverRooms = r },
+    })
+    if (custom) return custom
+    if (u.startsWith('/api/canvas/state')) {
+      return new Response(
+        JSON.stringify({ project_id: projectId, defaultRoomId: 'CONCEPT', rooms: serverRooms }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )
+    }
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }
+
+  const slots = new Map()
+  const getSlot = (key) => {
+    if (!slots.has(key)) {
+      slots.set(key, {
+        states: [],
+        refs: [],
+        effectDeps: [],
+        cleanups: {},
+        pendingEffects: [],
+        stateIdx: 0,
+        refIdx: 0,
+        effectIdx: 0,
+      })
+    }
+    return slots.get(key)
+  }
+  const runWithSlot = (key, fn) => {
+    const slot = getSlot(key)
+    slot.stateIdx = 0
+    slot.refIdx = 0
+    slot.effectIdx = 0
+    slot.pendingEffects = []
+    const prev = globalThis.__conceptHookDriver
+    globalThis.__conceptHookDriver = slot
+    let out
+    try {
+      out = fn()
+    } finally {
+      globalThis.__conceptHookDriver = prev
+    }
+    for (const eff of slot.pendingEffects.splice(0)) {
+      if (typeof slot.cleanups[eff.idx] === 'function') {
+        try { slot.cleanups[eff.idx]() } catch {}
+      }
+      const cl = eff.fn()
+      slot.cleanups[eff.idx] = typeof cl === 'function' ? cl : undefined
+    }
+    return out
+  }
+  const unmountSlot = (key) => {
+    const slot = slots.get(key)
+    if (!slot) return false
+    for (const k of Object.keys(slot.cleanups)) {
+      if (typeof slot.cleanups[k] === 'function') {
+        try { slot.cleanups[k]() } catch {}
+      }
+    }
+    slots.delete(key)
+    return true
+  }
+
+  const props = {
+    projectId,
+    projectLabel: 'Concept Harness',
+    knownRoomIds: ['CONCEPT', '101'],
+    roomIdByCode: { CONCEPT: 'room-concept', '101': 'room-101' },
+    drawRooms: [
+      { code: 'CONCEPT', name: 'House Concept & Massing', role: 'concept', needs_2d: true },
+      { code: '101', name: 'Great Room', role: 'room', needs_2d: true },
+    ],
+  }
+
+  let unmountedBubblesCount = 0
+  const render = () => {
+    const studioTree = runWithSlot('studio', () => CanvasStudio(props))
+    const wsEls = findElements(studioTree, (el) => el.type === ConceptBubblesWorkspace)
+    let bubblesTree = null
+    if (wsEls.length > 0) {
+      bubblesTree = runWithSlot('bubbles', () => ConceptBubblesWorkspace(wsEls[0].props))
+    } else if (unmountSlot('bubbles')) {
+      unmountedBubblesCount += 1
+    }
+    return {
+      studioTree,
+      wsEl: wsEls[0] ?? null,
+      bubblesTree,
+      getUnmountedBubblesCount: () => unmountedBubblesCount,
+    }
+  }
+
+  const cleanupAll = () => {
+    for (const k of [...slots.keys()]) unmountSlot(k)
+    delete globalThis.__conceptHookDriver
+    globalThis.window = origWindow
+    globalThis.document = origDocument
+    globalThis.sessionStorage = origSessionStorage
+    globalThis.fetch = origFetch
+  }
+
+  return {
+    render,
+    cleanupAll,
+    getServerRooms: () => serverRooms,
+    setServerRooms: (r) => { serverRooms = r },
+  }
+}
+
+test('hallway1fix1 Change 1 Case (a): poller stays alive when user goes to another stage/room and comes back; finished sheet shows without reload', async () => {
+  let jobPolls = 0
+  let jobStatus = 'running'
+  const h = makeStudioSlotHarness({
+    projectId: 'pa',
+    initialRooms: [
+      {
+        id: 'CONCEPT',
+        room: 'CONCEPT',
+        name: 'House Concept & Massing',
+        level: 'All Levels',
+        engine: 'concept_canvas_pack/1',
+        roomVersion: 'v1',
+        status: 'pending',
+        sheetFile: 'prelock_pa_CONCEPT_sheet_v1.png',
+        sheetUpdatedAt: 1000,
+        editableSpec: {},
+      },
+      {
+        id: '101',
+        code: '101',
+        room: '101',
+        name: 'Great Room',
+        level: 'Level 1',
+        engine: 'room/1',
+        roomVersion: 'v1',
+        status: 'pending',
+        sheetFile: 'room_101.png',
+        sheetUpdatedAt: 1000,
+        editableSpec: {},
+      },
+    ],
+    handleFetch: async (u, init) => {
+      if (u.endsWith('/concept-bubbles/make') && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            version: 'v2',
+            sheetFile: 'prelock_pa_CONCEPT_sheet_v2.png',
+            sheetUpdatedAt: 2000,
+            renderJobId: 'job-a',
+            changes: [],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
+      }
+      if (u.endsWith('/concept-bubbles/job/job-a')) {
+        jobPolls += 1
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            status: jobStatus,
+            version: 'v2',
+            sheetFile: 'prelock_pa_CONCEPT_sheet_v2.png',
+            sheetUpdatedAt: 3000,
+            renders: jobStatus === 'done' ? ['a', 'b', 'c', 'd'] : ['a'],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
+      }
+      return null
+    },
+  })
+  try {
+    h.render()
+    await waitMs(25)
+    let snap = h.render()
+
+    const inspector = findElements(snap.bubblesTree, (el) => typeof el.props?.onMakeConceptAndRenders === 'function')[0]
+    ok(Boolean(inspector), 'found Make Concept & Renders handler')
+    inspector.props.onMakeConceptAndRenders()
+    await waitMs(25)
+    snap = h.render()
+
+    // Leave concept stage for room 101 (unmounts ConceptBubblesWorkspace)
+    const navBtn101 = findElements(snap.studioTree, (el) => el.type === 'button' && el.key === '101')[0]
+    ok(Boolean(navBtn101), 'found nav button for room 101')
+    navBtn101.props.onClick()
+    snap = h.render()
+    eq(snap.wsEl, null, 'ConceptBubblesWorkspace unmounted while away from concept stage')
+    eq(snap.getUnmountedBubblesCount(), 1)
+    const pollsAtLeave = jobPolls
+
+    // Prove the poller timer keeps ticking while the user is STILL on another stage/room
+    await waitMs(1560)
+    ok(jobPolls > pollsAtLeave, 'background poller ticked while user was still on room 101')
+
+    // Server finishes job-a while user is away
+    jobStatus = 'done'
+    h.setServerRooms([
+      {
+        id: 'CONCEPT',
+        room: 'CONCEPT',
+        name: 'House Concept & Massing',
+        level: 'All Levels',
+        engine: 'concept_canvas_pack/1',
+        roomVersion: 'v2',
+        status: 'pending',
+        sheetFile: 'prelock_pa_CONCEPT_sheet_v2.png',
+        sheetUpdatedAt: 3000,
+        editableSpec: {},
+      },
+      h.getServerRooms()[1],
+    ])
+
+    // User comes back to CONCEPT stage
+    const navBtnConcept = findElements(snap.studioTree, (el) => el.type === 'button' && el.key === 'CONCEPT')[0]
+    navBtnConcept.props.onClick()
+    snap = h.render()
+    await waitMs(40)
+    snap = h.render()
+
+    ok(jobPolls > pollsAtLeave, 'poller kept running and observed done status')
+    const loadingEls = findElements(snap.studioTree, (el) => el.props?.['data-testid'] === 'concept-making-loading')
+    eq(loadingEls.length, 0, 'loading state is not stuck')
+    const v2Imgs = findElements(
+      snap.studioTree,
+      (el) => el.type === 'img' && String(el.props?.src || '').includes('CONCEPT_sheet_v2.png'),
+    )
+    eq(v2Imgs.length, 1, 'finished v2 sheet shows without a reload')
+  } finally {
+    h.cleanupAll()
+  }
+})
+
+test('hallway1fix1 Change 1 Case (b): poller stays alive when user opens Site Editor and closes it; finished sheet shows without reload', async () => {
+  let jobPolls = 0
+  let jobStatus = 'running'
+  const h = makeStudioSlotHarness({
+    projectId: 'pb',
+    initialRooms: [
+      {
+        id: 'CONCEPT',
+        room: 'CONCEPT',
+        name: 'House Concept & Massing',
+        level: 'All Levels',
+        engine: 'concept_canvas_pack/1',
+        roomVersion: 'v1',
+        status: 'pending',
+        sheetFile: 'prelock_pb_CONCEPT_sheet_v1.png',
+        sheetUpdatedAt: 1000,
+        editableSpec: {},
+      },
+    ],
+    handleFetch: async (u, init) => {
+      if (u.endsWith('/concept-bubbles/make') && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            version: 'v2',
+            sheetFile: 'prelock_pb_CONCEPT_sheet_v2.png',
+            sheetUpdatedAt: 2000,
+            renderJobId: 'job-b',
+            changes: [],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
+      }
+      if (u.endsWith('/concept-bubbles/job/job-b')) {
+        jobPolls += 1
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            status: jobStatus,
+            version: 'v2',
+            sheetFile: 'prelock_pb_CONCEPT_sheet_v2.png',
+            sheetUpdatedAt: 3000,
+            renders: ['a', 'b', 'c', 'd'],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
+      }
+      return null
+    },
+  })
+  try {
+    h.render()
+    await waitMs(25)
+    let snap = h.render()
+    const inspector = findElements(snap.bubblesTree, (el) => typeof el.props?.onMakeConceptAndRenders === 'function')[0]
+    inspector.props.onMakeConceptAndRenders()
+    await waitMs(25)
+    snap = h.render()
+
+    // Open Site Editor while job-b runs
+    snap.wsEl.props.onOpenSitePlan()
+    snap = h.render()
+    const siteModals = findElements(snap.studioTree, (el) => el.type === SiteEditorModal)
+    eq(siteModals.length, 1, 'SiteEditorModal opened')
+    eq(snap.wsEl, null, 'ConceptBubblesWorkspace unmounted while SiteEditorModal is open')
+    const pollsAtSiteOpen = jobPolls
+
+    // Server finishes job-b; user closes SiteEditorModal and returns to CONCEPT
+    jobStatus = 'done'
+    h.setServerRooms([
+      {
+        id: 'CONCEPT',
+        room: 'CONCEPT',
+        name: 'House Concept & Massing',
+        level: 'All Levels',
+        engine: 'concept_canvas_pack/1',
+        roomVersion: 'v2',
+        status: 'pending',
+        sheetFile: 'prelock_pb_CONCEPT_sheet_v2.png',
+        sheetUpdatedAt: 3000,
+        editableSpec: {},
+      },
+    ])
+    siteModals[0].props.onClose()
+    snap = h.render()
+    const navBtnConcept = findElements(
+      snap.studioTree,
+      (el) => el.type === 'button' && String(el.key || '').includes('CONCEPT'),
+    )[0]
+    navBtnConcept.props.onClick()
+    snap = h.render()
+    await waitMs(40)
+    snap = h.render()
+
+    ok(jobPolls > pollsAtSiteOpen, 'poller stayed alive across SiteEditorModal open/close')
+    const loadingEls = findElements(snap.studioTree, (el) => el.props?.['data-testid'] === 'concept-making-loading')
+    eq(loadingEls.length, 0, 'loading state is not stuck after closing SiteEditorModal')
+    const v2Imgs = findElements(
+      snap.studioTree,
+      (el) => el.type === 'img' && String(el.props?.src || '').includes('CONCEPT_sheet_v2.png'),
+    )
+    eq(v2Imgs.length, 1, 'finished v2 sheet shows without a reload after closing SiteEditorModal')
+  } finally {
+    h.cleanupAll()
+  }
 })
 
 await run()
