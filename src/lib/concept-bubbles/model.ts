@@ -130,8 +130,12 @@ export function seedMichaelStarter(
 
   const bubbles: BubbleItem[] = []
 
+  const fdVec: [number, number] = directions.front_door ? cardinalUnitVec(directions.front_door) : [-v[0], -v[1]]
+  const fdParallelView = Math.abs(fdVec[0] * v[0] + fdVec[1] * v[1]) > 0.5
+
   if (basics.has_great_room) {
-    const [gx, gy] = at(11, -1)
+    const grV = storeysCount === 2 || fdParallelView ? 10 : 14
+    const [gx, gy] = at(grV, storeysCount === 1 ? -6 : -2)
     bubbles.push(
       makeBubble({
         id: 'b_great_room',
@@ -148,13 +152,16 @@ export function seedMichaelStarter(
   }
   if (directions.front_door && basics.bedrooms >= 3) {
     const fd = cardinalUnitVec(directions.front_door)
+    const fPos: [number, number] = fdParallelView
+      ? [origin[0] + 10 * fd[0] - 7 * wing[0], origin[1] + 10 * fd[1] - 7 * wing[1]]
+      : [origin[0] + 15 * fd[0] - 2 * v[0], origin[1] + 15 * fd[1] - 2 * v[1]]
     bubbles.push(
       makeBubble({
         id: 'b_foyer',
         name: 'Foyer',
         kind: 'foyer',
-        cx_ft: origin[0] + 11 * fd[0] - 2 * wing[0],
-        cy_ft: origin[1] + 11 * fd[1] - 2 * wing[1],
+        cx_ft: fPos[0],
+        cy_ft: fPos[1],
         area_sf: 60,
         placement_rank: 1,
       }),
@@ -162,9 +169,12 @@ export function seedMichaelStarter(
   }
 
   if (basics.parking_type !== 'none' && basics.parking_bays > 0) {
-    const garPos: [number, number] = parallel
-      ? [origin[0] + 26 * d[0] + 13 * wing[0], origin[1] + 26 * d[1] + 13 * wing[1]]
-      : [origin[0] + 30 * d[0] - 5 * v[0], origin[1] + 30 * d[1] - 5 * v[1]]
+    const garD = storeysCount === 1 ? (directions.front_door ? 27 : 24) : 26.5
+    const garW = storeysCount === 1 ? 11 : 6.5
+    const garPos: [number, number] =
+      parallel && basics.parking_bays <= 2 && directions.view !== 'W'
+        ? [origin[0] + garD * d[0] + garW * wing[0], origin[1] + garD * d[1] + garW * wing[1]]
+        : [origin[0] + 38 * d[0], origin[1] + 38 * d[1]]
     bubbles.push(
       makeBubble({
         id: 'b_garage',
@@ -182,7 +192,7 @@ export function seedMichaelStarter(
         placement_rank: 2,
       }),
     )
-    const [mx, my] = at(-10, 14)
+    const [mx, my] = at(-8.5, storeysCount === 1 ? 5 : 8)
     bubbles.push(
       makeBubble({
         id: 'b_mud_laundry',
@@ -197,7 +207,7 @@ export function seedMichaelStarter(
   }
 
   if (basics.has_kitchen) {
-    const [kx, ky] = at(0, 12)
+    const [kx, ky] = at(storeysCount === 1 ? -2 : -1, storeysCount === 1 ? 2 : 6)
     bubbles.push(
       makeBubble({
         id: 'b_kitchen',
@@ -210,22 +220,22 @@ export function seedMichaelStarter(
         placement_rank: 3,
       }),
     )
-    const [px, py] = at(-8, 6)
+    const [px, py] = at(-8.5, storeysCount === 1 ? 2.5 : 2)
     bubbles.push(
       makeBubble({ id: 'b_pantry', name: 'Pantry', kind: 'pantry', cx_ft: px, cy_ft: py, area_sf: 40, placement_rank: 3 }),
     )
   }
   if (basics.has_dining) {
-    const [dx, dy] = at(12, 13)
+    const [dx, dy] = at(13.5, storeysCount === 1 ? 2 : 7)
     bubbles.push(
       makeBubble({ id: 'b_dining', name: 'Dining', kind: 'dining', cx_ft: dx, cy_ft: dy, area_sf: 150, placement_rank: 3 }),
     )
   }
 
   if (basics.bedrooms >= 1) {
-    const [msx, msy] = at(11, -16)
-    const [mbx, mby] = at(-1, -18)
-    const [mcx, mcy] = at(-2, -9)
+    const [msx, msy] = at(-4, -15.5)
+    const [mbx, mby] = at(7, -15.5)
+    const [mcx, mcy] = at(14.5, -15.5)
     bubbles.push(
       makeBubble({ id: 'b_master_suite', name: 'Master Suite', kind: 'primary_bed', cx_ft: msx, cy_ft: msy, area_sf: 240, placement_rank: 4 }),
       makeBubble({ id: 'b_master_bath', name: 'Master Bath', kind: 'bath', cx_ft: mbx, cy_ft: mby, area_sf: 110, placement_rank: 4 }),
@@ -234,20 +244,20 @@ export function seedMichaelStarter(
   }
 
   if (storeysCount === 2) {
-    const [sx, sy] = at(0, 1)
+    const [sx, sy] = at(-3, 12)
     bubbles.push(
-      makeBubble({ id: 'b_stair_l1', name: 'Stair', kind: 'stair', storey: 'L1', cx_ft: sx, cy_ft: sy, area_sf: 45, stair_group_id: 'stair_main', placement_rank: 4 }),
-      makeBubble({ id: 'b_stair_l2', name: 'Stair', kind: 'stair', storey: 'L2', cx_ft: sx, cy_ft: sy, area_sf: 45, stair_group_id: 'stair_main', placement_rank: 4 }),
+      makeBubble({ id: 'b_stair_l1', name: 'Stair', kind: 'stair', storey: 'L1', cx_ft: sx, cy_ft: sy, area_sf: 48, stair_group_id: 'stair_main', placement_rank: 4 }),
+      makeBubble({ id: 'b_stair_l2', name: 'Stair', kind: 'stair', storey: 'L2', cx_ft: sx, cy_ft: sy, area_sf: 48, stair_group_id: 'stair_main', placement_rank: 4 }),
     )
   }
 
   const guestCount = Math.max(0, basics.bedrooms - 1)
-  const guestOffsetsV = [11, -1, -12, 22, -22]
+  const guestOffsetsV = storeysCount === 1 ? [13.5, -6, 4, 19, -13] : [10, -8, 1, 16, -14]
   for (let i = 0; i < guestCount; i++) {
     const idx = i + 2
-    const storey = storeysCount === 2 ? 'L2' : 'L1'
+    const storey = storeysCount === 2 && basics.bedrooms >= 2 ? 'L2' : 'L1'
     const alongV = guestOffsetsV[i % guestOffsetsV.length]
-    const alongWing = storeysCount === 2 ? (i % 2 === 0 ? 11 : -8) : 27 + Math.floor(i / 3) * 14
+    const alongWing = storeysCount === 1 ? 15.5 - 3.5 * Math.floor(i / 3) : 4 - 7 * Math.floor(i / 2)
     const [bx, by] = at(alongV, alongWing)
     bubbles.push(
       makeBubble({
@@ -265,13 +275,14 @@ export function seedMichaelStarter(
 
   const unplaced_baths: UnplacedBathItem[] = []
   const guestFullBaths = Math.max(0, basics.full_baths - (basics.bedrooms >= 1 ? 1 : 0))
+  const guestBathStorey = storeysCount === 2 && basics.bedrooms >= 2 ? 'L2' : 'L1'
   for (let i = 0; i < guestFullBaths; i++) {
     const num = i + 2
     unplaced_baths.push({
       id: `ub_bath_${num}`,
       name: `Bath ${num}`,
       kind: 'bath',
-      storey: storeysCount === 2 ? 'L2' : 'L1',
+      storey: guestBathStorey,
       area_sf: 60,
       notes: [],
     })
@@ -285,6 +296,33 @@ export function seedMichaelStarter(
       area_sf: 35,
       notes: [],
     })
+  }
+
+  const storeyList: Array<'L1' | 'L2'> = storeysCount === 2 ? ['L1', 'L2'] : ['L1']
+  for (const stId of storeyList) {
+    const hasBedOrBath =
+      bubbles.some((b) => b.storey === stId && (b.kind === 'bed' || b.kind === 'primary_bed' || b.kind === 'bath' || b.kind === 'half_bath')) ||
+      unplaced_baths.some((u) => u.storey === stId)
+    if (!hasBedOrBath) continue
+    const [hx, hy] =
+      storeysCount === 1
+        ? basics.bedrooms >= 2
+          ? at(3.5, 10)
+          : at(-4, -9)
+        : at(6, 12)
+    const hallSf = storeysCount === 1 ? (basics.bedrooms >= 2 ? 96 : 48) : 68
+    bubbles.push(
+      makeBubble({
+        id: `b_hall_${stId.toLowerCase()}`,
+        name: 'Hallway',
+        kind: 'hall',
+        storey: stId,
+        cx_ft: hx,
+        cy_ft: hy,
+        area_sf: hallSf,
+        placement_rank: 4,
+      }),
+    )
   }
 
   const patios: PatioOutlineItem[] = [
@@ -485,7 +523,7 @@ export function applyBasicsTap(doc: ConceptBubblesDocV1, patch: Partial<BubbleBa
 
   const hasMaster = bubbles.some((b) => b.kind === 'primary_bed')
   if (!hasMaster && basics.bedrooms >= 1) {
-    for (const ref of refStarter.bubbles.filter((b) => b.placement_rank === 4 && b.kind !== 'stair')) {
+    for (const ref of refStarter.bubbles.filter((b) => b.placement_rank === 4 && b.kind !== 'stair' && b.kind !== 'hall')) {
       bubbles.push(ref)
     }
   }
