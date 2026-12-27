@@ -46,7 +46,23 @@ import type { PlanRoom } from '@/lib/canvas/drawing-contract'
 import { SiteEditorModal } from '@/components/canvas/site-editor/SiteEditorModal'
 import type { SitePlanV2 } from '@/lib/site-editor/types'
 // bubblesbuild1b: Concept Layout Bubbles workspace & view switch
-import { ConceptBubblesWorkspace, ConceptStageSwitch, SYNTH_DRAFT_CONCEPT_ENTRY } from '@/components/canvas/bubbles/ConceptBubblesWorkspace'
+import {
+  ConceptBubblesWorkspace,
+  ConceptStageSwitch,
+  SYNTH_DRAFT_CONCEPT_ENTRY,
+  MAX_RENDER_POLL_ATTEMPTS,
+  RENDER_POLL_INTERVAL_MS,
+  RENDER_POLL_MIN_WAIT_MS,
+  pollConceptRenderJob,
+  formatConceptMakingNotice,
+  nextConceptSheetStamp,
+  CONCEPT_MAKING_TEXT,
+  conceptLoadingStepText,
+  type ConceptPackedInfo,
+  type ConceptRenderJobStartInfo,
+  type ConceptRenderJobState,
+  type ConceptRenderJobPollHandle,
+} from '@/components/canvas/bubbles/ConceptBubblesWorkspace'
 
 type Mode = 'shell' | 'rooms' | 'library' | '3stage' | 'contract'
 type InspectorTab = 'spec' | 'transcripts' | 'shell' | 'standards'
@@ -395,6 +411,63 @@ export function mergeSavedSiteRoom(
   }
 }
 
+export function applyConceptPackedToState(
+  prev: StudioStateV16 | null,
+  info: ConceptPackedInfo,
+  nowMs: number = Date.now(),
+): StudioStateV16 | null {
+  if (!prev || !info.sheetFile || info.phase2Failed) return prev
+  const idx = prev.rooms.findIndex((r) => isConceptSection(r.id))
+  const base: RoomCanvasEntry =
+    idx >= 0 ? prev.rooms[idx] : ({ ...SYNTH_DRAFT_CONCEPT_ENTRY } as RoomCanvasEntry)
+  const nextStamp = nextConceptSheetStamp(info.sheetUpdatedAt, base.sheetUpdatedAt, nowMs)
+  const updated: RoomCanvasEntry = {
+    ...base,
+    roomVersion: info.version || base.roomVersion,
+    sheetFile: info.sheetFile,
+    sheetUpdatedAt: nextStamp,
+  }
+  const nextRooms =
+    idx >= 0
+      ? prev.rooms.map((r, i) => (i === idx ? updated : r))
+      : [updated, ...prev.rooms]
+  return { ...prev, rooms: nextRooms }
+}
+
+interface ActiveConceptRenderJobWire {
+  jobId?: string
+  job_id?: string
+  version?: string
+  status?: string
+  renders?: unknown[]
+  sheetFile?: string | null
+  sheet_file?: string | null
+  sheetUpdatedAt?: number | null
+  sheet_updated_at?: number | null
+}
+
+export function mergeRefreshedConceptStamp(
+  prev: StudioStateV16 | null,
+  next: StudioStateV16,
+  sameProject: boolean,
+): StudioStateV16 {
+  if (!sameProject || !prev) return next
+  const prevConcept = prev.rooms.find((r) => isConceptSection(r.id))
+  if (!prevConcept || typeof prevConcept.sheetUpdatedAt !== 'number' || prevConcept.sheetUpdatedAt <= 0) {
+    return next
+  }
+  const idx = next.rooms.findIndex((r) => isConceptSection(r.id))
+  if (idx < 0) return next
+  const cur = next.rooms[idx]
+  if (cur.sheetFile !== prevConcept.sheetFile) return next
+  const curStamp = typeof cur.sheetUpdatedAt === 'number' ? cur.sheetUpdatedAt : 0
+  if (curStamp >= prevConcept.sheetUpdatedAt) return next
+  const rooms = next.rooms.map((r, i) =>
+    i === idx ? { ...r, sheetUpdatedAt: prevConcept.sheetUpdatedAt } : r,
+  )
+  return { ...next, rooms }
+}
+
 export function CanvasStudio({
   projectLabel,
   projectId,
@@ -468,6 +541,17 @@ export function CanvasStudio({
   const [lockBusy, setLockBusy] = useState(false)
   const [redrawing, setRedrawing] = useState(false)
   const [notice, setNotice] = useState<{ tone: 'green' | 'red' | 'amber'; text: string } | null>(null)
+  /* hallway1 D1' & hallway1fix1 D3: the state and poller of the job that makes the concept and the renders,
+     kept at the CanvasStudio workspace level so stage/room switches and the site editor never stop polling. */
+  const [conceptJobState, setConceptJobState] = useState<ConceptRenderJobState>({ phase: 'idle' })
+  const conceptJobPhaseRef = useRef<ConceptRenderJobState['phase']>('idle')
+  const conceptPollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const conceptPollRunIdRef = useRef(0)
+  const studioUnmountedRef = useRef(false)
+  const lastConceptSheetStampRef = useRef(0)
+  const activeConceptPollRef = useRef<ConceptRenderJobPollHandle | null>(null)
+  const activeConceptJobIdRef = useRef<string | null>(null)
+  const startConceptRenderJobPollRef = useRef<((info: ConceptRenderJobStartInfo) => void) | null>(null)
 
   // CAD vector overlay (contract v2), cached per room — null = fetch failed.
   // OFF by default: the sheet is the primary view; vectors are an opt-in tool
@@ -525,9 +609,27 @@ export function CanvasStudio({
       const scopeProject = projectId ?? null
       const sameProject = loadedProjectRef.current === scopeProject
       loadedProjectRef.current = scopeProject
-      setState(safe)
+      setState((prev) => mergeRefreshedConceptStamp(prev, safe, sameProject))
       setPhase('ready')
+      const rawJob = (raw as { activeConceptRenderJob?: ActiveConceptRenderJobWire | null } | null)
+        ?.activeConceptRenderJob
+      const rawJobId =
+        typeof (rawJob?.jobId ?? rawJob?.job_id) === 'string'
+          ? String(rawJob?.jobId ?? rawJob?.job_id).trim()
+          : ''
+      const rawJobStatus = typeof rawJob?.status === 'string' ? rawJob.status : ''
+      const hasActiveConceptJob =
+        Boolean(projectId) &&
+        Boolean(rawJobId) &&
+        (rawJobStatus === 'queued' || rawJobStatus === 'running')
       const roomIds = safe.rooms.map((r) => r.id)
+      if (
+        hasActiveConceptJob &&
+        !shellLanding &&
+        !roomIds.some((rid) => isConceptSection(rid))
+      ) {
+        roomIds.unshift(SYNTH_DRAFT_CONCEPT_ENTRY.id)
+      }
       if (projectId && !safe.rooms.some((r) => isSiteCanvasRoom(r))) {
         roomIds.push(SYNTH_DRAFT_SITE_ENTRY.id)
       }
@@ -540,6 +642,19 @@ export function CanvasStudio({
         if (cur) return safe.rooms[0]?.id ?? null
         return safe.defaultRoomId ?? safe.rooms[0]?.id ?? null
       })
+      if (hasActiveConceptJob && activeConceptJobIdRef.current !== rawJobId) {
+        startConceptRenderJobPollRef.current?.({
+          jobId: rawJobId,
+          version: typeof rawJob?.version === 'string' && rawJob.version ? rawJob.version : 'v1',
+          draftSheetFile: String(rawJob?.sheetFile ?? rawJob?.sheet_file ?? ''),
+          initialSheetUpdatedAt:
+            Number(rawJob?.sheetUpdatedAt ?? rawJob?.sheet_updated_at ?? 0) || 0,
+          changesCount: 0,
+          initialStatus: rawJobStatus,
+          initialReadyCount: Array.isArray(rawJob?.renders) ? rawJob.renders.length : 0,
+          resumedFromReload: true,
+        })
+      }
       if (hydratedFromDb) {
         setNotice({
           tone: 'amber',
@@ -606,14 +721,16 @@ export function CanvasStudio({
   const effectiveRooms = useMemo<RoomCanvasEntry[]>(() => {
     if (!state) return []
     const base =
-      state.rooms.length === 0 && !shellLanding
-        ? [SYNTH_DRAFT_CONCEPT_ENTRY as RoomCanvasEntry]
+      !state.rooms.some((r) => isConceptSection(r.id)) &&
+      !shellLanding &&
+      (state.rooms.length === 0 || conceptJobState.phase !== 'idle')
+        ? [SYNTH_DRAFT_CONCEPT_ENTRY as RoomCanvasEntry, ...state.rooms]
         : state.rooms
     if (projectId && !base.some((r) => isSiteCanvasRoom(r))) {
       return [...base, SYNTH_DRAFT_SITE_ENTRY]
     }
     return base
-  }, [state, shellLanding, projectId])
+  }, [state, shellLanding, projectId, conceptJobState.phase])
 
   useEffect(() => {
     if (!state) return
@@ -670,12 +787,162 @@ export function CanvasStudio({
   )
   const isConceptStage = Boolean(activeRoom && isConceptSection(activeRoom.id))
   const conceptHasSheet = Boolean(isConceptStage && hasDrawnRoomPage(activeRoom))
+  const conceptJobShowsInSheetPlace =
+    isConceptStage && (conceptJobState.phase === 'running' || conceptJobState.phase === 'failed')
+  const conceptCanShowSheetPlace = conceptHasSheet || conceptJobShowsInSheetPlace
   const conceptView: 'bubbles' | 'sheet' =
-    conceptViewOverride === 'sheet' && conceptHasSheet
+    conceptViewOverride === 'sheet' && conceptCanShowSheetPlace
       ? 'sheet'
-      : conceptViewOverride === 'bubbles' || !conceptHasSheet
+      : conceptViewOverride === 'bubbles' || !conceptCanShowSheetPlace
         ? 'bubbles'
         : 'sheet'
+
+  const applyConceptJobState = useCallback((next: ConceptRenderJobState) => {
+    const prevPhase = conceptJobPhaseRef.current
+    conceptJobPhaseRef.current = next.phase
+    setConceptJobState(next)
+    if (next.phase === 'running' && prevPhase !== 'running') {
+      setConceptViewOverride('sheet')
+    } else if (next.phase === 'failed') {
+      setConceptViewOverride('sheet')
+    }
+  }, [])
+
+  const handleConceptPacked = useCallback(
+    (info: ConceptPackedInfo) => {
+      if (info?.phase2Failed) {
+        setConceptViewOverride('sheet')
+        return
+      }
+      setState((prev) => applyConceptPackedToState(prev, info))
+      if (info?.phase2Done) {
+        setConceptViewOverride('sheet')
+      } else {
+        setConceptViewOverride('bubbles')
+      }
+      void refresh()
+    },
+    [refresh],
+  )
+
+  useEffect(() => {
+    studioUnmountedRef.current = false
+    conceptJobPhaseRef.current = 'idle'
+    activeConceptJobIdRef.current = null
+    setConceptJobState({ phase: 'idle' })
+    return () => {
+      studioUnmountedRef.current = true
+      conceptPollRunIdRef.current += 1
+      activeConceptPollRef.current = null
+      activeConceptJobIdRef.current = null
+      if (conceptPollTimerRef.current) {
+        clearTimeout(conceptPollTimerRef.current)
+        conceptPollTimerRef.current = null
+      }
+    }
+  }, [projectId])
+
+  const startConceptRenderJobPoll = useCallback(
+    (startInfo: ConceptRenderJobStartInfo) => {
+      if (!projectId) return
+      if (conceptPollTimerRef.current) {
+        clearTimeout(conceptPollTimerRef.current)
+        conceptPollTimerRef.current = null
+      }
+      activeConceptJobIdRef.current = startInfo.jobId
+      const myRunId = ++conceptPollRunIdRef.current
+      const p1Stamp = nextConceptSheetStamp(
+        startInfo.initialSheetUpdatedAt,
+        lastConceptSheetStampRef.current,
+      )
+      lastConceptSheetStampRef.current = p1Stamp
+      const initStatus = startInfo.initialStatus || 'running'
+      const initReady = startInfo.initialReadyCount ?? 0
+      const startNotice = {
+        tone: 'amber' as const,
+        text: startInfo.resumedFromReload
+          ? formatConceptMakingNotice(startInfo.version, initStatus, initReady)
+          : `Squared plan ${startInfo.version} packed (${startInfo.changesCount} room updates). ${formatConceptMakingNotice(startInfo.version, initStatus, initReady)}`,
+      }
+      setNotice(startNotice)
+      conceptJobPhaseRef.current = 'running'
+      setConceptJobState({
+        phase: 'running',
+        version: startInfo.version,
+        status: initStatus,
+        readyCount: initReady,
+      })
+      setConceptViewOverride('sheet')
+      activeConceptPollRef.current = pollConceptRenderJob({
+        projectId,
+        jobId: startInfo.jobId,
+        fallbackSheet: { version: startInfo.version, sheetFile: startInfo.draftSheetFile },
+        initialSheetUpdatedAt: p1Stamp,
+        maxAttempts: MAX_RENDER_POLL_ATTEMPTS,
+        minWaitMs: RENDER_POLL_MIN_WAIT_MS,
+        intervalMs: RENDER_POLL_INTERVAL_MS,
+        isCancelled: () => studioUnmountedRef.current || conceptPollRunIdRef.current !== myRunId,
+        scheduleNext: (fn, ms) => {
+          conceptPollTimerRef.current = setTimeout(fn, ms)
+        },
+        onProgress: ({ status, readyCount, version }) => {
+          setNotice({
+            tone: 'amber',
+            text: formatConceptMakingNotice(version, status, readyCount),
+          })
+          applyConceptJobState({ phase: 'running', version, status, readyCount })
+        },
+        onDone: ({ version: doneVersion, sheetFile: doneSheetFile, sheetUpdatedAt: doneStamp, rendersCount }) => {
+          activeConceptPollRef.current = null
+          activeConceptJobIdRef.current = null
+          const nextStamp = nextConceptSheetStamp(doneStamp, lastConceptSheetStampRef.current)
+          lastConceptSheetStampRef.current = nextStamp
+          setNotice({
+            tone: 'green',
+            text: `Photorealistic renders & section finished (${rendersCount} views live on Concept Sheet).`,
+          })
+          applyConceptJobState({ phase: 'idle' })
+          handleConceptPacked({
+            version: doneVersion,
+            sheetFile: doneSheetFile,
+            sheetUpdatedAt: nextStamp,
+            phase2Done: true,
+          })
+        },
+        onFailed: (errorText, failInfo) => {
+          activeConceptPollRef.current = null
+          activeConceptJobIdRef.current = null
+          setNotice({ tone: 'red', text: errorText })
+          applyConceptJobState({ phase: 'failed', version: failInfo.version, error: errorText })
+        },
+        onTimeout: () => {
+          activeConceptPollRef.current = null
+          activeConceptJobIdRef.current = null
+          setNotice({
+            tone: 'amber',
+            text: 'Concept is still being made after 30 minutes — check Concept Sheet shortly.',
+          })
+          applyConceptJobState({ phase: 'idle' })
+        },
+      })
+    },
+    [projectId, applyConceptJobState, handleConceptPacked],
+  )
+  startConceptRenderJobPollRef.current = startConceptRenderJobPoll
+
+  const conceptStageVisible = mode === 'rooms' && isConceptStage && !(siteEditorOpen && projectId)
+  const prevConceptStageVisibleRef = useRef(conceptStageVisible)
+  useEffect(() => {
+    const becameVisible = !prevConceptStageVisibleRef.current && conceptStageVisible
+    prevConceptStageVisibleRef.current = conceptStageVisible
+    if (becameVisible && activeConceptPollRef.current) {
+      if (conceptPollTimerRef.current) {
+        clearTimeout(conceptPollTimerRef.current)
+        conceptPollTimerRef.current = null
+      }
+      activeConceptPollRef.current.poke()
+    }
+  }, [conceptStageVisible])
   // ---- END bubblesbuild1b & sitecard1 ----
   // and this tab remembers the open tab and room for its next visit
   const openRoomId = activeRoom?.id ?? null
@@ -1455,7 +1722,7 @@ export function CanvasStudio({
             ))}
           </nav>
 
-          {/* ---- BEGIN bubblesbuild1b & sitecard1: Site Editor | Layout Bubbles | Sheet stage branch ---- */}
+          {/* ---- BEGIN bubblesbuild1b & sitecard1 & hallway1: Site Editor | Layout Bubbles | Sheet stage branch ---- */}
           {siteEditorOpen && projectId ? (
             <SiteEditorModal
               projectId={projectId}
@@ -1465,10 +1732,15 @@ export function CanvasStudio({
               onClose={() => setSiteEditorOpen(false)}
               onSaved={handleSiteEditorSaved}
             />
-          ) : isConceptStage && conceptView === 'bubbles' ? (
+          ) : isConceptStage ? (
             <ConceptBubblesWorkspace
               projectId={projectId}
               locked={roomLocked}
+              hidden={conceptView !== 'bubbles'}
+              renderJobState={conceptJobState}
+              onStartRenderJobPoll={startConceptRenderJobPoll}
+              onRenderJobNotice={(n) => setNotice(n)}
+              onRenderJobState={applyConceptJobState}
               onOpenSitePlan={
                 projectId
                   ? () => {
@@ -1477,17 +1749,14 @@ export function CanvasStudio({
                     }
                   : undefined
               }
-              onConceptPacked={(info) => {
-                setConceptViewOverride(info?.phase2Done ? 'sheet' : 'bubbles')
-                void refresh()
-              }}
+              onConceptPacked={handleConceptPacked}
               headerToolbar={
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="font-semibold text-slate-200">{activeRoom?.code || activeRoom?.id}</span>
                   <span className="text-slate-400 truncate flex-1 min-w-0">{activeRoom?.name}</span>
                   <ConceptStageSwitch
                     activeView="bubbles"
-                    hasSheet={conceptHasSheet}
+                    hasSheet={conceptCanShowSheetPlace}
                     onSelectView={(v) => setConceptViewOverride(v)}
                   />
                   {activeRoom?.roomVersion && <Pill tone="outline">{activeRoom.roomVersion}</Pill>}
@@ -1499,7 +1768,10 @@ export function CanvasStudio({
                 </div>
               }
             />
-          ) : (
+          ) : null}
+          {/* hallway1 D1'/D3: the bubbles workspace stays mounted for the whole concept stage so its
+              render-job poller keeps running while the sheet view shows the loading state. */}
+          {!(siteEditorOpen && projectId) && (!isConceptStage || conceptView !== 'bubbles') && (
           <>
           {/* ---- END bubblesbuild1b (sheet branch below) ---- */}
           {/* center: stage — full-bleed, sheet dominates */}
@@ -1510,7 +1782,7 @@ export function CanvasStudio({
               {isConceptStage && (
                 <ConceptStageSwitch
                   activeView="sheet"
-                  hasSheet={conceptHasSheet}
+                  hasSheet={conceptCanShowSheetPlace}
                   onSelectView={(v) => setConceptViewOverride(v)}
                 />
               )}
@@ -1624,7 +1896,48 @@ export function CanvasStudio({
               onLostPointerCapture={onPointerUp}
               onDragStart={(e) => e.preventDefault()}
             >
-              {activeRoom && activeRoom.sheetFile ? (
+              {/* ---- BEGIN hallway1 D1': loading state in the place of the result ---- */}
+              {isConceptStage && conceptJobState.phase === 'running' ? (
+                <div
+                  className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center"
+                  data-testid="concept-making-loading"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <span
+                    className="h-10 w-10 animate-spin rounded-full border-2 border-slate-600 border-t-gold"
+                    aria-hidden="true"
+                  />
+                  <p className="text-sm font-semibold text-slate-200">{CONCEPT_MAKING_TEXT}</p>
+                  {conceptLoadingStepText(conceptJobState) && (
+                    <p className="text-xs text-slate-400" data-testid="concept-making-step">
+                      {conceptLoadingStepText(conceptJobState)}
+                    </p>
+                  )}
+                </div>
+              ) : isConceptStage && conceptJobState.phase === 'failed' ? (
+                <div
+                  className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center"
+                  data-testid="concept-making-failed"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <p className="text-sm text-red-300" data-testid="concept-making-failed-line">
+                    {`Your concept did not finish — ${conceptJobState.error}`}
+                  </p>
+                  <button
+                    type="button"
+                    className="btn-primary-sm"
+                    data-testid="concept-making-retry"
+                    onClick={() => {
+                      applyConceptJobState({ phase: 'idle' })
+                      setConceptViewOverride('bubbles')
+                    }}
+                  >
+                    Start it again
+                  </button>
+                </div>
+              ) : activeRoom && activeRoom.sheetFile ? (
                 <div
                   className="relative"
                   style={{

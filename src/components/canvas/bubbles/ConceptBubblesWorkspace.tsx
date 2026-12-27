@@ -40,8 +40,35 @@ export interface RenderJobPollPayload {
   version?: string
   sheetFile?: string
   sheet_file?: string
+  sheetUpdatedAt?: number
+  sheet_updated_at?: number
   renders?: string[]
   error?: string
+}
+
+export interface ConceptPackedInfo {
+  version: string
+  sheetFile: string
+  sheetUpdatedAt?: number
+  phase2Done?: boolean
+  phase2Failed?: boolean
+  error?: string
+}
+
+export function nextConceptSheetStamp(
+  reportedStamp?: number | null,
+  prevStamp?: number | null,
+  nowMs: number = Date.now(),
+): number {
+  const raw =
+    typeof reportedStamp === 'number' && Number.isFinite(reportedStamp) && reportedStamp > 0
+      ? Math.trunc(reportedStamp)
+      : Math.max(1, Math.trunc(nowMs))
+  const prev =
+    typeof prevStamp === 'number' && Number.isFinite(prevStamp) && prevStamp > 0
+      ? Math.trunc(prevStamp)
+      : 0
+  return raw > prev ? raw : prev + 1
 }
 
 export function formatConceptMakingNotice(
@@ -53,10 +80,38 @@ export function formatConceptMakingNotice(
   return `Concept ${version} is still being made (${progress}) — waiting for renders & section…`
 }
 
+/* ---- BEGIN hallway1 D1': the concept render job state the sheet place listens to ---- */
+/**
+ * D1' of the addendum (Tony, 26 Dec 5:00 PM): while the job that makes the concept and the
+ * renders runs, the app shows NO sheet of that version in the place of the result — it shows a
+ * loading state there. When the job ends well the finished sheet takes its place (D3). When it
+ * ends with an error that place says in one line that it did not finish and why, with a way to
+ * start it again.
+ */
+export type ConceptRenderJobState =
+  | { phase: 'idle' }
+  | { phase: 'running'; version: string; status?: string | null; readyCount?: number }
+  | { phase: 'failed'; version: string; error: string }
+
+export const CONCEPT_MAKING_TEXT = 'Making your concept and the renders…'
+
+/** The one line under the moving symbol: the step of the job when the status names one. */
+export function conceptLoadingStepText(state: ConceptRenderJobState): string | null {
+  if (state.phase !== 'running') return null
+  const ready = typeof state.readyCount === 'number' && state.readyCount > 0
+    ? `${state.readyCount}/4 views ready`
+    : ''
+  const step = (state.status || '').trim()
+  const parts = [state.version ? `Concept ${state.version}` : '', step, ready].filter(Boolean)
+  return parts.length ? parts.join(' · ') : null
+}
+/* ---- END hallway1 D1' ---- */
+
 export interface PollConceptRenderJobOptions {
   projectId: string
   jobId: string
   fallbackSheet?: { version: string; sheetFile: string }
+  initialSheetUpdatedAt?: number
   maxAttempts?: number
   minWaitMs?: number
   intervalMs?: number
@@ -65,12 +120,27 @@ export interface PollConceptRenderJobOptions {
   now?: () => number
   scheduleNext?: (fn: () => void, ms: number) => void
   onProgress?: (info: { status: string; readyCount: number; version: string }) => void
-  onDone?: (info: { version: string; sheetFile: string; rendersCount: number }) => void
-  onFailed?: (errorText: string) => void
+  onDone?: (info: { version: string; sheetFile: string; sheetUpdatedAt: number; rendersCount: number }) => void
+  onFailed?: (errorText: string, info: { version: string; sheetFile: string; sheetUpdatedAt: number }) => void
   onTimeout?: () => void
 }
 
-export function pollConceptRenderJob(opts: PollConceptRenderJobOptions): void {
+export interface ConceptRenderJobStartInfo {
+  jobId: string
+  version: string
+  draftSheetFile: string
+  initialSheetUpdatedAt: number
+  changesCount: number
+  initialStatus?: string
+  initialReadyCount?: number
+  resumedFromReload?: boolean
+}
+
+export interface ConceptRenderJobPollHandle {
+  poke: () => void
+}
+
+export function pollConceptRenderJob(opts: PollConceptRenderJobOptions): ConceptRenderJobPollHandle {
   const maxAttempts = opts.maxAttempts ?? MAX_RENDER_POLL_ATTEMPTS
   const minWaitMs = opts.minWaitMs ?? RENDER_POLL_MIN_WAIT_MS
   const intervalMs = opts.intervalMs ?? RENDER_POLL_INTERVAL_MS
@@ -89,67 +159,114 @@ export function pollConceptRenderJob(opts: PollConceptRenderJobOptions): void {
       setTimeout(fn, ms)
     })
 
+  let latestAttempts = 0
+  let inFlight = false
+  let settled = false
+
   async function tick(attemptsUsed: number) {
-    if (opts.isCancelled?.()) return
+    latestAttempts = attemptsUsed
+    if (settled || opts.isCancelled?.()) return
     if (!opts.projectId) {
+      settled = true
       opts.onTimeout?.()
       return
     }
     if (attemptsUsed >= maxAttempts && now() >= deadline) {
+      settled = true
       opts.onTimeout?.()
       return
     }
+    inFlight = true
     try {
       const data = await fetchJob(url)
-      if (opts.isCancelled?.()) return
+      if (settled || opts.isCancelled?.()) return
       const curStatus = data.status || 'running'
       const curVer = data.version || opts.fallbackSheet?.version || 'v1'
       const readyCount = Array.isArray(data.renders) ? data.renders.length : 0
+      const rawStamp = data.sheetUpdatedAt ?? data.sheet_updated_at
       if (curStatus === 'done') {
+        settled = true
         const doneSheetFile =
           data.sheetFile ||
           data.sheet_file ||
           opts.fallbackSheet?.sheetFile ||
           `prelock_${opts.projectId}_CONCEPT_sheet_${curVer}.png`
-        opts.onDone?.({ version: curVer, sheetFile: doneSheetFile, rendersCount: readyCount })
+        const doneStamp = nextConceptSheetStamp(rawStamp, opts.initialSheetUpdatedAt, now())
+        opts.onDone?.({
+          version: curVer,
+          sheetFile: doneSheetFile,
+          sheetUpdatedAt: doneStamp,
+          rendersCount: readyCount,
+        })
         return
       }
       if (curStatus === 'failed') {
-        opts.onFailed?.(data.error || 'Render job failed.')
+        settled = true
+        const failedSheetFile =
+          data.sheetFile ||
+          data.sheet_file ||
+          opts.fallbackSheet?.sheetFile ||
+          `prelock_${opts.projectId}_CONCEPT_sheet_${curVer}.png`
+        const failedStamp = nextConceptSheetStamp(rawStamp, opts.initialSheetUpdatedAt, now())
+        opts.onFailed?.(data.error || 'Render job failed.', {
+          version: curVer,
+          sheetFile: failedSheetFile,
+          sheetUpdatedAt: failedStamp,
+        })
         return
       }
       opts.onProgress?.({ status: curStatus, readyCount, version: curVer })
     } catch {
-      if (opts.isCancelled?.()) return
+      if (settled || opts.isCancelled?.()) return
       opts.onProgress?.({
         status: 'running',
         readyCount: 0,
         version: opts.fallbackSheet?.version || 'v1',
       })
+    } finally {
+      inFlight = false
     }
-    if (opts.isCancelled?.()) return
+    if (settled || opts.isCancelled?.()) return
     scheduleNext(() => {
       void tick(attemptsUsed + 1)
     }, intervalMs)
   }
 
   void tick(0)
+  return {
+    poke: () => {
+      if (settled || inFlight || opts.isCancelled?.()) return
+      void tick(latestAttempts + 1)
+    },
+  }
 }
 
 export interface ConceptBubblesWorkspaceProps {
   projectId?: string
   locked?: boolean
+  hidden?: boolean
   headerToolbar?: React.ReactNode
-  onConceptPacked?: (info: { version: string; sheetFile: string; phase2Done?: boolean }) => void
+  onConceptPacked?: (info: ConceptPackedInfo) => void
   onOpenSitePlan?: () => void
+  onRenderJobNotice?: (notice: { tone: 'green' | 'amber' | 'red'; text: string } | null) => void
+  /* hallway1 D1': the sheet place subscribes to the job state to show its loading state. */
+  onRenderJobState?: (state: ConceptRenderJobState) => void
+  /* hallway1fix1 D3: workspace-level poller owned by CanvasStudio so stage/site-editor switches never stop polling. */
+  renderJobState?: ConceptRenderJobState
+  onStartRenderJobPoll?: (info: ConceptRenderJobStartInfo) => void
 }
 
 export function ConceptBubblesWorkspace({
   projectId,
   locked = false,
+  hidden = false,
   headerToolbar,
   onConceptPacked,
   onOpenSitePlan,
+  onRenderJobNotice,
+  onRenderJobState,
+  renderJobState,
+  onStartRenderJobPoll,
 }: ConceptBubblesWorkspaceProps) {
   const [doc, setDoc] = useState<ConceptBubblesDocV1>(() => seedMichaelStarter())
   const [seededFrom, setSeededFrom] = useState<string | null>(null)
@@ -171,6 +288,7 @@ export function ConceptBubblesWorkspace({
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const unmountedRef = useRef(false)
   const pollRunIdRef = useRef(0)
+  const lastSheetStampRef = useRef(0)
 
   const updateDocFromUser = useCallback((next: ConceptBubblesDocV1) => {
     userEditedRef.current = true
@@ -287,7 +405,12 @@ export function ConceptBubblesWorkspace({
   }
 
   const pollJob = useCallback(
-    (jobId: string, initialAttempts: number, fallbackSheet?: { version: string; sheetFile: string }) => {
+    (
+      jobId: string,
+      initialAttempts: number,
+      fallbackSheet?: { version: string; sheetFile: string },
+      initialSheetUpdatedAt?: number,
+    ) => {
       if (!projectId) {
         setBusyAction(null)
         setRenderJobStatus(null)
@@ -299,6 +422,7 @@ export function ConceptBubblesWorkspace({
         projectId,
         jobId,
         fallbackSheet,
+        initialSheetUpdatedAt: initialSheetUpdatedAt ?? lastSheetStampRef.current,
         maxAttempts: initialAttempts,
         minWaitMs: RENDER_POLL_MIN_WAIT_MS,
         intervalMs: RENDER_POLL_INTERVAL_MS,
@@ -308,36 +432,55 @@ export function ConceptBubblesWorkspace({
         },
         onProgress: ({ status, readyCount, version }) => {
           setRenderJobStatus(status)
-          setStatusNotice({
-            tone: 'amber',
+          const notice = {
+            tone: 'amber' as const,
             text: formatConceptMakingNotice(version, status, readyCount),
-          })
+          }
+          setStatusNotice(notice)
+          onRenderJobNotice?.(notice)
+          onRenderJobState?.({ phase: 'running', version, status, readyCount })
         },
-        onDone: ({ version: doneVersion, sheetFile: doneSheetFile, rendersCount }) => {
+        onDone: ({ version: doneVersion, sheetFile: doneSheetFile, sheetUpdatedAt: doneStamp, rendersCount }) => {
+          const nextStamp = nextConceptSheetStamp(doneStamp, lastSheetStampRef.current)
+          lastSheetStampRef.current = nextStamp
           setBusyAction(null)
           setRenderJobStatus(null)
-          setStatusNotice({
-            tone: 'green',
+          const notice = {
+            tone: 'green' as const,
             text: `Photorealistic renders & section finished (${rendersCount} views live on Concept Sheet).`,
+          }
+          setStatusNotice(notice)
+          onRenderJobNotice?.(notice)
+          onRenderJobState?.({ phase: 'idle' })
+          onConceptPacked?.({
+            version: doneVersion,
+            sheetFile: doneSheetFile,
+            sheetUpdatedAt: nextStamp,
+            phase2Done: true,
           })
-          onConceptPacked?.({ version: doneVersion, sheetFile: doneSheetFile, phase2Done: true })
         },
-        onFailed: (errorText) => {
+        onFailed: (errorText, failInfo) => {
           setBusyAction(null)
           setRenderJobStatus(null)
-          setStatusNotice({ tone: 'red', text: errorText })
+          const notice = { tone: 'red' as const, text: errorText }
+          setStatusNotice(notice)
+          onRenderJobNotice?.(notice)
+          onRenderJobState?.({ phase: 'failed', version: failInfo.version, error: errorText })
         },
         onTimeout: () => {
           setBusyAction(null)
           setRenderJobStatus(null)
-          setStatusNotice({
-            tone: 'amber',
+          const notice = {
+            tone: 'amber' as const,
             text: 'Concept is still being made after 30 minutes — check Concept Sheet shortly.',
-          })
+          }
+          setStatusNotice(notice)
+          onRenderJobNotice?.(notice)
+          onRenderJobState?.({ phase: 'idle' })
         },
       })
     },
-    [projectId, onConceptPacked],
+    [projectId, onConceptPacked, onRenderJobNotice, onRenderJobState],
   )
 
   const runMake = async (renderLive: boolean, supersedeApproved = false) => {
@@ -358,6 +501,9 @@ export function ConceptBubblesWorkspace({
         version?: string
         sheetFile?: string
         sheet_file?: string
+        sheetUpdatedAt?: number
+        sheet_updated_at?: number
+        updatedRoom?: { sheetUpdatedAt?: number }
         changes?: CompileChangeEntry[]
         renderJobId?: string | null
         render_job_id?: string | null
@@ -396,19 +542,46 @@ export function ConceptBubblesWorkspace({
       if (nextPlan) setConceptPlan(nextPlan)
       setChanges(nextChanges)
       setLastVersion(ver)
-      if (sFile) onConceptPacked?.({ version: ver, sheetFile: sFile })
-
+      const p1Stamp = nextConceptSheetStamp(
+        data.updatedRoom?.sheetUpdatedAt ?? data.sheetUpdatedAt ?? data.sheet_updated_at,
+        lastSheetStampRef.current,
+      )
+      lastSheetStampRef.current = p1Stamp
       const jobId = data.renderJobId ?? data.render_job_id ?? null
-      if (renderLive && jobId) {
-        setBusyAction('poll')
-        setRenderJobStatus('running')
-        setStatusNotice({
-          tone: 'amber',
+      /* hallway1 D1': when the render job runs, the phase-1 sheet is NEVER handed to the sheet
+         place — the loading state stands there until the job ends. "Update Plan" (no renders)
+         keeps its sheet as its result, as today. */
+      const willRunRenderJob = Boolean(renderLive && jobId)
+      if (sFile && !willRunRenderJob) {
+        onConceptPacked?.({ version: ver, sheetFile: sFile, sheetUpdatedAt: p1Stamp })
+      }
+
+      if (willRunRenderJob) {
+        const notice = {
+          tone: 'amber' as const,
           text: `Squared plan ${ver} packed (${nextChanges.length} room updates). ${formatConceptMakingNotice(ver, 'running', 0)}`,
-        })
-        pollJob(jobId, MAX_RENDER_POLL_ATTEMPTS, { version: ver, sheetFile: sFile })
+        }
+        setStatusNotice(notice)
+        if (onStartRenderJobPoll) {
+          setBusyAction(null)
+          setRenderJobStatus(null)
+          onStartRenderJobPoll({
+            jobId: jobId as string,
+            version: ver,
+            draftSheetFile: sFile,
+            initialSheetUpdatedAt: p1Stamp,
+            changesCount: nextChanges.length,
+          })
+        } else {
+          setBusyAction('poll')
+          setRenderJobStatus('running')
+          onRenderJobState?.({ phase: 'running', version: ver, status: 'running', readyCount: 0 })
+          onRenderJobNotice?.(notice)
+          pollJob(jobId as string, MAX_RENDER_POLL_ATTEMPTS, { version: ver, sheetFile: sFile }, p1Stamp)
+        }
       } else {
         setBusyAction(null)
+        onRenderJobNotice?.(null)
         setStatusNotice({
           tone: 'green',
           text: `Plan ${ver} updated (${nextChanges.length} room updates, 7/7 checks passed).`,
@@ -459,7 +632,7 @@ export function ConceptBubblesWorkspace({
     )
   }
 
-  return (
+  const content = (
     <>
       <section className="flex flex-col gap-2 min-w-0 lg:min-h-0" data-testid="concept-bubbles-center-stage">
         {headerToolbar}
@@ -558,8 +731,10 @@ export function ConceptBubblesWorkspace({
         <BubblePaletteAndBrief
           doc={doc}
           activeStorey={activeStorey}
-          busyAction={busyAction}
-          renderJobStatus={renderJobStatus}
+          busyAction={busyAction ?? (renderJobState?.phase === 'running' ? 'poll' : null)}
+          renderJobStatus={
+            renderJobStatus ?? (renderJobState?.phase === 'running' ? (renderJobState.status ?? 'running') : null)
+          }
           refusals={combinedRefusals}
           changes={changes}
           lastVersion={lastVersion}
@@ -581,6 +756,15 @@ export function ConceptBubblesWorkspace({
       </div>
     </>
   )
+
+  if (hidden) {
+    return (
+      <div className="hidden" aria-hidden="true" data-testid="concept-bubbles-hidden-poller">
+        {content}
+      </div>
+    )
+  }
+  return content
 }
 
 export const SYNTH_DRAFT_CONCEPT_ENTRY = {
