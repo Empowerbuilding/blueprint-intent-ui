@@ -416,7 +416,7 @@ export function applyConceptPackedToState(
   info: ConceptPackedInfo,
   nowMs: number = Date.now(),
 ): StudioStateV16 | null {
-  if (!prev || !info.sheetFile) return prev
+  if (!prev || !info.sheetFile || info.phase2Failed) return prev
   const idx = prev.rooms.findIndex((r) => isConceptSection(r.id))
   const base: RoomCanvasEntry =
     idx >= 0 ? prev.rooms[idx] : ({ ...SYNTH_DRAFT_CONCEPT_ENTRY } as RoomCanvasEntry)
@@ -432,6 +432,35 @@ export function applyConceptPackedToState(
       ? prev.rooms.map((r, i) => (i === idx ? updated : r))
       : [updated, ...prev.rooms]
   return { ...prev, rooms: nextRooms }
+}
+
+export interface UnconfirmedConceptDraftGuard {
+  version: string
+  sheetFile: string
+  fallbackRoom: RoomCanvasEntry | null
+}
+
+export function guardRefreshedConceptDraft(
+  safe: StudioStateV16,
+  blockedDraft: UnconfirmedConceptDraftGuard | null,
+): StudioStateV16 {
+  if (!blockedDraft) return safe
+  return {
+    ...safe,
+    rooms: safe.rooms.map((r) => {
+      if (!isConceptSection(r.id)) return r
+      const matchesUnconfirmed =
+        blockedDraft.version === '*'
+          ? !blockedDraft.fallbackRoom ||
+            r.sheetFile !== blockedDraft.fallbackRoom.sheetFile ||
+            r.roomVersion !== blockedDraft.fallbackRoom.roomVersion
+          : r.roomVersion === blockedDraft.version ||
+            (Boolean(blockedDraft.sheetFile) && r.sheetFile === blockedDraft.sheetFile)
+      if (!matchesUnconfirmed) return r
+      if (blockedDraft.fallbackRoom) return blockedDraft.fallbackRoom
+      return { ...r, roomVersion: undefined, sheetFile: '', sheetUpdatedAt: undefined }
+    }),
+  }
 }
 
 export function mergeRefreshedConceptStamp(
@@ -538,6 +567,10 @@ export function CanvasStudio({
   const studioUnmountedRef = useRef(false)
   const lastConceptSheetStampRef = useRef(0)
   const activeConceptPollRef = useRef<ConceptRenderJobPollHandle | null>(null)
+  const stateRef = useRef<StudioStateV16 | null>(null)
+  stateRef.current = state
+  const unconfirmedConceptDraftRef = useRef<UnconfirmedConceptDraftGuard | null>(null)
+  const priorUnconfirmedConceptDraftRef = useRef<UnconfirmedConceptDraftGuard | null>(null)
 
   // CAD vector overlay (contract v2), cached per room — null = fetch failed.
   // OFF by default: the sheet is the primary view; vectors are an opt-in tool
@@ -595,7 +628,9 @@ export function CanvasStudio({
       const scopeProject = projectId ?? null
       const sameProject = loadedProjectRef.current === scopeProject
       loadedProjectRef.current = scopeProject
-      setState((prev) => mergeRefreshedConceptStamp(prev, safe, sameProject))
+      const blockedDraft = sameProject ? unconfirmedConceptDraftRef.current : null
+      const guardedSafe = guardRefreshedConceptDraft(safe, blockedDraft)
+      setState((prev) => mergeRefreshedConceptStamp(prev, guardedSafe, sameProject))
       setPhase('ready')
       const roomIds = safe.rooms.map((r) => r.id)
       if (projectId && !safe.rooms.some((r) => isSiteCanvasRoom(r))) {
@@ -763,8 +798,13 @@ export function CanvasStudio({
 
   const handleConceptPacked = useCallback(
     (info: ConceptPackedInfo) => {
+      if (info?.phase2Failed) {
+        setConceptViewOverride('sheet')
+        return
+      }
+      unconfirmedConceptDraftRef.current = null
       setState((prev) => applyConceptPackedToState(prev, info))
-      if (info?.phase2Done || info?.phase2Failed) {
+      if (info?.phase2Done) {
         setConceptViewOverride('sheet')
       } else {
         setConceptViewOverride('bubbles')
@@ -777,6 +817,8 @@ export function CanvasStudio({
   useEffect(() => {
     studioUnmountedRef.current = false
     conceptJobPhaseRef.current = 'idle'
+    unconfirmedConceptDraftRef.current = null
+    priorUnconfirmedConceptDraftRef.current = null
     setConceptJobState({ phase: 'idle' })
     return () => {
       studioUnmountedRef.current = true
@@ -789,12 +831,40 @@ export function CanvasStudio({
     }
   }, [projectId])
 
+  const prepareConceptRenderJobMake = useCallback(() => {
+    priorUnconfirmedConceptDraftRef.current = unconfirmedConceptDraftRef.current
+    const prevConfirmedConcept = unconfirmedConceptDraftRef.current
+      ? unconfirmedConceptDraftRef.current.fallbackRoom
+      : (stateRef.current?.rooms.find((r) => isConceptSection(r.id) && hasDrawnRoomPage(r)) ?? null)
+    unconfirmedConceptDraftRef.current = {
+      version: '*',
+      sheetFile: '',
+      fallbackRoom: prevConfirmedConcept,
+    }
+  }, [])
+
+  const cancelPreparedConceptRenderJobMake = useCallback(() => {
+    if (unconfirmedConceptDraftRef.current?.version === '*') {
+      unconfirmedConceptDraftRef.current = priorUnconfirmedConceptDraftRef.current
+    }
+    priorUnconfirmedConceptDraftRef.current = null
+  }, [])
+
   const startConceptRenderJobPoll = useCallback(
     (startInfo: ConceptRenderJobStartInfo) => {
       if (!projectId) return
       if (conceptPollTimerRef.current) {
         clearTimeout(conceptPollTimerRef.current)
         conceptPollTimerRef.current = null
+      }
+      priorUnconfirmedConceptDraftRef.current = null
+      const prevConfirmedConcept = unconfirmedConceptDraftRef.current
+        ? unconfirmedConceptDraftRef.current.fallbackRoom
+        : (stateRef.current?.rooms.find((r) => isConceptSection(r.id) && hasDrawnRoomPage(r)) ?? null)
+      unconfirmedConceptDraftRef.current = {
+        version: startInfo.version,
+        sheetFile: startInfo.draftSheetFile,
+        fallbackRoom: prevConfirmedConcept,
       }
       const myRunId = ++conceptPollRunIdRef.current
       const p1Stamp = nextConceptSheetStamp(
@@ -852,20 +922,8 @@ export function CanvasStudio({
         },
         onFailed: (errorText, failInfo) => {
           activeConceptPollRef.current = null
-          const nextStamp = nextConceptSheetStamp(
-            failInfo.sheetUpdatedAt,
-            lastConceptSheetStampRef.current,
-          )
-          lastConceptSheetStampRef.current = nextStamp
           setNotice({ tone: 'red', text: errorText })
           applyConceptJobState({ phase: 'failed', version: failInfo.version, error: errorText })
-          handleConceptPacked({
-            version: failInfo.version,
-            sheetFile: failInfo.sheetFile,
-            sheetUpdatedAt: nextStamp,
-            phase2Failed: true,
-            error: errorText,
-          })
         },
         onTimeout: () => {
           activeConceptPollRef.current = null
@@ -1688,6 +1746,8 @@ export function CanvasStudio({
               locked={roomLocked}
               hidden={conceptView !== 'bubbles'}
               renderJobState={conceptJobState}
+              onPrepareRenderJobMake={prepareConceptRenderJobMake}
+              onCancelPreparedRenderJobMake={cancelPreparedConceptRenderJobMake}
               onStartRenderJobPoll={startConceptRenderJobPoll}
               onRenderJobNotice={(n) => setNotice(n)}
               onRenderJobState={applyConceptJobState}

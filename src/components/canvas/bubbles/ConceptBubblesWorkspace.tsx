@@ -250,6 +250,8 @@ export interface ConceptBubblesWorkspaceProps {
   onRenderJobState?: (state: ConceptRenderJobState) => void
   /* hallway1fix1 D3: workspace-level poller owned by CanvasStudio so stage/site-editor switches never stop polling. */
   renderJobState?: ConceptRenderJobState
+  onPrepareRenderJobMake?: () => void
+  onCancelPreparedRenderJobMake?: () => void
   onStartRenderJobPoll?: (info: ConceptRenderJobStartInfo) => void
 }
 
@@ -263,6 +265,8 @@ export function ConceptBubblesWorkspace({
   onRenderJobNotice,
   onRenderJobState,
   renderJobState,
+  onPrepareRenderJobMake,
+  onCancelPreparedRenderJobMake,
   onStartRenderJobPoll,
 }: ConceptBubblesWorkspaceProps) {
   const [doc, setDoc] = useState<ConceptBubblesDocV1>(() => seedMichaelStarter())
@@ -457,21 +461,12 @@ export function ConceptBubblesWorkspace({
           })
         },
         onFailed: (errorText, failInfo) => {
-          const nextStamp = nextConceptSheetStamp(failInfo.sheetUpdatedAt, lastSheetStampRef.current)
-          lastSheetStampRef.current = nextStamp
           setBusyAction(null)
           setRenderJobStatus(null)
           const notice = { tone: 'red' as const, text: errorText }
           setStatusNotice(notice)
           onRenderJobNotice?.(notice)
           onRenderJobState?.({ phase: 'failed', version: failInfo.version, error: errorText })
-          onConceptPacked?.({
-            version: failInfo.version,
-            sheetFile: failInfo.sheetFile,
-            sheetUpdatedAt: nextStamp,
-            phase2Failed: true,
-            error: errorText,
-          })
         },
         onTimeout: () => {
           setBusyAction(null)
@@ -491,6 +486,7 @@ export function ConceptBubblesWorkspace({
 
   const runMake = async (renderLive: boolean, supersedeApproved = false) => {
     if (!projectId) return
+    if (renderLive) onPrepareRenderJobMake?.()
     setBusyAction(renderLive ? 'make' : 'update')
     setPendingSupersedeAction(null)
     setStatusNotice(null)
@@ -536,6 +532,7 @@ export function ConceptBubblesWorkspace({
             : [{ code: data.code || 'make_refused', message: msg }]
         setServerRefusals(refs)
         setStatusNotice({ tone: 'red', text: refs[0].message })
+        if (renderLive) onCancelPreparedRenderJobMake?.()
         setBusyAction(null)
         return
       }
@@ -586,6 +583,7 @@ export function ConceptBubblesWorkspace({
           pollJob(jobId as string, MAX_RENDER_POLL_ATTEMPTS, { version: ver, sheetFile: sFile }, p1Stamp)
         }
       } else {
+        if (renderLive) onCancelPreparedRenderJobMake?.()
         setBusyAction(null)
         onRenderJobNotice?.(null)
         setStatusNotice({
@@ -594,6 +592,7 @@ export function ConceptBubblesWorkspace({
         })
       }
     } catch {
+      if (renderLive) onCancelPreparedRenderJobMake?.()
       setBusyAction(null)
       setStatusNotice({ tone: 'red', text: 'Could not reach server to compile concept plan.' })
     }

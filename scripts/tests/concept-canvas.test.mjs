@@ -67,7 +67,7 @@ standInFor({
 
 const { POST: lockRoom } = await import('@/app/api/canvas/rooms/[id]/lock/route')
 const { default: ProjectCanvasPage } = await import('@/app/(app)/projects/[id]/canvas/page')
-const { CanvasStudio } = await import('@/components/canvas/live/CanvasStudio')
+const { CanvasStudio, applyConceptPackedToState, guardRefreshedConceptDraft } = await import('@/components/canvas/live/CanvasStudio')
 const {
   ConceptBubblesWorkspace,
   ConceptStageSwitch,
@@ -1558,6 +1558,143 @@ test('hallway1fix1 Change 2 (new project Make Concept & Renders): shows loading 
     ok(JSON.stringify(failedLine[0]).includes('Render worker crashed'))
     eq(retryBtn.length, 1, 'Start it again button renders')
     eq(findElements(snap.studioTree, (el) => el.type === 'img').length, 0, 'no sheet shown after failure')
+  } finally {
+    h.cleanupAll()
+  }
+})
+
+test('hallway1fix1 Change 3 Case (d): failed run stores no phase-1 draft sheet and promotes none, also after Start it again or refresh', async () => {
+  // Unit guard on applyConceptPackedToState
+  const baseState = {
+    project_id: 'pd',
+    rooms: [],
+    constraints: { revitWrites: 0, frozenRoomsProtected: false },
+    library: { patternCount: 0, roomSettingsFileCount: 0, totalSettingsKeys: 0, primitiveCount: 0, patterns: [], settingsByType: {}, primitives: [] },
+  }
+  eq(
+    applyConceptPackedToState(baseState, {
+      version: 'v1',
+      sheetFile: 'prelock_pd_CONCEPT_sheet_v1.png',
+      phase2Failed: true,
+      error: 'Render worker crashed',
+    }),
+    baseState,
+    'applyConceptPackedToState refuses to store phase-1 draft sheet when phase2Failed is true',
+  )
+
+  const h = makeStudioSlotHarness({
+    projectId: 'pd',
+    initialRooms: [],
+    handleFetch: async (u, init, ctx) => {
+      if (u.endsWith('/concept-bubbles/make') && init?.method === 'POST') {
+        // Server Phase 1 wrote draft sheet on disk
+        ctx.setRooms([
+          {
+            id: 'CONCEPT',
+            room: 'CONCEPT',
+            name: 'House Concept & Massing',
+            level: 'All Levels',
+            engine: 'concept_canvas_pack/1',
+            roomVersion: 'v1',
+            status: 'pending',
+            sheetFile: 'prelock_pd_CONCEPT_sheet_v1.png',
+            sheetUpdatedAt: 2100,
+            editableSpec: {},
+          },
+        ])
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            version: 'v1',
+            sheetFile: 'prelock_pd_CONCEPT_sheet_v1.png',
+            sheetUpdatedAt: 2100,
+            renderJobId: 'job-fail',
+            changes: [],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
+      }
+      if (u.endsWith('/concept-bubbles/job/job-fail')) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            status: 'failed',
+            version: 'v1',
+            sheetFile: 'prelock_pd_CONCEPT_sheet_v1.png',
+            sheetUpdatedAt: 2200,
+            error: 'Render worker crashed',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
+      }
+      return null
+    },
+  })
+  try {
+    h.render()
+    await waitMs(25)
+    let snap = h.render()
+
+    let inspector = findElements(snap.bubblesTree, (el) => typeof el.props?.onMakeConceptAndRenders === 'function')[0]
+    inspector.props.onMakeConceptAndRenders()
+    await waitMs(25)
+    snap = h.render()
+
+    const failedLine1 = findElements(snap.studioTree, (el) => el.props?.['data-testid'] === 'concept-making-failed-line')
+    const retryBtn1 = findElements(snap.studioTree, (el) => el.props?.['data-testid'] === 'concept-making-retry')
+    const imgsWhileFailed = findElements(
+      snap.studioTree,
+      (el) => el.type === 'img' && String(el.props?.src || '').includes('CONCEPT_sheet_v1.png'),
+    )
+    eq(failedLine1.length, 1, 'Case (d): one failure line shown')
+    eq(retryBtn1.length, 1, 'Case (d): Start it again button shown')
+    eq(imgsWhileFailed.length, 0, 'Case (d): no sheet shown on failure screen')
+
+    // User presses "Start it again"
+    retryBtn1[0].props.onClick()
+    snap = h.render()
+    const switchAfterRetry = findElements(snap.wsEl.props.headerToolbar, (el) => el.type === ConceptStageSwitch)[0]
+    eq(switchAfterRetry.props.hasSheet, false)
+    switchAfterRetry.props.onSelectView('sheet')
+    snap = h.render()
+    eq(
+      findElements(snap.studioTree, (el) => el.type === 'img' && String(el.props?.src || '').includes('CONCEPT_sheet_v1.png')).length,
+      0,
+      'Case (d): no phase-1 draft sheet can be viewed after Start it again',
+    )
+
+    // Even if onConceptPacked is invoked with phase2Failed or refresh() reads server state holding the failed phase-1 draft,
+    // the failed version's phase-1 draft sheet is STILL never stored or promoted
+    snap.wsEl.props.onConceptPacked({
+      version: 'v1',
+      sheetFile: 'prelock_pd_CONCEPT_sheet_v1.png',
+      phase2Failed: true,
+      error: 'Render worker crashed',
+    })
+    snap = h.render()
+    eq(
+      findElements(snap.studioTree, (el) => el.type === 'img' && String(el.props?.src || '').includes('CONCEPT_sheet_v1.png')).length,
+      0,
+      'Case (d): phase2Failed onConceptPacked stores and promotes no sheet',
+    )
+    const guarded = guardRefreshedConceptDraft(
+      { ...baseState, rooms: h.getServerRooms() },
+      { version: 'v1', sheetFile: 'prelock_pd_CONCEPT_sheet_v1.png', fallbackRoom: null },
+    )
+    eq(guarded.rooms[0].sheetFile, '', 'Case (d): refresh() guard strips unconfirmed phase-1 draft sheet')
+    const switchAfterGuard = findElements(snap.wsEl.props.headerToolbar, (el) => el.type === ConceptStageSwitch)[0]
+    eq(switchAfterGuard.props.hasSheet, false)
+
+    inspector = findElements(snap.bubblesTree, (el) => typeof el.props?.onMakeConceptAndRenders === 'function')[0]
+    inspector.props.onMakeConceptAndRenders()
+    await waitMs(25)
+    snap = h.render()
+    eq(
+      findElements(snap.studioTree, (el) => el.props?.['data-testid'] === 'concept-making-failed-line').length,
+      1,
+      'Case (d): second failed run from Layout Bubbles also shows failure line',
+    )
+    eq(findElements(snap.studioTree, (el) => el.type === 'img').length, 0)
   } finally {
     h.cleanupAll()
   }
