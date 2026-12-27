@@ -14,6 +14,7 @@ import {
   resetOutlineToAuto,
   resizeBubble,
   setDirections,
+  sideForPointFt,
 } from '@/lib/concept-bubbles/model'
 import {
   WET_ROOM_KINDS,
@@ -31,7 +32,25 @@ type ViewBoxFt = { minX: number; minY: number; maxX: number; maxY: number; w: nu
 type DragState =
   | { kind: 'bubble-move'; bubbleId: string; storey: 'L1' | 'L2'; offsetX: number; offsetY: number; vb: ViewBoxFt; svgEl: SVGSVGElement }
   | { kind: 'bubble-rim'; bubbleId: string; cx: number; cy: number; vb: ViewBoxFt; svgEl: SVGSVGElement }
-  | { kind: 'direction-pill'; dirKey: 'driveway' | 'view' | 'front_door'; center: [number, number]; vb: ViewBoxFt; svgEl: SVGSVGElement }
+  | {
+      kind: 'direction-pill'
+      dirKey: 'driveway' | 'view' | 'front_door'
+      center: [number, number]
+      /** R10: where the pointer went down, in feet — used to tell a click from a drag. */
+      startFt: [number, number]
+      /** R10: where the label's own slot sits, in feet — the label is drawn here until a drag starts. */
+      slotFt: [number, number]
+      /** R10: the pointer's current place in feet, once the drag has begun. The label is drawn here. */
+      ptrFt: [number, number] | null
+      /** R10: true once the pointer has moved past the slop radius; only then does the label travel. */
+      moved: boolean
+      /** R10: the side the label would land on at the pointer's current place. */
+      side: CardinalSide
+      /** R10: the side the label had when the drag began, so a release at the start changes nothing. */
+      startSide: CardinalSide
+      vb: ViewBoxFt
+      svgEl: SVGSVGElement
+    }
   | {
       kind: 'outline-edge'
       target: 'house' | 'garage' | 'l2' | { patioId: string }
@@ -72,6 +91,17 @@ function angleToCardinal(dx: number, dy: number): CardinalSide {
   if (Math.abs(dy) >= Math.abs(dx)) return dy >= 0 ? 'N' : 'S'
   return dx >= 0 ? 'E' : 'W'
 }
+
+/** R10: how far the pointer must travel (feet) before a press on a label counts as a drag and not a click. */
+const DIRECTION_PILL_DRAG_SLOP_FT = 1.2
+
+/** R10: the four buttons of the chooser that a click (press and let go, no drag) opens on a label. */
+const DIRECTION_CHOICES: ReadonlyArray<{ side: CardinalSide; label: string }> = [
+  { side: 'N', label: 'North' },
+  { side: 'E', label: 'East' },
+  { side: 'S', label: 'South' },
+  { side: 'W', label: 'West' },
+]
 
 function computeDocViewBox(doc: ConceptBubblesDocV1, zoomScale: number): ViewBoxFt {
   let minX = -6
@@ -148,6 +178,8 @@ export function BubbleCanvasEditor({
   const [showSquaredWireframe, setShowSquaredWireframe] = useState(true)
   const [frozenVb, setFrozenVb] = useState<ViewBoxFt | null>(null)
   const [dragState, setDragState] = useState<DragState | null>(null)
+  /** R10: which label has its four North/East/South/West buttons open, if any. */
+  const [directionChooser, setDirectionChooser] = useState<'driveway' | 'view' | 'front_door' | null>(null)
 
   const liveVb = useMemo(() => computeDocViewBox(doc, zoomScale), [doc, zoomScale])
   const vb = frozenVb ?? liveVb
@@ -186,10 +218,15 @@ export function BubbleCanvasEditor({
       const dist = Math.hypot(wx - drag.cx, wy - drag.cy)
       onUpdateDoc(resizeBubble(doc, drag.bubbleId, radiusToAreaSf(dist)))
     } else if (drag.kind === 'direction-pill') {
-      const side = angleToCardinal(wx - drag.center[0], wy - drag.center[1])
-      if (doc.directions[drag.dirKey] !== side) {
-        onUpdateDoc(setDirections(doc, { [drag.dirKey]: side }))
-      }
+      // R10: the label travels with the pointer from the first movement. The direction is NOT set here —
+      // it is set once, on release (handlePointerUp). While travelling we only mark the side it would
+      // land on. The old code set the direction on every move through angleToCardinal(pointer - centre),
+      // which left the label standing still until the pointer crossed the middle of the house.
+      const moved =
+        drag.moved || Math.hypot(wx - drag.startFt[0], wy - drag.startFt[1]) > DIRECTION_PILL_DRAG_SLOP_FT
+      if (!moved) return
+      const side = sideForPointFt(doc.outlines.house.polygon_ft, wx, wy)
+      setDragState({ ...drag, moved: true, ptrFt: [wx, wy], side })
     } else if (drag.kind === 'outline-edge') {
       const coord = drag.isVertical ? wx : wy
       onUpdateDoc(adjustOutlineEdge(doc, drag.target, drag.edgeIndex, coord))
@@ -210,6 +247,21 @@ export function BubbleCanvasEditor({
         e.currentTarget.releasePointerCapture(e.pointerId)
       } catch {
         // ignore if pointer was not captured
+      }
+      // R10: a direction label settles here, not during the drag.
+      //  - dragged and let go: it snaps to the marked side and the direction is set.
+      //  - let go where it started (no movement past the slop): nothing changes, and the four
+      //    small buttons North/East/South/West open at the label instead.
+      if (dragState.kind === 'direction-pill') {
+        const drag = dragState
+        if (drag.moved) {
+          if (drag.side !== drag.startSide) {
+            onUpdateDoc(setDirections(doc, { [drag.dirKey]: drag.side }))
+          }
+          setDirectionChooser(null)
+        } else {
+          setDirectionChooser(drag.dirKey)
+        }
       }
       setDragState(null)
       setFrozenVb(null)
@@ -363,6 +415,20 @@ export function BubbleCanvasEditor({
     }
 
     const margin = 5.5
+    // R10: the soft light runs along the house wall on the given side (SVG y is the negative of feet y).
+    const glowBounds = polygonBounds(doc.outlines.house.polygon_ft) ?? {
+      minX: vb.minX + margin,
+      minY: vb.minY + margin,
+      maxX: vb.maxX - margin,
+      maxY: vb.maxY - margin,
+    }
+    const sideGlow = (side: CardinalSide): { x1: number; y1: number; x2: number; y2: number } => {
+      const { minX, minY, maxX, maxY } = glowBounds
+      if (side === 'N') return { x1: minX, y1: -maxY, x2: maxX, y2: -maxY }
+      if (side === 'S') return { x1: minX, y1: -minY, x2: maxX, y2: -minY }
+      if (side === 'E') return { x1: maxX, y1: -minY, x2: maxX, y2: -maxY }
+      return { x1: minX, y1: -minY, x2: minX, y2: -maxY }
+    }
     return items.map((it) => {
       const sameSideCount = items.filter((o) => o.side === it.side).length
       const shift = sameSideCount > 1 ? it.slotOffset : 0
@@ -381,14 +447,22 @@ export function BubbleCanvasEditor({
         bx = vb.minX + margin + 3
         by = houseCenter[1] + shift * 0.6
       }
-      const sx = bx
-      const sy = -by
+      // R10: while this label is being dragged it is drawn at the pointer, not in its slot.
+      const liveDrag =
+        dragState && dragState.kind === 'direction-pill' && dragState.dirKey === it.key ? dragState : null
+      const travelling = Boolean(liveDrag && liveDrag.moved && liveDrag.ptrFt)
+      const sx = travelling && liveDrag?.ptrFt ? liveDrag.ptrFt[0] : bx
+      const sy = travelling && liveDrag?.ptrFt ? -liveDrag.ptrFt[1] : -by
       const w = it.key === 'front_door' ? 16 : 13.5
+      const chooserOpen = directionChooser === it.key && !locked
       return (
         <g
           key={it.key}
           data-testid={`direction-pill-${it.key}`}
-          style={{ cursor: locked ? 'default' : 'grab' }}
+          data-dragging={travelling ? 'true' : undefined}
+          data-x-ft={sx.toFixed(2)}
+          data-y-ft={(-sy).toFixed(2)}
+          style={{ cursor: locked ? 'default' : travelling ? 'grabbing' : 'grab' }}
           onPointerDown={(e) => {
             if (locked) return
             e.stopPropagation()
@@ -396,15 +470,38 @@ export function BubbleCanvasEditor({
             if (!svgEl) return
             svgEl.setPointerCapture(e.pointerId)
             setFrozenVb(vb)
+            const [dx, dy] = clientToWorldFt(e.clientX, e.clientY, svgEl, vb)
             setDragState({
               kind: 'direction-pill',
               dirKey: it.key,
               center: houseCenter,
+              startFt: [dx, dy],
+              slotFt: [bx, by],
+              ptrFt: null,
+              moved: false,
+              side: it.side,
+              startSide: it.side,
               vb,
               svgEl,
             })
           }}
         >
+          {/* R10: a soft light along the outside wall the label would land on while it travels. */}
+          {travelling && liveDrag && (
+            <line
+              data-testid={`direction-side-glow-${liveDrag.side}`}
+              data-for={it.key}
+              x1={sideGlow(liveDrag.side).x1}
+              y1={sideGlow(liveDrag.side).y1}
+              x2={sideGlow(liveDrag.side).x2}
+              y2={sideGlow(liveDrag.side).y2}
+              stroke={it.border}
+              strokeWidth={1.6}
+              strokeLinecap="round"
+              opacity={0.55}
+              pointerEvents="none"
+            />
+          )}
           <rect
             x={sx - w * 0.5}
             y={sy - 1.8}
@@ -440,6 +537,54 @@ export function BubbleCanvasEditor({
               </text>
             </g>
           )}
+
+          {/* R10: a click (press and let go without a drag) opens these four buttons at the label.
+              One press sets the direction and closes them; a press anywhere else closes them. */}
+          {chooserOpen && (
+            <g data-testid={`direction-chooser-${it.key}`}>
+              {DIRECTION_CHOICES.map((choice, ci) => {
+                const bw = 7.4
+                const bh = 3.2
+                const cx = sx - bw * 1.5 - 0.6 + ci * (bw + 0.4)
+                const cy = sy + 2.6
+                return (
+                  <g
+                    key={choice.side}
+                    data-testid={`direction-choice-${it.key}-${choice.side}`}
+                    style={{ cursor: 'pointer' }}
+                    onPointerDown={(e) => {
+                      e.stopPropagation()
+                      setDirectionChooser(null)
+                      if (doc.directions[it.key] !== choice.side) {
+                        onUpdateDoc(setDirections(doc, { [it.key]: choice.side }))
+                      }
+                    }}
+                  >
+                    <rect
+                      x={cx}
+                      y={cy}
+                      width={bw}
+                      height={bh}
+                      rx={1.1}
+                      fill="#0f172a"
+                      stroke={it.border}
+                      strokeWidth={0.35}
+                    />
+                    <text
+                      x={cx + bw * 0.5}
+                      y={cy + bh * 0.5 + 0.5}
+                      textAnchor="middle"
+                      fontSize={1.3}
+                      fontWeight={700}
+                      fill={it.text}
+                    >
+                      {choice.label}
+                    </text>
+                  </g>
+                )
+              })}
+            </g>
+          )}
         </g>
       )
     })
@@ -463,6 +608,8 @@ export function BubbleCanvasEditor({
         onPointerDown={() => {
           setSelectedBubbleId(null)
           setSelectedPatioId(null)
+          // R10: a press anywhere but on a choice closes the four buttons without a change.
+          setDirectionChooser(null)
         }}
       >
         <defs>

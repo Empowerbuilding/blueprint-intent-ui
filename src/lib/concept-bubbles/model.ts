@@ -635,6 +635,45 @@ export function nearestHouseSideForBubble(
   return bestSide
 }
 
+/**
+ * R10: which side of the house a pointer at (xFt, yFt) would drop a direction label on.
+ *
+ * Used while a Driveway / Front Door / View label is dragged: the label travels with the pointer and
+ * THIS decides the side that is lit up and, on release, set. It scores the signed outward distance to
+ * each wall of the house outline and takes the largest, so a pointer anywhere south of the house gives
+ * 'S' even when the house centre is far off to one side. A pointer inside the house falls back to the
+ * nearest wall (all four scores negative, the largest is the closest wall).
+ *
+ * This replaces `angleToCardinal(pointer - houseCentre)`, which only changed the side when the pointer
+ * crossed the middle of the house — the behaviour Mitch called out at 3:59 PM on 26 December.
+ */
+export function sideForPointFt(
+  poly: readonly PointFt[] | null | undefined,
+  xFt: number,
+  yFt: number,
+): CardinalSide {
+  const b = polygonBounds(poly)
+  const minX = b ? b.minX : 0
+  const minY = b ? b.minY : 0
+  const maxX = b ? b.maxX : 48
+  const maxY = b ? b.maxY : 44
+  const scores: Array<[CardinalSide, number]> = [
+    ['S', minY - yFt],
+    ['N', yFt - maxY],
+    ['E', xFt - maxX],
+    ['W', minX - xFt],
+  ]
+  let bestSide: CardinalSide = scores[0][0]
+  let bestScore = scores[0][1]
+  for (let i = 1; i < scores.length; i++) {
+    if (scores[i][1] > bestScore) {
+      bestScore = scores[i][1]
+      bestSide = scores[i][0]
+    }
+  }
+  return bestSide
+}
+
 function placeGarageForDrivewaySide(
   doc: ConceptBubblesDocV1,
   directions: BubbleDirections,
