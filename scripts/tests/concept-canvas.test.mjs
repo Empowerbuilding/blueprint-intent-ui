@@ -1416,4 +1416,151 @@ test('hallway1fix1 Change 1 Case (b): poller stays alive when user opens Site Ed
   }
 })
 
+test('hallway1fix1 Change 2 Case (c): project with no sheet and no job shows bubbles today, and Update Plan still works', async () => {
+  const h = makeStudioSlotHarness({
+    projectId: 'pc',
+    initialRooms: [],
+    handleFetch: async (u, init, ctx) => {
+      if (u.endsWith('/concept-bubbles/make') && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body || '{}'))
+        if (!body.renderLive && !body.render_live) {
+          ctx.setRooms([
+            {
+              id: 'CONCEPT',
+              room: 'CONCEPT',
+              name: 'House Concept & Massing',
+              level: 'All Levels',
+              engine: 'concept_canvas_pack/1',
+              roomVersion: 'v1',
+              status: 'pending',
+              sheetFile: 'prelock_pc_CONCEPT_sheet_v1.png',
+              sheetUpdatedAt: 1500,
+              editableSpec: {},
+            },
+          ])
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              version: 'v1',
+              sheetFile: 'prelock_pc_CONCEPT_sheet_v1.png',
+              sheetUpdatedAt: 1500,
+              renderJobId: null,
+              changes: [],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          )
+        }
+      }
+      return null
+    },
+  })
+  try {
+    h.render()
+    await waitMs(25)
+    let snap = h.render()
+    ok(Boolean(snap.wsEl) && snap.wsEl.props.hidden === false, 'new project shows Layout Bubbles')
+    const switchElBefore = findElements(snap.wsEl.props.headerToolbar, (el) => el.type === ConceptStageSwitch)[0]
+    eq(switchElBefore.props.hasSheet, false, 'no sheet yet')
+    const switchTreeBefore = ConceptStageSwitch(switchElBefore.props)
+    const sheetBtnBefore = findElements(switchTreeBefore, (el) => el.props?.['data-testid'] === 'switch-concept-sheet')[0]
+    eq(sheetBtnBefore.props.disabled, true, 'Concept Sheet button is disabled before Update Plan')
+    eq(findElements(snap.studioTree, (el) => el.type === 'img').length, 0)
+
+    // Click "Update Plan"
+    const inspector = findElements(snap.bubblesTree, (el) => typeof el.props?.onUpdatePlan === 'function')[0]
+    inspector.props.onUpdatePlan()
+    await waitMs(25)
+    snap = h.render()
+
+    const switchElAfter = findElements(snap.wsEl.props.headerToolbar, (el) => el.type === ConceptStageSwitch)[0]
+    eq(switchElAfter.props.hasSheet, true, 'Update Plan enables Concept Sheet')
+    switchElAfter.props.onSelectView('sheet')
+    snap = h.render()
+    const updatePlanImgs = findElements(
+      snap.studioTree,
+      (el) => el.type === 'img' && String(el.props?.src || '').includes('prelock_pc_CONCEPT_sheet_v1.png'),
+    )
+    eq(updatePlanImgs.length, 1, 'Update Plan sheet renders on Concept Sheet')
+  } finally {
+    h.cleanupAll()
+  }
+})
+
+test('hallway1fix1 Change 2 (new project Make Concept & Renders): shows loading state and failure line on a brand-new project and from bubbles view', async () => {
+  let jobMode = 'running'
+  const h = makeStudioSlotHarness({
+    projectId: 'pnew',
+    initialRooms: [],
+    handleFetch: async (u, init) => {
+      if (u.endsWith('/concept-bubbles/make') && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            version: 'v1',
+            sheetFile: 'prelock_pnew_CONCEPT_sheet_v1.png',
+            sheetUpdatedAt: 2100,
+            renderJobId: 'job-new',
+            changes: [],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
+      }
+      if (u.endsWith('/concept-bubbles/job/job-new')) {
+        if (jobMode === 'running') {
+          return new Response(
+            JSON.stringify({ ok: true, status: 'running', version: 'v1', renders: ['r1'] }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          )
+        }
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            status: 'failed',
+            version: 'v1',
+            sheetFile: 'prelock_pnew_CONCEPT_sheet_v1.png',
+            sheetUpdatedAt: 2200,
+            error: 'Render worker crashed',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
+      }
+      return null
+    },
+  })
+  try {
+    h.render()
+    await waitMs(25)
+    let snap = h.render()
+    const inspector = findElements(snap.bubblesTree, (el) => typeof el.props?.onMakeConceptAndRenders === 'function')[0]
+    inspector.props.onMakeConceptAndRenders()
+    await waitMs(25)
+    snap = h.render()
+
+    // New project (conceptHasSheet === false) immediately displays loading state in the result place
+    eq(snap.wsEl.props.hidden, true, 'bubbles view hidden while loading state stands in result place')
+    const loadingOnNew = findElements(snap.studioTree, (el) => el.props?.['data-testid'] === 'concept-making-loading')
+    eq(loadingOnNew.length, 1, 'loading state renders on a brand-new project with no prior sheet')
+    ok(JSON.stringify(loadingOnNew[0]).includes(CONCEPT_MAKING_TEXT))
+    eq(findElements(snap.studioTree, (el) => el.type === 'img').length, 0, 'no sheet shown while running')
+
+    // User switches to Layout Bubbles while job runs, then job fails -> page switches to failure line
+    const switchOnSheet = findElements(snap.studioTree, (el) => el.type === ConceptStageSwitch)[0]
+    switchOnSheet.props.onSelectView('bubbles')
+    snap = h.render()
+    eq(snap.wsEl.props.hidden, false, 'user is in Layout Bubbles view')
+
+    jobMode = 'failed'
+    await waitMs(1560)
+    snap = h.render()
+    const failedLine = findElements(snap.studioTree, (el) => el.props?.['data-testid'] === 'concept-making-failed-line')
+    const retryBtn = findElements(snap.studioTree, (el) => el.props?.['data-testid'] === 'concept-making-retry')
+    eq(failedLine.length, 1, 'failure line renders even when user was in Layout Bubbles view')
+    ok(JSON.stringify(failedLine[0]).includes('Render worker crashed'))
+    eq(retryBtn.length, 1, 'Start it again button renders')
+    eq(findElements(snap.studioTree, (el) => el.type === 'img').length, 0, 'no sheet shown after failure')
+  } finally {
+    h.cleanupAll()
+  }
+})
+
 await run()
