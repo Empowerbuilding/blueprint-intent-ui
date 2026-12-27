@@ -31,6 +31,11 @@ async function engineFetch<T>(
   init: { method?: string; body?: unknown; timeoutMs?: number },
 ): Promise<EngineResult<T>> {
   const { method = 'GET', body, timeoutMs = 8000 } = init
+  const siteTimeoutKey = path.startsWith('/api/site-editor/repull')
+    ? 'engine_timeout'
+    : method === 'GET'
+      ? 'open_timeout'
+      : 'save_timeout'
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
@@ -53,7 +58,7 @@ async function engineFetch<T>(
         if (text) message = text.slice(0, 200)
       }
       if (path.startsWith('/api/site-editor') && isDeveloperText(message)) {
-        message = siteEditorMessage(code)
+        message = siteEditorMessage(code === 'engine_timeout' ? siteTimeoutKey : code)
       }
       return { ok: false, status: res.status, error: message, code }
     }
@@ -65,7 +70,7 @@ async function engineFetch<T>(
       ok: false,
       status: 504,
       error: path.startsWith('/api/site-editor')
-        ? siteEditorMessage(code)
+        ? siteEditorMessage(aborted ? siteTimeoutKey : code)
         : aborted
           ? 'engine timeout'
           : 'engine unreachable',

@@ -1,13 +1,24 @@
 // sitedir1fix1 (26 December 2026):
 //  1. SiteEditorModal shows repullJson.error when present, does not persist { ok: false } in sessionStorage,
 //     and renders "Try lookup again" which clears the failed lookup cache and re-runs /repull.
+//  2. bad_request matches engine sentence, and open/save timeouts describe opening or saving instead of lot lookup.
 
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as RealReact from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { test, eq, ok, run } from '../test-support/runner.mjs'
+import { createFakeDb } from '../test-support/fake-db.mjs'
+import { selectDb } from '../test-support/current.mjs'
+import { emitSeed } from '../test-support/seeds.mjs'
 import { standInFor } from '../test-support/own.mjs'
 
+const here = path.dirname(fileURLToPath(import.meta.url))
+const ROOT = path.resolve(here, '../..')
+const realEngineMod = await import(pathToFileURL(path.resolve(ROOT, 'src/lib/canvas/engine.ts')).href)
+
 globalThis.__sd1RealReact = RealReact
+globalThis.__sd1RealEngine = realEngineMod
 const moduleUrl = (source) => 'data:text/javascript,' + encodeURIComponent(source)
 
 const reactWrapperSource = [
@@ -344,6 +355,100 @@ test('1 (Change 1): SiteEditorModal shows repullJson.error sentence, keeps no fa
     })
   } finally {
     clearSiteLotLookupCache()
+    globalThis.fetch = origFetch
+  }
+})
+
+test('2 (Change 3): bad_request sentence matches engine and open/save timeouts name opening or saving instead of lot lookup', async () => {
+  const { SITE_EDITOR_MESSAGES, siteEditorMessage } = await import('@/lib/site-editor-messages')
+  eq(
+    siteEditorMessage('bad_request'),
+    'We could not open this project. Reload the page and try again.',
+    'bad_request matches engine HOMEOWNER_MESSAGES["bad_request"]',
+  )
+  eq(
+    SITE_EDITOR_MESSAGES.bad_request,
+    'We could not open this project. Reload the page and try again.',
+    'SITE_EDITOR_MESSAGES.bad_request matches engine',
+  )
+
+  const origFetch = globalThis.fetch
+  try {
+    globalThis.fetch = (_url, init) =>
+      new Promise((_resolve, reject) => {
+        const abortErr = () => {
+          const e = new Error('This operation was aborted')
+          e.name = 'AbortError'
+          reject(e)
+        }
+        if (init?.signal?.aborted) return abortErr()
+        init?.signal?.addEventListener('abort', abortErr, { once: true })
+      })
+
+    const openTo = await realEngineMod.engineSiteEditorGet('11111111-2222-4333-8444-555555555555', {
+      timeoutMs: 15,
+    })
+    eq(openTo.ok, false, 'open timeout fails cleanly')
+    eq(openTo.status, 504, 'open timeout status 504')
+    eq(openTo.code, 'engine_timeout', 'open timeout code')
+    eq(
+      openTo.error,
+      'Opening your site plan took too long. Try again in a minute.',
+      'open timeout names opening the site plan, not lot lookup',
+    )
+    eq(openTo.error.includes('lot lookup'), false, 'open timeout does not say lot lookup')
+
+    const saveTo = await realEngineMod.engineSiteEditorSave(
+      '11111111-2222-4333-8444-555555555555',
+      { sitePlan: { version: 'v1' } },
+      { timeoutMs: 15 },
+    )
+    eq(saveTo.ok, false, 'save timeout fails cleanly')
+    eq(saveTo.status, 504, 'save timeout status 504')
+    eq(saveTo.code, 'engine_timeout', 'save timeout code')
+    eq(
+      saveTo.error,
+      'Saving your site plan took too long. Try again in a minute.',
+      'save timeout names saving the site plan, not lot lookup',
+    )
+    eq(saveTo.error.includes('lot lookup'), false, 'save timeout does not say lot lookup')
+
+    // Repull timeout still names the lot lookup
+    const pid = '11111111-2222-4333-8444-555555555555'
+    const uid = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+    const seed = emitSeed()
+    seed.intent_projects = [{ id: pid, name: 'Oak Ridge Residence', status: 'design', created_by: uid }]
+    const db = createFakeDb(seed)
+    db.state.user = { id: uid, email: 'homeowner@example.test' }
+    selectDb(db)
+    try {
+      globalThis.fetch = async () => {
+        const e = new Error('This operation was aborted')
+        e.name = 'AbortError'
+        throw e
+      }
+      const repullRoute = await import('@/app/api/projects/[id]/site-editor/repull/route')
+      const repullRes = await repullRoute.POST(
+        new Request(`http://localhost/api/projects/${pid}/site-editor/repull`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            address: { street: '742 Test Rd', city: 'Boerne', state: 'TX', zip: '78006' },
+          }),
+        }),
+        { params: Promise.resolve({ id: pid }) },
+      )
+      const repullBody = await repullRes.json()
+      eq(repullRes.status, 504, 'repull timeout status 504')
+      eq(
+        repullBody.error,
+        'The lot lookup took too long. Try again in a minute.',
+        'repull timeout still names the lot lookup',
+      )
+    } finally {
+      selectDb(null)
+    }
+  } finally {
     globalThis.fetch = origFetch
   }
 })

@@ -9,8 +9,10 @@
 export const SITE_EDITOR_MESSAGES: Record<string, string> = {
   engine_unreachable: 'The site plan service is not answering right now. Try again in a minute.',
   engine_timeout: 'The lot lookup took too long. Try again in a minute.',
+  open_timeout: 'Opening your site plan took too long. Try again in a minute.',
+  save_timeout: 'Saving your site plan took too long. Try again in a minute.',
   incomplete_address: 'Add the lot address \u2014 street, city, state and ZIP \u2014 then try again.',
-  bad_request: 'We could not read that request. Reload the page and try again.',
+  bad_request: 'We could not open this project. Reload the page and try again.',
 }
 
 export const SITE_EDITOR_FALLBACK = 'Something went wrong on our side. Try again in a minute.'
