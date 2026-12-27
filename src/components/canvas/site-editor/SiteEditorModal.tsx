@@ -61,15 +61,36 @@ export function clearSiteLotLookupCache(): void {
   }
 }
 
+export function clearProjectLotLookupCache(projectId: string): void {
+  const prefix = `${projectId}::`
+  for (const k of Array.from(lotLookupCache.keys())) {
+    if (k.startsWith(prefix)) lotLookupCache.delete(k)
+  }
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      const storagePrefix = SESSION_LOOKUP_PREFIX + prefix
+      const keysToRemove: string[] = []
+      for (let i = 0; i < window.sessionStorage.length; i += 1) {
+        const k = window.sessionStorage.key(i)
+        if (k && k.startsWith(storagePrefix)) keysToRemove.push(k)
+      }
+      for (const k of keysToRemove) window.sessionStorage.removeItem(k)
+    }
+  } catch {
+    // ignore storage restriction
+  }
+}
+
 function readSessionLookup(cacheKey: string): CachedLotLookup | null {
   try {
     if (typeof window === 'undefined' || !window.sessionStorage) return null
     const raw = window.sessionStorage.getItem(SESSION_LOOKUP_PREFIX + cacheKey)
     if (!raw) return null
     const parsed = JSON.parse(raw) as CachedLotLookup
-    if (parsed && typeof parsed === 'object' && typeof parsed.ok === 'boolean') {
+    if (parsed && typeof parsed === 'object' && parsed.ok === true) {
       return parsed
     }
+    window.sessionStorage.removeItem(SESSION_LOOKUP_PREFIX + cacheKey)
   } catch {
     // ignore storage restriction
   }
@@ -77,6 +98,7 @@ function readSessionLookup(cacheKey: string): CachedLotLookup | null {
 }
 
 function writeSessionLookup(cacheKey: string, value: CachedLotLookup): void {
+  if (!value.ok) return
   try {
     if (typeof window === 'undefined' || !window.sessionStorage) return
     window.sessionStorage.setItem(SESSION_LOOKUP_PREFIX + cacheKey, JSON.stringify(value))
@@ -345,10 +367,15 @@ export function SiteEditorModal({
                     effectiveBootstrap = mergeRepullBootstrap(json, repullJson)
                     setLookupFailedNotice(null)
                   } else {
-                    const failMsg = `The lot was not found for ${addrInfo.formatted} — you can draw it on the study grid.`
+                    const serverError =
+                      typeof repullJson?.error === 'string' && repullJson.error.trim()
+                        ? repullJson.error.trim()
+                        : null
+                    const failMsg =
+                      serverError ??
+                      `The lot was not found for ${addrInfo.formatted} — you can draw it on the study grid.`
                     const entry: CachedLotLookup = { ok: false, message: failMsg }
                     lotLookupCache.set(cacheKey, entry)
-                    writeSessionLookup(cacheKey, entry)
                     setLookupFailedNotice(failMsg)
                   }
                 } catch {
@@ -356,7 +383,6 @@ export function SiteEditorModal({
                   const failMsg = `The lot was not found for ${addrInfo.formatted} — you can draw it on the study grid.`
                   const entry: CachedLotLookup = { ok: false, message: failMsg }
                   lotLookupCache.set(cacheKey, entry)
-                  writeSessionLookup(cacheKey, entry)
                   setLookupFailedNotice(failMsg)
                 }
               }
@@ -390,6 +416,14 @@ export function SiteEditorModal({
     setLoadError(null)
     setReloadNonce((n) => n + 1)
   }, [])
+
+  const retryLookup = useCallback(() => {
+    clearProjectLotLookupCache(projectId)
+    setLookupFailedNotice(null)
+    setLoading(true)
+    setLoadError(null)
+    setReloadNonce((n) => n + 1)
+  }, [projectId])
 
   const handleEnginesReady = useCallback(
     (engines: { map: SiteMapInstance | null; civil: SiteCivilInstance | null }) => {
@@ -535,10 +569,18 @@ export function SiteEditorModal({
 
       {!loading && !loadError && lookupFailedNotice && (
         <div
-          className="mb-2.5 rounded-lg border border-amber-500/40 bg-amber-950/60 px-3 py-2 text-xs text-amber-200"
+          className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-950/60 px-3 py-2 text-xs text-amber-200"
           data-testid="site-editor-lookup-failed"
         >
-          {lookupFailedNotice}
+          <span>{lookupFailedNotice}</span>
+          <button
+            type="button"
+            className="font-semibold text-gold-light underline hover:text-white"
+            onClick={retryLookup}
+            data-testid="site-editor-retry-lookup"
+          >
+            Try lookup again
+          </button>
         </div>
       )}
 
