@@ -350,6 +350,7 @@ export function isUnsavedEngineStarterDoc(
   if (meta?.seededFrom === 'bubbles' || meta?.seededFrom === 'concept' || meta?.seededFrom === 'catalog') {
     return false
   }
+  if (!Array.isArray(doc.bubbles) || doc.bubbles.length === 0) return false
   const src = doc.source as unknown as Record<string, unknown>
   if (src.kind !== 'starter') return false
   if (src.catalog_slug) return false
@@ -361,6 +362,21 @@ export function isUnsavedEngineStarterDoc(
   if ('baseline_directions' in src) return false
   if (doc.outlines.baseline) return false
   if (doc.bubbles.some((b) => b.baseline != null)) return false
+  // Untouched engine/app starter always starts with S/N/S directions and placement_rank 1..5 on every bubble
+  if (
+    doc.directions.driveway !== 'S' ||
+    doc.directions.view !== 'N' ||
+    doc.directions.front_door !== 'S'
+  ) {
+    return false
+  }
+  if (doc.bubbles.some((b) => b.placement_rank == null)) return false
+  const gr = doc.bubbles.find((b) => b.kind === 'great_room')
+  const kt = doc.bubbles.find((b) => b.kind === 'kitchen')
+  if (!gr || gr.cx_ft !== 30 || gr.cy_ft !== 32 || gr.area_sf !== 380) return false
+  const ktIsEngineDefault = kt && kt.id === '105' && kt.cx_ft === 22 && kt.cy_ft === 20 && kt.area_sf === 180
+  const ktIsLegacyAppDefault = kt && kt.id === 'b_kitchen' && kt.cx_ft === 15 && kt.cy_ft === 29 && kt.area_sf === 180
+  if (!ktIsEngineDefault && !ktIsLegacyAppDefault) return false
   return true
 }
 

@@ -530,7 +530,7 @@ export function ConceptBubblesWorkspace({
         hasSavedFirstRoomRef.current = true
       }
       setDoc(readyDoc)
-      setHouseAnchorFt(computeBubbleDocHouseCenterFt(readyDoc))
+      setHouseAnchorFt(readyDoc.bubbles.length === 0 ? DEFAULT_EMPTY_OUTLINE_CENTER_FT : computeBubbleDocHouseCenterFt(readyDoc))
       setConceptPlan((rec.conceptPlan ?? rec.concept_plan ?? null) as ConceptPlanPreview | null)
       setSeededFrom(sfStr)
     })()
@@ -690,6 +690,9 @@ export function ConceptBubblesWorkspace({
           const merged = mergeRepullIntoBootstrap(siteBootstrap, repullJson)
           cacheLotLookupInSession(projectId, cleanAddr, repullJson)
           setSiteBootstrap(merged)
+          if (!userEditedRef.current) {
+            setDoc((prev) => fitUntouchedEmptyDocToLot(prev, merged, houseAnchorFt, hasSavedSitePlan))
+          }
           setLookupFailedMessage(null)
           setAddressCompletedInSession(true)
           onProjectAddressResolved?.({ address: cleanAddr, siteBootstrap: merged })

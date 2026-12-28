@@ -514,7 +514,8 @@ test('sitelot1fix4 (10): left-out outlines and lists open with defaults while al
   eq(resNoLists.settledDoc.roof, [])
 
   const base = makeCompleteBaseDoc()
-  const expectedStarter = seedMichaelStarter()
+  const { seedEmptyOutlineMap } = await import('@/lib/concept-bubbles/model')
+  const expectedStarter = seedEmptyOutlineMap()
   const oddDocs = [
     ['null-doc', null],
     ['array-doc', []],

@@ -66,6 +66,7 @@ const {
   mergeAdjustedOutlines,
   moveBubble,
   resizeBubble,
+  seedEmptyOutlineMap,
   seedMichaelStarter,
   setDirections,
 } = await import('@/lib/concept-bubbles/model')
@@ -734,7 +735,11 @@ async function mountWorkspaceThenLookupLot({ projectId, lot, engineDoc }) {
 }
 
 const EAST_LOT = makeCampfireBootstrap(0)
-const APP_STARTER = seedMichaelStarter()
+const EAST_LOT_AFTER_REPULL = siteLotMod.mergeRepullIntoBootstrap(null, EAST_LOT)
+const APP_STARTER_NO_LOT = seedEmptyOutlineMap()
+const APP_STARTER = seedEmptyOutlineMap({ siteBootstrap: EAST_LOT })
+const APP_STARTER_REPULLED = seedEmptyOutlineMap({ siteBootstrap: EAST_LOT_AFTER_REPULL })
+const LEGACY_HOUSE_BASE = seedMichaelStarter()
 
 // ============================================================================
 // (a) Starting map of the app is not changed and not saved (0 changes, 0 saves)
@@ -751,18 +756,18 @@ test('sitelot1fix3 (a): with the lot present, the starting map of the app is not
   ok(opened.hasLotLayer, 'Campfire lot underlay is rendered under the bubbles')
   eq(opened.firstPills, { driveway: 'DRIVEWAY (S)', view: 'VIEW (N)', frontDoor: 'FRONT DOOR (S)' })
   eq(opened.settledPills, { driveway: 'DRIVEWAY (S)', view: 'VIEW (N)', frontDoor: 'FRONT DOOR (S)' })
-  eq(opened.settledDoc, APP_STARTER, '0 changes to starting map of the app when opened with lot')
+  eq(opened.settledDoc, APP_STARTER, '0 direction turns to starting map of the app when opened with lot')
   eq(opened.savedDocs.length, 0, '0 saves when opened with lot')
 
   const lookedUp = await mountWorkspaceThenLookupLot({
     projectId: 'p-fix3-app-lookup',
     lot: EAST_LOT,
-    engineDoc: APP_STARTER,
+    engineDoc: APP_STARTER_NO_LOT,
   })
   eq(lookedUp.repullCalls, 1, 'lot lookup executed')
   ok(lookedUp.hasLotLayer, 'lot underlay appeared after lookup')
   eq(lookedUp.pills, { driveway: 'DRIVEWAY (S)', view: 'VIEW (N)', frontDoor: 'FRONT DOOR (S)' })
-  eq(lookedUp.finalDoc, APP_STARTER, '0 changes to starting map of the app when lot arrives via lookup')
+  eq(lookedUp.finalDoc, APP_STARTER, 'empty outline fits inside lot setbacks with S/N/S preserved when lot arrives via lookup')
   eq(lookedUp.savedDocs.length, 0, '0 saves when lot arrives via lookup')
 
   eq('orientStarterDocToLotRoadOnce' in siteLotMod, false, 'orientStarterDocToLotRoadOnce removed')
@@ -771,9 +776,9 @@ test('sitelot1fix3 (a): with the lot present, the starting map of the app is not
 })
 
 // ============================================================================
-// (b) Starting map of the engine is not changed and not saved (0 changes, 0 saves)
+// (b) Unsaved starting map of the engine is replaced by empty outline, keeps S/N/S, and is not saved (0 saves)
 // ============================================================================
-test('sitelot1fix3 (b): with the lot present, the starting map of the engine is not changed and not saved (0 changes, 0 saves)', async () => {
+test('sitelot1fix3 (b): with the lot present, the starting map of the engine is not turned and not saved (empty start, 0 saves)', async () => {
   for (const ceilingMode of ['flat', 'vaulted']) {
     const engineStarter = makeEngineStarterDoc({ kitchenDiningCeiling: ceilingMode })
     const opened = await mountWorkspaceWithLotAndGet({
@@ -795,7 +800,7 @@ test('sitelot1fix3 (b): with the lot present, the starting map of the engine is 
       { driveway: 'DRIVEWAY (S)', view: 'VIEW (N)', frontDoor: 'FRONT DOOR (S)' },
       `engine(${ceilingMode}): post-GET render keeps S/N/S`,
     )
-    eq(opened.settledDoc, engineStarter, `engine(${ceilingMode}): 0 changes to engine starting map`)
+    eq(opened.settledDoc, APP_STARTER, `engine(${ceilingMode}): unsaved engine house replaced by empty starting outline`)
     eq(opened.savedDocs.length, 0, `engine(${ceilingMode}): 0 saves`)
     eq(opened.statusText, '', `engine(${ceilingMode}): 0 unreadable-map notices`)
 
@@ -806,7 +811,7 @@ test('sitelot1fix3 (b): with the lot present, the starting map of the engine is 
     })
     ok(lookedUp.hasLotLayer, `engine(${ceilingMode}) lookup: lot underlay rendered`)
     eq(lookedUp.pills, { driveway: 'DRIVEWAY (S)', view: 'VIEW (N)', frontDoor: 'FRONT DOOR (S)' })
-    eq(lookedUp.finalDoc, engineStarter, `engine(${ceilingMode}) lookup: 0 changes`)
+    eq(lookedUp.finalDoc, APP_STARTER, `engine(${ceilingMode}) lookup: empty starting outline fitted to lot`)
     eq(lookedUp.savedDocs.length, 0, `engine(${ceilingMode}) lookup: 0 saves`)
   }
 })
@@ -815,7 +820,7 @@ test('sitelot1fix3 (b): with the lot present, the starting map of the engine is 
 // (c) A map a person changed is not changed and not saved (0 changes, 0 saves)
 // ============================================================================
 test('sitelot1fix3 (c): with the lot present, a map a person changed is not changed and not saved (0 changes, 0 saves)', async () => {
-  let editedLayout = moveBubble(APP_STARTER, 'b_kitchen', 28, 24)
+  let editedLayout = moveBubble(LEGACY_HOUSE_BASE, 'b_kitchen', 28, 24)
   editedLayout = resizeBubble(editedLayout, 'b_great_room', 460)
   const office = makeBubble({
     id: 'b_office_1',
@@ -828,7 +833,7 @@ test('sitelot1fix3 (c): with the lot present, a map a person changed is not chan
   })
   editedLayout = mergeAdjustedOutlines({ ...editedLayout, bubbles: [...editedLayout.bubbles, office] })
 
-  const editedDirs = setDirections(APP_STARTER, { driveway: 'W', view: 'E', front_door: 'S' })
+  const editedDirs = setDirections(LEGACY_HOUSE_BASE, { driveway: 'W', view: 'E', front_door: 'S' })
   eq('baseline_directions' in editedLayout.source, false, 'moveBubble stamps no baseline_directions/user_set mark')
   eq('baseline_directions' in editedDirs.source, false, 'setDirections stamps no baseline_directions/user_set mark')
 
@@ -888,12 +893,11 @@ async function assertOddDocFallsBackCleanly(label, oddDoc, responseStatus = 200)
     `${label}: shows one line saying the saved map could not be read (got "${res.statusText}")`,
   )
   eq(res.savedDocs.length, 0, `${label}: saves nothing (0 saves)`)
-  for (const b of APP_STARTER.bubbles) {
-    ok(
-      Boolean(findNode(res.settledTree, (n) => n.props?.['data-testid'] === `bubble-node-${b.id}`)),
-      `${label}: starting bubble ${b.id} rendered on screen`,
-    )
-  }
+  ok(
+    Boolean(findNode(res.settledTree, (n) => n.props?.['data-testid'] === 'outlines-layer-l1')),
+    `${label}: empty house outline rendered on screen`,
+  )
+  eq(res.settledDoc.bubbles.length, 0, `${label}: empty starting map has 0 bubbles`)
   return res
 }
 

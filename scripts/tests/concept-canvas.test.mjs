@@ -1102,7 +1102,11 @@ function makeStudioSlotHarness({ projectId, initialRooms, handleFetch }) {
 
   const savedStarterDoc = () => {
     const d = seedMichaelStarter()
-    return { ...d, source: { ...d.source, seeded_from: 'bubbles', baseline_directions: { ...d.directions } } }
+    return {
+      ...d,
+      roof: d.roof.map((r) => ({ ...r, pitch_in_12: 6 })),
+      source: { ...d.source, seeded_from: 'bubbles', baseline_directions: { ...d.directions } },
+    }
   }
   let serverRooms = structuredClone(initialRooms)
   globalThis.fetch = async (url, init) => {
@@ -1300,6 +1304,8 @@ test('hallway1fix1 Change 1 Case (a): poller stays alive when user goes to anoth
   try {
     h.render()
     await waitMs(25)
+    h.render()
+    await waitMs(25)
     let snap = h.render()
 
     const inspector = findElements(snap.bubblesTree, (el) => typeof el.props?.onMakeConceptAndRenders === 'function')[0]
@@ -1412,6 +1418,8 @@ test('hallway1fix1 Change 1 Case (b): poller stays alive when user opens Site Ed
   try {
     h.render()
     await waitMs(25)
+    h.render()
+    await waitMs(25)
     let snap = h.render()
     const inspector = findElements(snap.bubblesTree, (el) => typeof el.props?.onMakeConceptAndRenders === 'function')[0]
     inspector.props.onMakeConceptAndRenders()
@@ -1507,6 +1515,8 @@ test('hallway1fix1 Change 2 Case (c): project with no sheet and no job shows bub
   try {
     h.render()
     await waitMs(25)
+    h.render()
+    await waitMs(25)
     let snap = h.render()
     ok(Boolean(snap.wsEl) && snap.wsEl.props.hidden === false, 'new project shows Layout Bubbles')
     const switchElBefore = findElements(snap.wsEl.props.headerToolbar, (el) => el.type === ConceptStageSwitch)[0]
@@ -1578,6 +1588,8 @@ test('hallway1fix1 Change 2 (new project Make Concept & Renders): shows loading 
     },
   })
   try {
+    h.render()
+    await waitMs(25)
     h.render()
     await waitMs(25)
     let snap = h.render()
@@ -1669,6 +1681,8 @@ test('hallway1fix1 Change 3 Case (d): failed run stores no phase-1 draft sheet a
   try {
     h.render()
     await waitMs(25)
+    h.render()
+    await waitMs(25)
     let snap = h.render()
 
     let inspector = findElements(snap.bubblesTree, (el) => typeof el.props?.onMakeConceptAndRenders === 'function')[0]
@@ -1718,6 +1732,8 @@ test('hallway1fix1 Change 3 Case (d): failed run stores no phase-1 draft sheet a
     // Unmount + remount browser reload assertion (imgsAfterReload === 0)
     h.reload()
     await waitMs(25)
+    h.render()
+    await waitMs(25)
     snap = h.render()
     const imgsAfterReload = findElements(
       snap.studioTree,
@@ -1749,10 +1765,11 @@ async function withRealConceptRoutesHarness({ projectId, withPriorSheet = false,
     CANVAS_ENGINE_SECRET: 'fix2b-secret',
   })
   seedStandinProject(projectId, { withCampfireConcept: withPriorSheet })
-  if (!withPriorSheet && withSavedBubbles) {
+  if (withSavedBubbles) {
     const d = seedMichaelStarter()
     await realEngineForFix2b.engineConceptBubblesSave(projectId, {
       ...d,
+      roof: d.roof.map((r) => ({ ...r, pitch_in_12: 6 })),
       source: { ...d.source, seeded_from: 'bubbles', baseline_directions: { ...d.directions } },
     })
   }
@@ -1807,7 +1824,9 @@ async function withRealConceptRoutesHarness({ projectId, withPriorSheet = false,
     h.render()
     await waitMs(35)
     h.render()
-    await waitMs(35)
+    await waitMs(45)
+    h.render()
+    await waitMs(45)
     return h.render()
   }
 
@@ -1815,7 +1834,9 @@ async function withRealConceptRoutesHarness({ projectId, withPriorSheet = false,
     h.reload()
     await waitMs(35)
     h.render()
-    await waitMs(35)
+    await waitMs(45)
+    h.render()
+    await waitMs(45)
     return h.render()
   }
 
