@@ -508,84 +508,104 @@ test('sitelot1fix1 (b): a direction set by a person or an already laid-out map i
 })
 
 // ============================================================================
-// Test (c): The band of the road lies on the road edge of the lot (same line, same angle, flush at both ends)
+// Test (c): The band of the road lies on the road edge of the lot (shares endpoints and angle, outward by width only)
 // ============================================================================
-test('sitelot1fix1 (c): the band of the road shares the exact line and angle of the lot road edge and is flush at both ends', () => {
+test('sitelot1fix1 (c): the band of the road shares the exact endpoints and angle of the lot road edge, moved outward by band width only', () => {
   const doc = seedMichaelStarter()
 
-  for (const edgeIdx of [0, 1, 2, 3]) {
-    const boot = makeCampfireBootstrap(edgeIdx)
-    const html = renderToStaticMarkup(
-      RealReact.createElement(BubbleCanvasEditor, {
-        doc,
-        activeStorey: 'L1',
-        splitStoreys: false,
-        siteBootstrap: boot,
-        refusals: [],
-        onChangeStorey: () => {},
-        onToggleTwoStoreys: () => {},
-        onUpdateDoc: () => {},
-      }),
-    )
+  function signedAreaFt(poly) {
+    let area2 = 0
+    for (let i = 0; i < poly.length; i += 1) {
+      const a = poly[i]
+      const b = poly[(i + 1) % poly.length]
+      area2 += a[0] * b[1] - b[0] * a[1]
+    }
+    return area2 * 0.5
+  }
 
-    const parcelMatch = html.match(/data-testid="lot-parcel-polygon"[^>]*points="([^"]+)"/)
-    const bandMatch = html.match(/data-testid="lot-road-band"[^>]*points="([^"]+)"/)
-    const edgeMatch = html.match(
-      /data-testid="lot-road-edge"[^>]*x1="([^"]+)"[^>]*y1="([^"]+)"[^>]*x2="([^"]+)"[^>]*y2="([^"]+)"/,
-    )
-    ok(Boolean(parcelMatch && bandMatch && edgeMatch), `edge ${edgeIdx}: rendered parcel, road band, and road edge`)
+  for (const rotationDeg of [0, 33.5]) {
+    for (const edgeIdx of [0, 1, 2, 3]) {
+      const boot = makeCampfireBootstrap(edgeIdx)
+      boot.site_plan.house.rotation_deg = rotationDeg
+      const roadWidthFt = boot.site_plan.road.width_ft
+      const html = renderToStaticMarkup(
+        RealReact.createElement(BubbleCanvasEditor, {
+          doc,
+          activeStorey: 'L1',
+          splitStoreys: false,
+          siteBootstrap: boot,
+          refusals: [],
+          onChangeStorey: () => {},
+          onToggleTwoStoreys: () => {},
+          onUpdateDoc: () => {},
+        }),
+      )
 
-    const parcelPts = parseSvgPointsToBubbleFt(parcelMatch[1])
-    const bandPts = parseSvgPointsToBubbleFt(bandMatch[1])
-    const lineA = [Number(edgeMatch[1]), -Number(edgeMatch[2])]
-    const lineB = [Number(edgeMatch[3]), -Number(edgeMatch[4])]
+      const parcelMatch = html.match(/data-testid="lot-parcel-polygon"[^>]*points="([^"]+)"/)
+      const bandMatch = html.match(/data-testid="lot-road-band"[^>]*points="([^"]+)"/)
+      const edgeMatch = html.match(
+        /data-testid="lot-road-edge"[^>]*x1="([^"]+)"[^>]*y1="([^"]+)"[^>]*x2="([^"]+)"[^>]*y2="([^"]+)"/,
+      )
+      ok(
+        Boolean(parcelMatch && bandMatch && edgeMatch),
+        `rot=${rotationDeg} edge=${edgeIdx}: rendered parcel, road band, and road edge`,
+      )
 
-    const lotEdgeA = parcelPts[edgeIdx]
-    const lotEdgeB = parcelPts[(edgeIdx + 1) % 4]
-    const prevLotPt = parcelPts[(edgeIdx + 3) % 4]
-    const nextLotPt = parcelPts[(edgeIdx + 2) % 4]
+      const parcelPts = parseSvgPointsToBubbleFt(parcelMatch[1])
+      const bandPts = parseSvgPointsToBubbleFt(bandMatch[1])
+      const lineA = [Number(edgeMatch[1]), -Number(edgeMatch[2])]
+      const lineB = [Number(edgeMatch[3]), -Number(edgeMatch[4])]
 
-    // 1. Exact same line endpoints: inner road band edge [bandPts[0], bandPts[1]] and road highlight line equal [lotEdgeA, lotEdgeB]
-    ok(
-      Math.hypot(bandPts[0][0] - lotEdgeA[0], bandPts[0][1] - lotEdgeA[1]) < 1e-4 &&
-        Math.hypot(bandPts[1][0] - lotEdgeB[0], bandPts[1][1] - lotEdgeB[1]) < 1e-4 &&
-        Math.hypot(lineA[0] - lotEdgeA[0], lineA[1] - lotEdgeA[1]) < 1e-4 &&
-        Math.hypot(lineB[0] - lotEdgeB[0], lineB[1] - lotEdgeB[1]) < 1e-4,
-      `edge ${edgeIdx}: road band inner edge shares exact endpoints with lot road edge`,
-    )
+      const lotEdgeA = parcelPts[edgeIdx]
+      const lotEdgeB = parcelPts[(edgeIdx + 1) % 4]
 
-    // 2. Exact same angle: outer band edge [bandPts[3] -> bandPts[2]] is parallel to [lotEdgeA -> lotEdgeB]
-    const rdx = lotEdgeB[0] - lotEdgeA[0]
-    const rdy = lotEdgeB[1] - lotEdgeA[1]
-    const odx = bandPts[2][0] - bandPts[3][0]
-    const ody = bandPts[2][1] - bandPts[3][1]
-    const roadAngleDeg = (Math.atan2(rdy, rdx) * 180) / Math.PI
-    const outerAngleDeg = (Math.atan2(ody, odx) * 180) / Math.PI
-    ok(
-      Math.abs(roadAngleDeg - outerAngleDeg) < 0.01,
-      `edge ${edgeIdx}: road band outer edge has exact same angle (${outerAngleDeg.toFixed(4)}° vs ${roadAngleDeg.toFixed(4)}°)`,
-    )
+      // 1. Exact same endpoints on the lot edge: [bandPts[0], bandPts[1]] and road highlight line equal [lotEdgeA, lotEdgeB]
+      ok(
+        Math.hypot(bandPts[0][0] - lotEdgeA[0], bandPts[0][1] - lotEdgeA[1]) < 1e-6 &&
+          Math.hypot(bandPts[1][0] - lotEdgeB[0], bandPts[1][1] - lotEdgeB[1]) < 1e-6 &&
+          Math.hypot(lineA[0] - lotEdgeA[0], lineA[1] - lotEdgeA[1]) < 1e-6 &&
+          Math.hypot(lineB[0] - lotEdgeB[0], lineB[1] - lotEdgeB[1]) < 1e-6,
+        `rot=${rotationDeg} edge=${edgeIdx}: road band inner edge shares exact endpoints with lot road edge`,
+      )
 
-    // 3. Flush at both ends: end cap A (lotEdgeA -> bandPts[3]) is collinear with adjoining parcel edge (prevLotPt -> lotEdgeA),
-    //    and end cap B (lotEdgeB -> bandPts[2]) is collinear with adjoining parcel edge (nextLotPt -> lotEdgeB), with zero gap or overlap!
-    const adjAx = lotEdgeA[0] - prevLotPt[0]
-    const adjAy = lotEdgeA[1] - prevLotPt[1]
-    const capAx = bandPts[3][0] - lotEdgeA[0]
-    const capAy = bandPts[3][1] - lotEdgeA[1]
-    const crossA = Math.abs(adjAx * capAy - adjAy * capAx) / (Math.hypot(adjAx, adjAy) * Math.hypot(capAx, capAy))
-    const dotA = adjAx * capAx + adjAy * capAy
+      // 2. Exact same angle and length (never longer than the road edge at either end)
+      const rdx = lotEdgeB[0] - lotEdgeA[0]
+      const rdy = lotEdgeB[1] - lotEdgeA[1]
+      const edgeLen = Math.hypot(rdx, rdy)
+      const odx = bandPts[2][0] - bandPts[3][0]
+      const ody = bandPts[2][1] - bandPts[3][1]
+      const outerLen = Math.hypot(odx, ody)
+      const roadAngleDeg = (Math.atan2(rdy, rdx) * 180) / Math.PI
+      const outerAngleDeg = (Math.atan2(ody, odx) * 180) / Math.PI
+      let angleDiffDeg = Math.abs(roadAngleDeg - outerAngleDeg)
+      if (angleDiffDeg > 180) angleDiffDeg = 360 - angleDiffDeg
+      ok(
+        angleDiffDeg < 1e-4 && Math.abs(outerLen - edgeLen) < 1e-6,
+        `rot=${rotationDeg} edge=${edgeIdx}: road band outer edge has exact same angle (${outerAngleDeg.toFixed(6)}° vs ${roadAngleDeg.toFixed(6)}°) and length (${outerLen.toFixed(6)} vs ${edgeLen.toFixed(6)})`,
+      )
 
-    const adjBx = lotEdgeB[0] - nextLotPt[0]
-    const adjBy = lotEdgeB[1] - nextLotPt[1]
-    const capBx = bandPts[2][0] - lotEdgeB[0]
-    const capBy = bandPts[2][1] - lotEdgeB[1]
-    const crossB = Math.abs(adjBx * capBy - adjBy * capBx) / (Math.hypot(adjBx, adjBy) * Math.hypot(capBx, capBy))
-    const dotB = adjBx * capBx + adjBy * capBy
-
-    ok(
-      crossA < 1e-4 && dotA > 0 && crossB < 1e-4 && dotB > 0,
-      `edge ${edgeIdx}: road band end caps are flush (collinear) with adjoining lot lines at both ends (sinA=${crossA.toExponential(2)}, sinB=${crossB.toExponential(2)})`,
-    )
+      // 3. Outer endpoints are lotEdgeA and lotEdgeB moved to the outside by roadWidthFt and by nothing more
+      const ux = rdx / edgeLen
+      const uy = rdy / edgeLen
+      const ccw = signedAreaFt(parcelPts) >= 0
+      const outNx = ccw ? uy : -uy
+      const outNy = ccw ? -ux : ux
+      const capAx = bandPts[3][0] - lotEdgeA[0]
+      const capAy = bandPts[3][1] - lotEdgeA[1]
+      const capBx = bandPts[2][0] - lotEdgeB[0]
+      const capBy = bandPts[2][1] - lotEdgeB[1]
+      const alongA = capAx * ux + capAy * uy
+      const alongB = capBx * ux + capBy * uy
+      const perpA = capAx * outNx + capAy * outNy
+      const perpB = capBx * outNx + capBy * outNy
+      ok(
+        Math.abs(alongA) < 1e-6 &&
+          Math.abs(alongB) < 1e-6 &&
+          Math.abs(perpA - roadWidthFt) < 1e-6 &&
+          Math.abs(perpB - roadWidthFt) < 1e-6,
+        `rot=${rotationDeg} edge=${edgeIdx}: outer points moved outside by width only (alongA=${alongA.toExponential(2)}, alongB=${alongB.toExponential(2)}, perpA=${perpA.toFixed(6)}, perpB=${perpB.toFixed(6)})`,
+      )
+    }
   }
 })
 

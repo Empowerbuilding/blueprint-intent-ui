@@ -491,7 +491,7 @@ function svgReadableAngleDeg(aFt: PointFt, bFt: PointFt): number {
   let deg = (Math.atan2(dySvg, dx) * 180) / Math.PI
   if (deg > 90) deg -= 180
   if (deg < -90) deg += 180
-  return round2(deg)
+  return round4(deg)
 }
 
 export function buildBubbleLotUnderlay(
@@ -559,8 +559,6 @@ export function buildBubbleLotUnderlay(
 
   const edgeA = parcelVerticesFt[roadEdgeIndex]
   const edgeB = parcelVerticesFt[(roadEdgeIndex + 1) % n]
-  const prevVertex = parcelVerticesFt[(roadEdgeIndex - 1 + n) % n]
-  const nextVertex = parcelVerticesFt[(roadEdgeIndex + 2) % n]
   const bubbleCcw = signedPolygonAreaFt(parcelVerticesFt) >= 0
   const edgeDx = edgeB[0] - edgeA[0]
   const edgeDy = edgeB[1] - edgeA[1]
@@ -568,26 +566,16 @@ export function buildBubbleLotUnderlay(
   const roadOutNx = bubbleCcw ? edgeDy / edgeLen : -edgeDy / edgeLen
   const roadOutNy = bubbleCcw ? -edgeDx / edgeLen : edgeDx / edgeLen
 
-  const projectFlushEndFt = (endPt: PointFt, neighborPt: PointFt, distFt: number): PointFt => {
-    const adx = endPt[0] - neighborPt[0]
-    const ady = endPt[1] - neighborPt[1]
-    const alen = Math.hypot(adx, ady)
-    if (alen > 1e-6) {
-      const aux = adx / alen
-      const auy = ady / alen
-      const dotOut = aux * roadOutNx + auy * roadOutNy
-      if (dotOut >= 0.5) {
-        const t = distFt / dotOut
-        return [round4(endPt[0] + aux * t), round4(endPt[1] + auy * t)]
-      }
-    }
-    return [round4(endPt[0] + roadOutNx * distFt), round4(endPt[1] + roadOutNy * distFt)]
-  }
-
-  const outerA = projectFlushEndFt(edgeA, prevVertex, roadWidthFt)
-  const outerB = projectFlushEndFt(edgeB, nextVertex, roadWidthFt)
-  const midOutA = projectFlushEndFt(edgeA, prevVertex, roadWidthFt * 0.5)
-  const midOutB = projectFlushEndFt(edgeB, nextVertex, roadWidthFt * 0.5)
+  const outerA: PointFt = [edgeA[0] + roadOutNx * roadWidthFt, edgeA[1] + roadOutNy * roadWidthFt]
+  const outerB: PointFt = [edgeB[0] + roadOutNx * roadWidthFt, edgeB[1] + roadOutNy * roadWidthFt]
+  const midOutA: PointFt = [
+    edgeA[0] + roadOutNx * roadWidthFt * 0.5,
+    edgeA[1] + roadOutNy * roadWidthFt * 0.5,
+  ]
+  const midOutB: PointFt = [
+    edgeB[0] + roadOutNx * roadWidthFt * 0.5,
+    edgeB[1] + roadOutNy * roadWidthFt * 0.5,
+  ]
 
   const bandPolygonFt: PointFt[] = [edgeA, edgeB, outerB, outerA]
   const drawnCenterLot = cleanRingFt(sp?.road?.centerline_ft)
@@ -868,6 +856,9 @@ export function orientStarterDocToLotRoadOnce(
     houseAnchorFt?: PointFt
   },
 ): { changed: boolean; doc: ConceptBubblesDocV1; roadSide: CardinalSide | null } {
+  if (!bootstrap || (!bootstrap.parcel_pull && !bootstrap.site_plan?.parcel)) {
+    return { changed: false, doc, roadSide: null }
+  }
   if (!hasUntouchedStarterDirections(doc)) {
     return { changed: false, doc, roadSide: null }
   }
