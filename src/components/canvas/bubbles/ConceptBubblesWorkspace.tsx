@@ -28,6 +28,7 @@ import type {
 import { siteEditorMessage } from '@/lib/site-editor-messages'
 import {
   cacheLotLookupInSession,
+  computeBubbleDocHouseCenterFt,
   mergeRepullIntoBootstrap,
   resolveProjectAddressPresence,
   validateLotAddressForLookup,
@@ -261,6 +262,7 @@ export interface ConceptBubblesWorkspaceProps {
   initialSiteInfo?: unknown
   initialLookupFailedMessage?: string | null
   hasSavedSitePlan?: boolean
+  defaultShowLot?: boolean
   onProjectAddressResolved?: (info: {
     address: LotAddressFields
     siteBootstrap: SiteEditorBootstrap | null
@@ -285,6 +287,7 @@ export function ConceptBubblesWorkspace({
   initialSiteInfo,
   initialLookupFailedMessage = null,
   hasSavedSitePlan = false,
+  defaultShowLot = true,
   onProjectAddressResolved,
   onConceptPacked,
   onOpenSitePlan,
@@ -317,9 +320,10 @@ export function ConceptBubblesWorkspace({
   const [lookupFailedMessage, setLookupFailedMessage] = useState<string | null>(
     initialLookupFailedMessage,
   )
-  void siteBootstrap
-  void hasSavedSitePlan
   const [doc, setDoc] = useState<ConceptBubblesDocV1>(() => seedMichaelStarter())
+  const [houseAnchorFt, setHouseAnchorFt] = useState<[number, number]>(() =>
+    computeBubbleDocHouseCenterFt(seedMichaelStarter()),
+  )
   const [seededFrom, setSeededFrom] = useState<string | null>(null)
   const [conceptPlan, setConceptPlan] = useState<ConceptPlanPreview | null>(null)
   const [activeStorey, setActiveStorey] = useState<'L1' | 'L2'>('L1')
@@ -371,6 +375,7 @@ export function ConceptBubblesWorkspace({
         const loaded = data.bubblesDoc ?? data.bubbles_doc
         if (loaded && loaded.schema === 'concept-bubbles/1' && !userEditedRef.current && !cancelled) {
           setDoc(loaded)
+          setHouseAnchorFt(computeBubbleDocHouseCenterFt(loaded))
           setConceptPlan(data.conceptPlan ?? data.concept_plan ?? null)
           setSeededFrom(data.seededFrom ?? data.seeded_from ?? loaded.source?.seeded_from ?? null)
         }
@@ -568,6 +573,7 @@ export function ConceptBubblesWorkspace({
       if (res.ok && next && next.schema === 'concept-bubbles/1') {
         userEditedRef.current = true
         setDoc(next)
+        setHouseAnchorFt(computeBubbleDocHouseCenterFt(next))
         setSeededFrom('catalog')
         setConceptPlan(null)
         setServerRefusals([])
@@ -883,15 +889,15 @@ export function ConceptBubblesWorkspace({
           catalogOpen={catalogOpen}
           disabled={locked}
           onTapBasics={(patch: Partial<BubbleBasics>) => updateDocFromUser(applyBasicsTap(doc, patch))}
-          onResetMichaelStarter={() =>
-            updateDocFromUser(
-              seedMichaelStarter(doc.basics, doc.directions, {
-                storeys: doc.brief.storeys,
-                frame: doc.brief.frame,
-                seededFrom: 'starter',
-              }),
-            )
-          }
+          onResetMichaelStarter={() => {
+            const resetDoc = seedMichaelStarter(doc.basics, doc.directions, {
+              storeys: doc.brief.storeys,
+              frame: doc.brief.frame,
+              seededFrom: 'starter',
+            })
+            setHouseAnchorFt(computeBubbleDocHouseCenterFt(resetDoc))
+            updateDocFromUser(resetDoc)
+          }}
           onToggleCatalog={() => setCatalogOpen((o) => !o)}
           onPlaceBath={(bathId) => updateDocFromUser(placeUnplacedBath(doc, bathId))}
           onPlaceAllBaths={() => {
@@ -939,6 +945,10 @@ export function ConceptBubblesWorkspace({
           activeStorey={activeStorey}
           splitStoreys={splitStoreys}
           conceptPlan={conceptPlan}
+          siteBootstrap={siteBootstrap}
+          hasSavedSitePlan={hasSavedSitePlan}
+          houseAnchorFt={houseAnchorFt}
+          defaultShowLot={defaultShowLot}
           refusals={combinedRefusals}
           locked={locked}
           onChangeStorey={(st, split = false) => {

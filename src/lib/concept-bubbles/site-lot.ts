@@ -2,6 +2,8 @@
 // Matches the exact address rules of src/lib/site-info.ts and src/app/api/projects/[id]/site-editor/repull/route.ts
 // without importing server-only Node modules into client components.
 
+import { bubbleRadiusFt, polygonBounds } from '@/lib/concept-bubbles/model'
+import type { ConceptBubblesDocV1, PointFt } from '@/lib/concept-bubbles/types'
 import { siteEditorMessage } from '@/lib/site-editor-messages'
 import type { SiteEditorBootstrap } from '@/lib/site-editor/types'
 
@@ -255,3 +257,430 @@ export function mergeRepullIntoBootstrap(
     site_plan: nextSitePlan,
   }
 }
+
+export interface LotHousePlacement {
+  eastFt: number
+  northFt: number
+  rotationDeg: number
+}
+
+export interface BubbleLotEdge {
+  index: number
+  aFt: PointFt
+  bFt: PointFt
+  midFt: PointFt
+  labelPosFt: PointFt
+  lengthFt: number
+  isRoadEdge: boolean
+}
+
+export interface BubbleLotSetbackEdge {
+  index: number
+  kind: 'front' | 'side' | 'rear'
+  distFt: number
+  aFt: PointFt
+  bFt: PointFt
+  midFt: PointFt
+}
+
+export interface BubbleLotRoad {
+  mode: 'parcel_edge' | 'drawn'
+  edgeIndex: number
+  widthFt: number
+  label: string
+  edgeFt: [PointFt, PointFt]
+  bandPolygonFt: PointFt[]
+  centerlineFt: PointFt[]
+  labelPosFt: PointFt
+  labelAngleDeg: number
+}
+
+export interface BubbleLotUnderlay {
+  houseAnchorFt: PointFt
+  housePlacement: LotHousePlacement
+  lotOriginBubbleFt: PointFt
+  acreage: number | null
+  source: string
+  parcelVerticesLotFt: PointFt[]
+  parcelVerticesFt: PointFt[]
+  parcelEdges: BubbleLotEdge[]
+  hasSetbacks: boolean
+  setbacks: { frontFt: number; sideFt: number; rearFt: number } | null
+  setbackPolygonFt: PointFt[]
+  setbackEdges: BubbleLotSetbackEdge[]
+  road: BubbleLotRoad
+  northArrowAngleDeg: number
+  viewBoundsPointsFt: PointFt[]
+}
+
+function round2(n: number): number {
+  return Math.round((Number(n) || 0) * 100) / 100
+}
+
+export function computeBubbleDocHouseCenterFt(doc: ConceptBubblesDocV1): PointFt {
+  const polys = [
+    doc.outlines.house.polygon_ft,
+    doc.outlines.garage.polygon_ft,
+    doc.outlines.connector.polygon_ft,
+    doc.outlines.l2.polygon_ft,
+    ...doc.outlines.patios.map((p) => p.polygon_ft),
+  ]
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const poly of polys) {
+    const pb = polygonBounds(poly)
+    if (!pb) continue
+    if (pb.minX < minX) minX = pb.minX
+    if (pb.minY < minY) minY = pb.minY
+    if (pb.maxX > maxX) maxX = pb.maxX
+    if (pb.maxY > maxY) maxY = pb.maxY
+  }
+  if (!Number.isFinite(minX)) {
+    for (const b of doc.bubbles) {
+      const r = bubbleRadiusFt(b.area_sf)
+      if (b.cx_ft - r < minX) minX = b.cx_ft - r
+      if (b.cy_ft - r < minY) minY = b.cy_ft - r
+      if (b.cx_ft + r > maxX) maxX = b.cx_ft + r
+      if (b.cy_ft + r > maxY) maxY = b.cy_ft + r
+    }
+  }
+  if (!Number.isFinite(minX)) {
+    return [22, 18]
+  }
+  return [round2((minX + maxX) * 0.5), round2((minY + maxY) * 0.5)]
+}
+
+export function signedPolygonAreaFt(pts: readonly PointFt[]): number {
+  let a = 0
+  for (let i = 0; i < pts.length; i += 1) {
+    const [x1, y1] = pts[i]
+    const [x2, y2] = pts[(i + 1) % pts.length]
+    a += x1 * y2 - x2 * y1
+  }
+  return a * 0.5
+}
+
+export function computeInsetEnvelopeFt(
+  vertsFt: readonly PointFt[],
+  perEdgeOffsetFt: readonly number[],
+): PointFt[] {
+  const n = vertsFt.length
+  if (n < 3) return []
+  const ccw = signedPolygonAreaFt(vertsFt) >= 0
+  const lines: Array<{ p: PointFt; d: PointFt }> = []
+  for (let i = 0; i < n; i += 1) {
+    const a = vertsFt[i]
+    const b = vertsFt[(i + 1) % n]
+    const dx = b[0] - a[0]
+    const dy = b[1] - a[1]
+    const len = Math.hypot(dx, dy)
+    if (len < 1e-6) continue
+    const nx = ccw ? -dy / len : dy / len
+    const ny = ccw ? dx / len : -dx / len
+    const off = Math.max(0, Number(perEdgeOffsetFt[i]) || 0)
+    lines.push({
+      p: [a[0] + nx * off, a[1] + ny * off],
+      d: [dx / len, dy / len],
+    })
+  }
+  if (lines.length < 3) return []
+  const out: PointFt[] = []
+  for (let i = 0; i < lines.length; i += 1) {
+    const prev = lines[(i - 1 + lines.length) % lines.length]
+    const cur = lines[i]
+    const denom = prev.d[0] * cur.d[1] - prev.d[1] * cur.d[0]
+    if (Math.abs(denom) < 1e-6) {
+      out.push([round2(cur.p[0]), round2(cur.p[1])])
+    } else {
+      const rx = cur.p[0] - prev.p[0]
+      const ry = cur.p[1] - prev.p[1]
+      const t = (rx * cur.d[1] - ry * cur.d[0]) / denom
+      out.push([round2(prev.p[0] + prev.d[0] * t), round2(prev.p[1] + prev.d[1] * t)])
+    }
+  }
+  return out
+}
+
+/**
+ * Transform a point [east_ft, north_ft] on the site plan into bubble feet [bx, by]
+ * so the house centered at `houseAnchorFt` lies at `(eastFt, northFt)` with CCW `rotationDeg` on the lot.
+ */
+export function lotFtToBubbleFt(
+  lotPt: PointFt,
+  houseAnchorFt: PointFt,
+  placement: LotHousePlacement,
+): PointFt {
+  const rad = ((Number(placement.rotationDeg) || 0) * Math.PI) / 180
+  const cos = Math.cos(rad)
+  const sin = Math.sin(rad)
+  const dx = Number(lotPt[0]) - (Number(placement.eastFt) || 0)
+  const dy = Number(lotPt[1]) - (Number(placement.northFt) || 0)
+  return [
+    round2(houseAnchorFt[0] + dx * cos + dy * sin),
+    round2(houseAnchorFt[1] - dx * sin + dy * cos),
+  ]
+}
+
+export function bubbleFtToLotFt(
+  bubblePt: PointFt,
+  houseAnchorFt: PointFt,
+  placement: LotHousePlacement,
+): PointFt {
+  const rad = ((Number(placement.rotationDeg) || 0) * Math.PI) / 180
+  const cos = Math.cos(rad)
+  const sin = Math.sin(rad)
+  const ux = Number(bubblePt[0]) - houseAnchorFt[0]
+  const uy = Number(bubblePt[1]) - houseAnchorFt[1]
+  return [
+    round2((Number(placement.eastFt) || 0) + ux * cos - uy * sin),
+    round2((Number(placement.northFt) || 0) + ux * sin + uy * cos),
+  ]
+}
+
+function cleanRingFt(raw: unknown): PointFt[] {
+  if (!Array.isArray(raw)) return []
+  const pts: PointFt[] = []
+  for (const item of raw) {
+    if (!Array.isArray(item) || item.length < 2) continue
+    const e = Number(item[0])
+    const n = Number(item[1])
+    if (!Number.isFinite(e) || !Number.isFinite(n)) continue
+    if (pts.length > 0) {
+      const prev = pts[pts.length - 1]
+      if (Math.hypot(e - prev[0], n - prev[1]) < 0.05) continue
+    }
+    pts.push([round2(e), round2(n)])
+  }
+  if (pts.length >= 2) {
+    const first = pts[0]
+    const last = pts[pts.length - 1]
+    if (Math.hypot(first[0] - last[0], first[1] - last[1]) < 0.05) {
+      pts.pop()
+    }
+  }
+  return pts
+}
+
+function svgReadableAngleDeg(aFt: PointFt, bFt: PointFt): number {
+  const dx = bFt[0] - aFt[0]
+  const dySvg = -(bFt[1] - aFt[1])
+  let deg = (Math.atan2(dySvg, dx) * 180) / Math.PI
+  if (deg > 90) deg -= 180
+  if (deg < -90) deg += 180
+  return round2(deg)
+}
+
+export function buildBubbleLotUnderlay(
+  bootstrap: SiteEditorBootstrap | null | undefined,
+  houseAnchorFt: PointFt,
+  opts?: { hasSavedSitePlan?: boolean },
+): BubbleLotUnderlay | null {
+  if (!bootstrap || typeof bootstrap !== 'object') return null
+
+  const sp = bootstrap.site_plan ?? null
+  const ppRec =
+    bootstrap.parcel_pull && typeof bootstrap.parcel_pull === 'object' && !Array.isArray(bootstrap.parcel_pull)
+      ? (bootstrap.parcel_pull as Record<string, unknown>)
+      : null
+  const ppParcel =
+    ppRec && typeof ppRec.parcel === 'object' && ppRec.parcel !== null && !Array.isArray(ppRec.parcel)
+      ? (ppRec.parcel as Record<string, unknown>)
+      : ppRec && Array.isArray(ppRec.vertices_ft)
+        ? ppRec
+        : null
+
+  const pulledVerts = cleanRingFt(ppParcel?.vertices_ft)
+  const spParcel = sp?.parcel ?? null
+  const spVerts = cleanRingFt(spParcel?.vertices_ft)
+  const isSyntheticStudy =
+    Boolean(spParcel?.origin_synthetic) ||
+    spParcel?.source === 'drawn_study' ||
+    sp?.source === 'drawn_study'
+
+  const hasPulled = pulledVerts.length >= 3
+  const hasRealSp = spVerts.length >= 3 && (!isSyntheticStudy || Boolean(opts?.hasSavedSitePlan))
+
+  if (!hasPulled && !hasRealSp) return null
+
+  const parcelVerticesLotFt = hasRealSp ? spVerts : pulledVerts
+  const n = parcelVerticesLotFt.length
+  if (n < 3) return null
+
+  // Default house placement on a new site plan in studio_state.js / site_editor_state.py is (0, 0, 0°).
+  const rawHouse = sp?.house
+  const housePlacement: LotHousePlacement = {
+    eastFt: Number.isFinite(Number(rawHouse?.east_ft)) ? Number(rawHouse!.east_ft) : 0,
+    northFt: Number.isFinite(Number(rawHouse?.north_ft)) ? Number(rawHouse!.north_ft) : 0,
+    rotationDeg: Number.isFinite(Number(rawHouse?.rotation_deg)) ? Number(rawHouse!.rotation_deg) : 0,
+  }
+
+  const toBubble = (pt: PointFt): PointFt => lotFtToBubbleFt(pt, houseAnchorFt, housePlacement)
+  const parcelVerticesFt = parcelVerticesLotFt.map(toBubble)
+  const lotOriginBubbleFt = toBubble([0, 0])
+
+  const rawEdgeIdx = Number.isInteger(sp?.road?.edge_index)
+    ? Number(sp?.road?.edge_index)
+    : Number.isInteger(spParcel?.road_edge_index)
+      ? Number(spParcel?.road_edge_index)
+      : Number.isInteger(ppParcel?.road_edge_index)
+        ? Number(ppParcel?.road_edge_index)
+        : 0
+  const roadEdgeIndex = ((rawEdgeIdx % n) + n) % n
+  const roadWidthFt = Math.max(14, Number(sp?.road?.width_ft) || 24)
+  const roadLabel =
+    typeof sp?.road?.label === 'string' && sp.road.label.trim()
+      ? sp.road.label.trim()
+      : 'PUBLIC ROAD'
+  const roadMode = sp?.road?.mode === 'drawn' ? 'drawn' : 'parcel_edge'
+
+  const lotCcw = signedPolygonAreaFt(parcelVerticesLotFt) >= 0
+  const raLot = parcelVerticesLotFt[roadEdgeIndex]
+  const rbLot = parcelVerticesLotFt[(roadEdgeIndex + 1) % n]
+  const rdx = rbLot[0] - raLot[0]
+  const rdy = rbLot[1] - raLot[1]
+  const rlen = Math.hypot(rdx, rdy) || 1
+  const outNxLot = lotCcw ? rdy / rlen : -rdy / rlen
+  const outNyLot = lotCcw ? -rdx / rlen : rdx / rlen
+
+  const roadBandLot: PointFt[] = [
+    raLot,
+    rbLot,
+    [round2(rbLot[0] + outNxLot * roadWidthFt), round2(rbLot[1] + outNyLot * roadWidthFt)],
+    [round2(raLot[0] + outNxLot * roadWidthFt), round2(raLot[1] + outNyLot * roadWidthFt)],
+  ]
+  const bandPolygonFt = roadBandLot.map(toBubble)
+  const drawnCenterLot = cleanRingFt(sp?.road?.centerline_ft)
+  const centerlineLot: PointFt[] =
+    roadMode === 'drawn' && drawnCenterLot.length >= 2
+      ? drawnCenterLot
+      : [
+          [round2(raLot[0] + outNxLot * roadWidthFt * 0.5), round2(raLot[1] + outNyLot * roadWidthFt * 0.5)],
+          [round2(rbLot[0] + outNxLot * roadWidthFt * 0.5), round2(rbLot[1] + outNyLot * roadWidthFt * 0.5)],
+        ]
+  const centerlineFt = centerlineLot.map(toBubble)
+  const edgeA = parcelVerticesFt[roadEdgeIndex]
+  const edgeB = parcelVerticesFt[(roadEdgeIndex + 1) % n]
+  const clMidIdx = Math.floor((centerlineFt.length - 1) * 0.5)
+  const clA = centerlineFt[clMidIdx] ?? edgeA
+  const clB = centerlineFt[Math.min(centerlineFt.length - 1, clMidIdx + 1)] ?? edgeB
+  const labelPosFt: PointFt = [round2((clA[0] + clB[0]) * 0.5), round2((clA[1] + clB[1]) * 0.5)]
+
+  const bubbleCcw = signedPolygonAreaFt(parcelVerticesFt) >= 0
+  const parcelEdges: BubbleLotEdge[] = parcelVerticesFt.map((aFt, idx) => {
+    const bFt = parcelVerticesFt[(idx + 1) % n]
+    const dx = bFt[0] - aFt[0]
+    const dy = bFt[1] - aFt[1]
+    const len = Math.hypot(dx, dy) || 1
+    const outNx = bubbleCcw ? dy / len : -dy / len
+    const outNy = bubbleCcw ? -dx / len : dx / len
+    const midFt: PointFt = [round2((aFt[0] + bFt[0]) * 0.5), round2((aFt[1] + bFt[1]) * 0.5)]
+    const isRoadEdge = idx === roadEdgeIndex
+    const offset = isRoadEdge ? -2.6 : 3.0
+    return {
+      index: idx,
+      aFt,
+      bFt,
+      midFt,
+      labelPosFt: [round2(midFt[0] + outNx * offset), round2(midFt[1] + outNy * offset)],
+      lengthFt: Math.round(len * 10) / 10,
+      isRoadEdge,
+    }
+  })
+
+  // Setbacks — drawn only when the lot has positive setback distances (never any topo lines).
+  const rawSb = sp?.setbacks
+  const frontFt = rawSb ? Math.max(0, Number(rawSb.front_ft) || 0) : 0
+  const sideFt = rawSb ? Math.max(0, Number(rawSb.side_ft) || 0) : 0
+  const rearFt = rawSb ? Math.max(0, Number(rawSb.rear_ft) || 0) : 0
+  const hasAnySetback = frontFt > 0 || sideFt > 0 || rearFt > 0
+
+  let setbackPolygonFt: PointFt[] = []
+  const setbackEdges: BubbleLotSetbackEdge[] = []
+  if (hasAnySetback) {
+    const rearIdx = n === 4 ? (roadEdgeIndex + 2) % 4 : (roadEdgeIndex + Math.floor(n / 2)) % n
+    const kinds: Array<'front' | 'side' | 'rear'> = []
+    const dists: number[] = []
+    for (let i = 0; i < n; i += 1) {
+      if (i === roadEdgeIndex) {
+        kinds.push('front')
+        dists.push(frontFt)
+      } else if (i === rearIdx) {
+        kinds.push('rear')
+        dists.push(rearFt)
+      } else {
+        kinds.push('side')
+        dists.push(sideFt)
+      }
+    }
+    const envLot = computeInsetEnvelopeFt(parcelVerticesLotFt, dists)
+    if (
+      envLot.length === n &&
+      Math.sign(signedPolygonAreaFt(envLot)) === Math.sign(signedPolygonAreaFt(parcelVerticesLotFt))
+    ) {
+      setbackPolygonFt = envLot.map(toBubble)
+      for (let i = 0; i < n; i += 1) {
+        if (dists[i] <= 0) continue
+        const sa = setbackPolygonFt[i]
+        const sbPt = setbackPolygonFt[(i + 1) % n]
+        const mid: PointFt = [round2((sa[0] + sbPt[0]) * 0.5), round2((sa[1] + sbPt[1]) * 0.5)]
+        let labelPt = mid
+        if (Math.hypot(mid[0] - houseAnchorFt[0], mid[1] - houseAnchorFt[1]) < 28) {
+          const c1: PointFt = [
+            round2(sa[0] + (sbPt[0] - sa[0]) * 0.14),
+            round2(sa[1] + (sbPt[1] - sa[1]) * 0.14),
+          ]
+          const c2: PointFt = [
+            round2(sa[0] + (sbPt[0] - sa[0]) * 0.86),
+            round2(sa[1] + (sbPt[1] - sa[1]) * 0.86),
+          ]
+          const d1 = Math.hypot(c1[0] - houseAnchorFt[0], c1[1] - houseAnchorFt[1])
+          const d2 = Math.hypot(c2[0] - houseAnchorFt[0], c2[1] - houseAnchorFt[1])
+          labelPt = d1 >= d2 ? c1 : c2
+        }
+        setbackEdges.push({
+          index: i,
+          kind: kinds[i],
+          distFt: round2(dists[i]),
+          aFt: sa,
+          bFt: sbPt,
+          midFt: labelPt,
+        })
+      }
+    }
+  }
+
+  const rawAcreage = Number(spParcel?.acreage ?? ppParcel?.acreage ?? ppRec?.acreage)
+  const acreage = Number.isFinite(rawAcreage) && rawAcreage > 0 ? round2(rawAcreage) : null
+  const source = String(spParcel?.source ?? sp?.source ?? ppParcel?.source ?? ppRec?.source ?? 'lot')
+
+  return {
+    houseAnchorFt,
+    housePlacement,
+    lotOriginBubbleFt,
+    acreage,
+    source,
+    parcelVerticesLotFt,
+    parcelVerticesFt,
+    parcelEdges,
+    hasSetbacks: setbackPolygonFt.length >= 3,
+    setbacks: hasAnySetback ? { frontFt, sideFt, rearFt } : null,
+    setbackPolygonFt,
+    setbackEdges,
+    road: {
+      mode: roadMode,
+      edgeIndex: roadEdgeIndex,
+      widthFt: roadWidthFt,
+      label: roadLabel,
+      edgeFt: [edgeA, edgeB],
+      bandPolygonFt,
+      centerlineFt,
+      labelPosFt,
+      labelAngleDeg: svgReadableAngleDeg(clA, clB),
+    },
+    northArrowAngleDeg: round2(housePlacement.rotationDeg),
+    viewBoundsPointsFt: [...parcelVerticesFt, ...bandPolygonFt, ...centerlineFt],
+  }
+}
+

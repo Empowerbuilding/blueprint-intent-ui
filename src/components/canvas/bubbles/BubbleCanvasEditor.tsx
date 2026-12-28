@@ -25,6 +25,12 @@ import {
   type ConceptPlanPreview,
   type PointFt,
 } from '@/lib/concept-bubbles/types'
+import {
+  buildBubbleLotUnderlay,
+  computeBubbleDocHouseCenterFt,
+  type BubbleLotUnderlay,
+} from '@/lib/concept-bubbles/site-lot'
+import type { SiteEditorBootstrap } from '@/lib/site-editor/types'
 import { SelectedBubbleInspector } from './SelectedBubbleInspector'
 
 type ViewBoxFt = { minX: number; minY: number; maxX: number; maxY: number; w: number; h: number }
@@ -104,7 +110,11 @@ const DIRECTION_CHOICES: ReadonlyArray<{ side: CardinalSide; label: string }> = 
   { side: 'W', label: 'West' },
 ]
 
-function computeDocViewBox(doc: ConceptBubblesDocV1, zoomScale: number): ViewBoxFt {
+function computeDocViewBox(
+  doc: ConceptBubblesDocV1,
+  zoomScale: number,
+  lotPointsFt?: readonly PointFt[],
+): ViewBoxFt {
   let minX = -6
   let minY = -10
   let maxX = 56
@@ -131,7 +141,16 @@ function computeDocViewBox(doc: ConceptBubblesDocV1, zoomScale: number): ViewBox
     if (pb.maxX + 4 > maxX) maxX = pb.maxX + 4
     if (pb.maxY + 4 > maxY) maxY = pb.maxY + 4
   }
-  const pad = 12
+  const hasLotPoints = Boolean(lotPointsFt && lotPointsFt.length > 0)
+  if (lotPointsFt) {
+    for (const [lx, ly] of lotPointsFt) {
+      if (lx < minX) minX = lx
+      if (ly < minY) minY = ly
+      if (lx > maxX) maxX = lx
+      if (ly > maxY) maxY = ly
+    }
+  }
+  const pad = hasLotPoints ? 16 : 12
   minX -= pad
   minY -= pad
   maxX += pad
@@ -155,6 +174,10 @@ export interface BubbleCanvasEditorProps {
   activeStorey: 'L1' | 'L2'
   splitStoreys: boolean
   conceptPlan?: ConceptPlanPreview | null
+  siteBootstrap?: SiteEditorBootstrap | null
+  hasSavedSitePlan?: boolean
+  houseAnchorFt?: PointFt
+  defaultShowLot?: boolean
   refusals: readonly BubbleRefusal[]
   locked?: boolean
   onChangeStorey: (storey: 'L1' | 'L2', split?: boolean) => void
@@ -167,6 +190,10 @@ export function BubbleCanvasEditor({
   activeStorey,
   splitStoreys,
   conceptPlan,
+  siteBootstrap,
+  hasSavedSitePlan = false,
+  houseAnchorFt,
+  defaultShowLot = true,
   refusals,
   locked = false,
   onChangeStorey,
@@ -177,12 +204,28 @@ export function BubbleCanvasEditor({
   const [selectedPatioId, setSelectedPatioId] = useState<string | null>(null)
   const [zoomScale, setZoomScale] = useState(1)
   const [showSquaredWireframe, setShowSquaredWireframe] = useState(true)
+  const [showLot, setShowLot] = useState(defaultShowLot)
+  const [initialAnchorFt] = useState<PointFt>(() => computeBubbleDocHouseCenterFt(doc))
   const [frozenVb, setFrozenVb] = useState<ViewBoxFt | null>(null)
   const [dragState, setDragState] = useState<DragState | null>(null)
   /** R10: which label has its four North/East/South/West buttons open, if any. */
   const [directionChooser, setDirectionChooser] = useState<'driveway' | 'view' | 'front_door' | null>(null)
 
-  const liveVb = useMemo(() => computeDocViewBox(doc, zoomScale), [doc, zoomScale])
+  const effectiveAnchorFt = houseAnchorFt ?? initialAnchorFt
+  const lotUnderlay = useMemo<BubbleLotUnderlay | null>(
+    () => buildBubbleLotUnderlay(siteBootstrap, effectiveAnchorFt, { hasSavedSitePlan }),
+    [siteBootstrap, effectiveAnchorFt, hasSavedSitePlan],
+  )
+
+  const liveVb = useMemo(
+    () =>
+      computeDocViewBox(
+        doc,
+        zoomScale,
+        showLot && lotUnderlay ? lotUnderlay.viewBoundsPointsFt : undefined,
+      ),
+    [doc, zoomScale, showLot, lotUnderlay],
+  )
   const vb = frozenVb ?? liveVb
 
   const conflictBubbleIds = useMemo(() => {
@@ -591,6 +634,209 @@ export function BubbleCanvasEditor({
     })
   }
 
+  const renderLotUnderlay = (lot: BubbleLotUnderlay) => {
+    const s = Math.max(1, Math.min(2.8, Math.hypot(vb.w, vb.h) / 145))
+    const roadTagW = Math.max(18 * s, (lot.road.label.length * 0.88 + 4) * s)
+    const roadTagH = 3.2 * s
+    const nx = vb.maxX - 7.8 * s
+    const ny = -vb.maxY + 8.6 * s
+    return (
+      <g
+        data-testid="bubble-lot-underlay"
+        data-lot-origin-ft={`${lot.lotOriginBubbleFt[0]},${lot.lotOriginBubbleFt[1]}`}
+        data-house-anchor-ft={`${lot.houseAnchorFt[0]},${lot.houseAnchorFt[1]}`}
+        data-house-east-ft={lot.housePlacement.eastFt}
+        data-house-north-ft={lot.housePlacement.northFt}
+        data-house-rotation-deg={lot.housePlacement.rotationDeg}
+        pointerEvents="none"
+      >
+        {/* Road side band, road edge highlight, centerline & road label */}
+        <g data-testid="lot-road-side">
+          {lot.road.bandPolygonFt.length >= 3 && (
+            <polygon
+              data-testid="lot-road-band"
+              points={polyToSvgPoints(lot.road.bandPolygonFt)}
+              fill="#1e293b"
+              fillOpacity={0.62}
+              stroke="#475569"
+              strokeWidth={0.32 * s}
+            />
+          )}
+          {lot.road.centerlineFt.length >= 2 && (
+            <polyline
+              points={polyToSvgPoints(lot.road.centerlineFt)}
+              fill="none"
+              stroke="#eab308"
+              strokeOpacity={0.55}
+              strokeWidth={0.32 * s}
+              strokeDasharray={`${2.2 * s},${1.6 * s}`}
+            />
+          )}
+          <line
+            data-testid="lot-road-edge"
+            x1={lot.road.edgeFt[0][0]}
+            y1={-lot.road.edgeFt[0][1]}
+            x2={lot.road.edgeFt[1][0]}
+            y2={-lot.road.edgeFt[1][1]}
+            stroke="#f59e0b"
+            strokeWidth={0.95 * s}
+          />
+          <g
+            transform={`translate(${lot.road.labelPosFt[0]}, ${-lot.road.labelPosFt[1]}) rotate(${lot.road.labelAngleDeg})`}
+          >
+            <rect
+              x={-roadTagW * 0.5}
+              y={-roadTagH * 0.5}
+              width={roadTagW}
+              height={roadTagH}
+              rx={0.9 * s}
+              fill="#0f172a"
+              fillOpacity={0.92}
+              stroke="#f59e0b"
+              strokeWidth={0.32 * s}
+            />
+            <text
+              data-testid="lot-road-label"
+              x={0}
+              y={0.48 * s}
+              textAnchor="middle"
+              fontSize={1.38 * s}
+              fontWeight={700}
+              fill="#fde68a"
+            >
+              {lot.road.label}
+            </text>
+          </g>
+        </g>
+
+        {/* Lot boundary lines, corner pins & edge lengths in feet */}
+        <g data-testid="lot-lines">
+          <polygon
+            data-testid="lot-parcel-polygon"
+            points={polyToSvgPoints(lot.parcelVerticesFt)}
+            fill="#10b981"
+            fillOpacity={0.04}
+            stroke="#facc15"
+            strokeWidth={0.72 * s}
+            strokeDasharray={`${3.4 * s},${1.2 * s},${0.8 * s},${1.2 * s}`}
+          />
+          {lot.parcelVerticesFt.map(([vx, vy], idx) => (
+            <circle
+              key={`lot-pin-${idx}`}
+              cx={vx}
+              cy={-vy}
+              r={0.82 * s}
+              fill="#0f172a"
+              stroke="#facc15"
+              strokeWidth={0.38 * s}
+            />
+          ))}
+          {lot.parcelEdges.map((edge) => {
+            const label = `${edge.lengthFt}'`
+            const tagW = Math.max(6.4 * s, (label.length * 0.85 + 2.4) * s)
+            const tagH = 2.4 * s
+            return (
+              <g key={`lot-edge-len-${edge.index}`} data-testid={`lot-edge-length-${edge.index}`}>
+                <rect
+                  x={edge.labelPosFt[0] - tagW * 0.5}
+                  y={-edge.labelPosFt[1] - tagH * 0.5}
+                  width={tagW}
+                  height={tagH}
+                  rx={0.65 * s}
+                  fill="#0f172a"
+                  fillOpacity={0.88}
+                  stroke="#a16207"
+                  strokeWidth={0.28 * s}
+                />
+                <text
+                  x={edge.labelPosFt[0]}
+                  y={-edge.labelPosFt[1] + 0.44 * s}
+                  textAnchor="middle"
+                  fontSize={1.2 * s}
+                  fontWeight={600}
+                  fill="#fef08a"
+                >
+                  {label}
+                </text>
+              </g>
+            )
+          })}
+        </g>
+
+        {/* Setback lines & distances when the lot has setbacks */}
+        {lot.hasSetbacks && lot.setbackPolygonFt.length >= 3 && (
+          <g data-testid="lot-setback-lines">
+            <polygon
+              data-testid="lot-setback-polygon"
+              points={polyToSvgPoints(lot.setbackPolygonFt)}
+              fill="none"
+              stroke="#ef6461"
+              strokeWidth={0.55 * s}
+              strokeDasharray={`${1.9 * s},${1.2 * s}`}
+            />
+            {lot.setbackEdges.map((sb) => {
+              const label = `${sb.distFt}' ${sb.kind}`
+              const tagW = Math.max(9.6 * s, (label.length * 0.8 + 2.4) * s)
+              const tagH = 2.45 * s
+              return (
+                <g key={`lot-sb-${sb.index}`} data-testid={`lot-setback-distance-${sb.index}`}>
+                  <rect
+                    x={sb.midFt[0] - tagW * 0.5}
+                    y={-sb.midFt[1] - tagH * 0.5}
+                    width={tagW}
+                    height={tagH}
+                    rx={0.65 * s}
+                    fill="#1f1016"
+                    fillOpacity={0.92}
+                    stroke="#ef6461"
+                    strokeWidth={0.28 * s}
+                  />
+                  <text
+                    x={sb.midFt[0]}
+                    y={-sb.midFt[1] + 0.44 * s}
+                    textAnchor="middle"
+                    fontSize={1.18 * s}
+                    fontWeight={600}
+                    fill="#fecaca"
+                  >
+                    {label}
+                  </text>
+                </g>
+              )
+            })}
+          </g>
+        )}
+
+        {/* True North arrow */}
+        <g
+          data-testid="lot-north-arrow"
+          data-angle-deg={lot.northArrowAngleDeg}
+          transform={`translate(${nx}, ${ny}) rotate(${lot.northArrowAngleDeg})`}
+        >
+          <circle r={4.5 * s} fill="#0f172a" fillOpacity={0.92} stroke="#facc15" strokeWidth={0.38 * s} />
+          <polygon
+            points={`0,${-3.3 * s} ${1.25 * s},${0.9 * s} 0,${0.15 * s}`}
+            fill="#facc15"
+          />
+          <polygon
+            points={`0,${-3.3 * s} ${-1.25 * s},${0.9 * s} 0,${0.15 * s}`}
+            fill="#fef08a"
+          />
+          <text
+            x={0}
+            y={2.95 * s}
+            textAnchor="middle"
+            fontSize={1.55 * s}
+            fontWeight={800}
+            fill="#fef08a"
+          >
+            N
+          </text>
+        </g>
+      </g>
+    )
+  }
+
   const renderStoreySvg = (storey: 'L1' | 'L2', testId: string) => {
     const storeyBubbles = doc.bubbles.filter((b) => b.storey === storey)
     const l1Bubbles = doc.bubbles.filter((b) => b.storey === 'L1')
@@ -619,6 +865,9 @@ export function BubbleCanvasEditor({
           </pattern>
         </defs>
         <rect x={vb.minX - 50} y={-vb.maxY - 50} width={vb.w + 100} height={vb.h + 100} fill={`url(#grid10-${storey})`} />
+
+        {/* Lot underlay: lot lines, setbacks with distances, road side, north arrow (no topography lines) */}
+        {showLot && lotUnderlay && renderLotUnderlay(lotUnderlay)}
 
         {/* Squared plan + auto guest closets wireframe overlay */}
         {showSquaredWireframe &&
@@ -1066,6 +1315,30 @@ export function BubbleCanvasEditor({
             }`}
           >
             Squared Rooms Overlay {showSquaredWireframe ? 'ON' : 'OFF'}
+          </button>
+        )}
+
+        {lotUnderlay && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={showLot}
+            onClick={() => setShowLot((v) => !v)}
+            data-testid="toggle-lot-underlay"
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+              showLot
+                ? 'border-amber-400/70 bg-amber-950/50 text-amber-200'
+                : 'border-bh-border bg-bh-card text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <span>Lot</span>
+            <span
+              className={`rounded px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                showLot ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-400'
+              }`}
+            >
+              {showLot ? 'ON' : 'OFF'}
+            </span>
           </button>
         )}
 
