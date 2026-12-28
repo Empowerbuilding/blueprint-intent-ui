@@ -103,6 +103,7 @@ const {
   CONCEPT_MAKING_TEXT,
   conceptLoadingStepText,
 } = await import('@/components/canvas/bubbles/ConceptBubblesWorkspace')
+const { seedMichaelStarter } = await import('@/lib/concept-bubbles/model')
 const { SiteEditorModal } = await import('@/components/canvas/site-editor/SiteEditorModal')
 const { canvasHasConceptRoom, ensureConceptRoomIfPresent, resetSiteEngineReachability } = await import('@/lib/site-room')
 const { writeCanvasPlace } = await import('@/lib/canvas/slim')
@@ -1099,6 +1100,10 @@ function makeStudioSlotHarness({ projectId, initialRooms, handleFetch }) {
   globalThis.document = { cookie: '', addEventListener() {}, removeEventListener() {}, getElementById() { return null } }
   globalThis.sessionStorage = fakeSessionStorage
 
+  const savedStarterDoc = () => {
+    const d = seedMichaelStarter()
+    return { ...d, source: { ...d.source, seeded_from: 'bubbles', baseline_directions: { ...d.directions } } }
+  }
   let serverRooms = structuredClone(initialRooms)
   globalThis.fetch = async (url, init) => {
     const u = String(url)
@@ -1113,6 +1118,12 @@ function makeStudioSlotHarness({ projectId, initialRooms, handleFetch }) {
     if (u.startsWith('/api/canvas/state')) {
       return new Response(
         JSON.stringify({ project_id: projectId, defaultRoomId: 'CONCEPT', rooms: serverRooms }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )
+    }
+    if (u.endsWith('/concept-bubbles') && (!init?.method || init.method === 'GET')) {
+      return new Response(
+        JSON.stringify({ ok: true, persisted: true, seededFrom: 'bubbles', bubblesDoc: savedStarterDoc() }),
         { status: 200, headers: { 'content-type': 'application/json' } },
       )
     }
@@ -1729,7 +1740,7 @@ test('hallway1fix1 Change 3 Case (d): failed run stores no phase-1 draft sheet a
   }
 })
 
-async function withRealConceptRoutesHarness({ projectId, withPriorSheet = false }, fn) {
+async function withRealConceptRoutesHarness({ projectId, withPriorSheet = false, withSavedBubbles = true }, fn) {
   const standin = createStandinEngineServer({ secret: 'fix2b-secret' })
   await new Promise((r) => standin.listen(0, '127.0.0.1', r))
   const port = standin.address().port
@@ -1738,6 +1749,13 @@ async function withRealConceptRoutesHarness({ projectId, withPriorSheet = false 
     CANVAS_ENGINE_SECRET: 'fix2b-secret',
   })
   seedStandinProject(projectId, { withCampfireConcept: withPriorSheet })
+  if (!withPriorSheet && withSavedBubbles) {
+    const d = seedMichaelStarter()
+    await realEngineForFix2b.engineConceptBubblesSave(projectId, {
+      ...d,
+      source: { ...d.source, seeded_from: 'bubbles', baseline_directions: { ...d.directions } },
+    })
+  }
   const db = createFakeDb({
     intent_projects: [{ id: projectId, name: 'Fix2b Project', created_by: 'u-mitch' }],
     intent_approvers: [{ user_id: 'u-mitch' }],

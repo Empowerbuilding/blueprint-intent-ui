@@ -1549,7 +1549,7 @@ export function detectOutlineConflicts(doc: ConceptBubblesDocV1): BubbleRefusal[
     const allClosed =
       house.pinned_edges.length === 0 ||
       house.polygon_ft.every((_, idx) => house.pinned_edges.includes(idx))
-    if (allClosed) {
+    if (allClosed && condL1.length > 0) {
       const gbInHouse = polygonBounds(doc.outlines.garage.polygon_ft)
       const garOverlapSf =
         gbInHouse

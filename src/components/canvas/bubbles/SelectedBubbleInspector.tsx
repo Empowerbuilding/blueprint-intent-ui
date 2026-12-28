@@ -278,12 +278,12 @@ export function SelectedBubbleInspector({
           <span>Area</span>
           <input
             type="number"
-            min={15}
+            min={activeBubble.kind === 'hall' ? 16 : 15}
             max={2500}
             step={5}
             disabled={locked}
             value={Math.round(activeBubble.area_sf)}
-            onChange={(e) => onUpdateDoc(resizeBubble(doc, activeBubble.id, Number(e.target.value) || 20))}
+            onChange={(e) => onUpdateDoc(resizeBubble(doc, activeBubble.id, Number(e.target.value) || (activeBubble.kind === 'hall' ? 16 : 20)))}
             data-testid="bubble-area-input"
             className="w-20 rounded border border-bh-border bg-bh-black px-1.5 py-1 text-right font-mono text-xs text-slate-200"
           />

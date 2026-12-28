@@ -1,9 +1,15 @@
 'use client'
 
-// Right-pane palette, brief, mandatory roof pitch, Update Plan / Make Concept buttons & change ledger
-// (SPEC.md §5.2 item 11, P3, P6, R6, R7).
+// Right-pane palette (with Hallway drawer tool & draggable room bubbles), Concept Readiness Checklist,
+// brief, mandatory roof pitch, Update Plan / Make Concept buttons & change ledger.
 
-import { computeLivingAreaSummary } from '@/lib/concept-bubbles/model'
+import type { PointerEvent as ReactPointerEvent } from 'react'
+import {
+  PALETTE_ROOM_CHIPS,
+  computeLivingAreaSummary,
+  evaluateConceptReadiness,
+  type PaletteRoomChip,
+} from '@/lib/concept-bubbles/model'
 import {
   STYLE_WORD_OPTIONS,
   VALID_FRAMES,
@@ -16,18 +22,7 @@ import {
   type ConceptBubblesDocV1,
 } from '@/lib/concept-bubbles/types'
 
-const EXTRA_ROOM_CHIPS: ReadonlyArray<{ label: string; kind: BubbleRoomKind; area_sf: number }> = [
-  { label: 'Hallway', kind: 'hall', area_sf: 68 },
-  { label: 'Office', kind: 'office', area_sf: 130 },
-  { label: 'Pantry', kind: 'pantry', area_sf: 45 },
-  { label: 'Mud / Laundry', kind: 'laundry', area_sf: 70 },
-  { label: 'Foyer', kind: 'foyer', area_sf: 60 },
-  { label: 'Bath', kind: 'bath', area_sf: 65 },
-  { label: 'Powder Bath', kind: 'half_bath', area_sf: 35 },
-  { label: 'Closet', kind: 'closet', area_sf: 55 },
-  { label: 'Bonus Room', kind: 'bonus', area_sf: 220 },
-  { label: 'Shop', kind: 'shop', area_sf: 600 },
-]
+export const PALETTE_DRAG_MIME = 'application/x-blueprint-room-bubble'
 
 export interface BubblePaletteAndBriefProps {
   doc: ConceptBubblesDocV1
@@ -38,6 +33,10 @@ export interface BubblePaletteAndBriefProps {
   changes: readonly CompileChangeEntry[]
   lastVersion?: string | null
   locked?: boolean
+  hallwayToolActive?: boolean
+  onToggleHallwayTool?: () => void
+  onStartPaletteDrag?: (chip: PaletteRoomChip) => void
+  onEndPaletteDrag?: () => void
   onUpdateDoc: (next: ConceptBubblesDocV1) => void
   onSetStoreys: (storeys: 1 | 2) => void
   onAddExtraBubble: (item: { label: string; kind: BubbleRoomKind; area_sf: number }) => void
@@ -56,6 +55,10 @@ export function BubblePaletteAndBrief({
   changes,
   lastVersion,
   locked = false,
+  hallwayToolActive = false,
+  onToggleHallwayTool,
+  onStartPaletteDrag,
+  onEndPaletteDrag,
   onUpdateDoc,
   onSetStoreys,
   onAddExtraBubble,
@@ -65,6 +68,7 @@ export function BubblePaletteAndBrief({
   onMakeConceptAndRenders,
 }: BubblePaletteAndBriefProps) {
   const area = computeLivingAreaSummary(doc)
+  const readiness = evaluateConceptReadiness(doc, refusals)
   const mainRoof = doc.roof[0] ?? {
     id: 'roof_main',
     storey: doc.brief.storeys >= 2 ? 'L2' : 'L1',
@@ -82,13 +86,21 @@ export function BubblePaletteAndBrief({
   }
   const l2Storey = doc.storeys.find((s) => s.id === 'L2')
   const isBusy = busyAction !== null
+  const canCompileConcept = readiness.ready && !locked && !isBusy
+  const hasAnyRoom = doc.bubbles.length > 0 || doc.unplaced_baths.length > 0
+
+  const handleChipPointerDown = (e: ReactPointerEvent<HTMLButtonElement>, chip: PaletteRoomChip) => {
+    if (locked || isBusy) return
+    if (typeof e.button === 'number' && e.button !== 0) return
+    onStartPaletteDrag?.(chip)
+  }
 
   return (
     <aside
       className="flex flex-col gap-3 rounded-xl border border-bh-border bg-bh-card p-3 overflow-y-auto text-xs"
       data-testid="bubble-palette-and-brief"
     >
-      {/* Primary Actions: Update Plan & Make Concept and Renders */}
+      {/* Primary Actions: Update Plan & Make Concept and Renders + Readiness Checklist */}
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
           <span className="text-[10px] uppercase tracking-[0.18em] text-gold-light font-semibold">
@@ -103,8 +115,11 @@ export function BubblePaletteAndBrief({
 
         <button
           type="button"
-          disabled={locked || isBusy}
-          onClick={onUpdatePlan}
+          disabled={!canCompileConcept}
+          onClick={() => {
+            if (!canCompileConcept) return
+            onUpdatePlan()
+          }}
           data-testid="btn-update-plan"
           className="btn-secondary w-full py-2 text-xs font-semibold flex items-center justify-center gap-1.5 border-gold/60 text-gold-light hover:border-gold disabled:opacity-50"
         >
@@ -114,8 +129,11 @@ export function BubblePaletteAndBrief({
 
         <button
           type="button"
-          disabled={locked || isBusy}
-          onClick={onMakeConceptAndRenders}
+          disabled={!canCompileConcept}
+          onClick={() => {
+            if (!canCompileConcept) return
+            onMakeConceptAndRenders()
+          }}
           data-testid="btn-make-concept-renders"
           className="btn-primary w-full py-2 text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50"
         >
@@ -124,6 +142,37 @@ export function BubblePaletteAndBrief({
             : 'Make Concept and Renders'}
         </button>
 
+        {/* Point 5: Checklist showing tick or cross for every engine requirement */}
+        <div
+          data-testid="concept-readiness-checklist"
+          data-ready={readiness.ready ? 'true' : 'false'}
+          className={`rounded-lg border p-2.5 flex flex-col gap-1 ${
+            readiness.ready
+              ? 'border-emerald-700/60 bg-emerald-950/25'
+              : 'border-amber-600/55 bg-slate-950/70'
+          }`}
+        >
+          <div className="text-[10px] uppercase tracking-[0.14em] font-semibold text-slate-300 flex items-center justify-between">
+            <span>{readiness.ready ? 'Ready to make concept' : 'Needed to make concept'}</span>
+            <span className={readiness.ready ? 'text-emerald-300' : 'text-amber-300'}>
+              {readiness.items.filter((i) => i.ok).length}/{readiness.items.length}
+            </span>
+          </div>
+          {readiness.items.map((item) => (
+            <div
+              key={item.key}
+              data-testid={`readiness-item-${item.key}`}
+              data-ok={item.ok ? 'true' : 'false'}
+              className={`flex items-start gap-1.5 text-[11px] leading-snug ${
+                item.ok ? 'text-emerald-200' : 'text-rose-200'
+              }`}
+            >
+              <span className="font-bold shrink-0">{item.ok ? '✓' : '✗'}</span>
+              <span>{item.label}</span>
+            </div>
+          ))}
+        </div>
+
         <button
           type="button"
           disabled={locked || isBusy}
@@ -131,7 +180,11 @@ export function BubblePaletteAndBrief({
           data-testid="btn-save-bubbles-draft"
           className="rounded-lg border border-bh-border bg-bh-black py-1.5 text-[11px] text-slate-300 hover:text-white disabled:opacity-50"
         >
-          {busyAction === 'save' ? 'Saving Draft…' : 'Save Bubbles Draft ($0)'}
+          {busyAction === 'save'
+            ? 'Saving Draft…'
+            : hasAnyRoom
+              ? 'Save Bubbles Draft ($0)'
+              : 'Keep Outline in Browser (saves from 1st room)'}
         </button>
       </div>
 
@@ -185,24 +238,76 @@ export function BubblePaletteAndBrief({
         </div>
       )}
 
-      {/* Extra Room Palette + Patio Side Labels */}
+      {/* Point 3 & 4: Hallway Drawer Tool + Draggable Room Palette + Patio Side Labels */}
       <div className="border-t border-bh-border pt-2.5 flex flex-col gap-2">
-        <div className="text-[10px] uppercase tracking-[0.18em] text-slate-400">
-          Add Room Bubble (on {activeStorey})
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[10px] uppercase tracking-[0.18em] text-slate-400">
+            Hallway &amp; Rooms ({activeStorey})
+          </span>
+          <button
+            type="button"
+            disabled={locked || isBusy}
+            aria-pressed={hallwayToolActive}
+            onClick={() => {
+              if (onToggleHallwayTool) {
+                onToggleHallwayTool()
+              } else {
+                onAddExtraBubble({ label: 'Hallway', kind: 'hall', area_sf: 68 })
+              }
+            }}
+            data-testid="btn-hallway-tool"
+            className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+              hallwayToolActive
+                ? 'border-amber-400 bg-amber-400 text-slate-950'
+                : 'border-amber-500/60 bg-amber-950/40 text-amber-200 hover:border-amber-400'
+            }`}
+          >
+            {hallwayToolActive ? 'Drawing Hallway (4 ft)…' : 'Hallway'}
+          </button>
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          {EXTRA_ROOM_CHIPS.map((chip) => (
+
+        <div className="text-[10px] text-slate-400">
+          {hallwayToolActive
+            ? 'Drag on the map to draw a 4 ft wide hallway (direction and length follow your drag).'
+            : 'Drag any room onto the house outline (or click to add):'}
+        </div>
+
+        <div className="flex flex-wrap gap-1.5" data-testid="palette-room-chips">
+          {PALETTE_ROOM_CHIPS.map((chip) => (
             <button
               key={chip.label}
               type="button"
               disabled={locked || isBusy}
-              onClick={() => onAddExtraBubble(chip)}
+              onPointerDown={(e) => handleChipPointerDown(e, chip)}
+              onClick={() => {
+                onEndPaletteDrag?.()
+                onAddExtraBubble(chip)
+              }}
               data-testid={`palette-add-${chip.kind}`}
-              className="rounded-md border border-bh-border bg-bh-black px-2 py-1 text-[11px] text-slate-200 hover:border-gold/60 hover:text-gold-light"
+              data-room-kind={chip.kind}
+              data-area-sf={chip.area_sf}
+              style={{ touchAction: 'none' }}
+              className="rounded-md border border-bh-border bg-bh-black px-2 py-1 text-[11px] text-slate-200 hover:border-gold/60 hover:text-gold-light cursor-grab active:cursor-grabbing select-none"
             >
               + {chip.label}
             </button>
           ))}
+          <button
+            type="button"
+            disabled={locked || isBusy}
+            onPointerDown={(e) => handleChipPointerDown(e, { label: 'Hallway', kind: 'hall', area_sf: 68 })}
+            onClick={() => {
+              onEndPaletteDrag?.()
+              onAddExtraBubble({ label: 'Hallway', kind: 'hall', area_sf: 68 })
+            }}
+            data-testid="palette-add-hall"
+            data-room-kind="hall"
+            data-area-sf={68}
+            style={{ touchAction: 'none' }}
+            className="rounded-md border border-amber-500/40 bg-bh-black px-2 py-1 text-[11px] text-amber-200 hover:border-amber-400 cursor-grab active:cursor-grabbing select-none"
+          >
+            + Hallway
+          </button>
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap pt-1">
@@ -279,7 +384,7 @@ export function BubblePaletteAndBrief({
                 ...doc,
                 brief: {
                   ...doc.brief,
-                  target_living_sf: area.totalLivingSf,
+                  target_living_sf: area.totalLivingSf || doc.brief.target_living_sf,
                   target_living_sf_locked: !doc.brief.target_living_sf_locked,
                 },
               })
@@ -295,7 +400,7 @@ export function BubblePaletteAndBrief({
       {/* Brief & Mandatory Roof Pitch Controls */}
       <div className="border-t border-bh-border pt-2.5 flex flex-col gap-2">
         <div className="text-[10px] uppercase tracking-[0.18em] text-slate-400">
-          Shell, Frame & Roof (Pitch Never Guessed)
+          Shell, Frame &amp; Roof (Pitch Never Guessed)
         </div>
 
         <div className="flex items-center justify-between gap-2">
@@ -468,7 +573,7 @@ export function BubblePaletteAndBrief({
         />
 
         <p className="text-[10px] text-slate-400 leading-relaxed">
-          Every plan & render comes from the real measured concept file. 2D exterior elevations are a later inspiration-driven step (today CONCEPT holds 2D floor plans, 3D massing / exterior & interior renders, check card, and building section).
+          Every plan &amp; render comes from the real measured concept file. 2D exterior elevations are a later inspiration-driven step (today CONCEPT holds 2D floor plans, 3D massing / exterior &amp; interior renders, check card, and building section).
         </p>
       </div>
     </aside>

@@ -5,15 +5,21 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  DEFAULT_EMPTY_OUTLINE_CENTER_FT,
   applyBasicsTap,
   detectOutlineConflicts,
-  makeBubble,
+  dropPaletteRoomOnMap,
+  evaluateConceptReadiness,
+  fitUntouchedEmptyDocToLot,
+  isUnsavedEngineStarterDoc,
   mergeAdjustedOutlines,
   placeUnplacedBath,
   polygonBounds,
+  seedEmptyOutlineMap,
   seedMichaelStarter,
   setStoreysCount,
   snapHalfFt,
+  type PaletteRoomChip,
 } from '@/lib/concept-bubbles/model'
 import type {
   BubbleBasics,
@@ -280,6 +286,44 @@ export interface ConceptBubblesWorkspaceProps {
   onStartRenderJobPoll?: (info: ConceptRenderJobStartInfo) => void
 }
 
+const SESSION_EMPTY_OUTLINE_PREFIX = 'intent_empty_outline_draft:'
+
+function cacheEmptyOutlineInBrowser(projectId: string | undefined, doc: ConceptBubblesDocV1): void {
+  if (!projectId) return
+  try {
+    if (typeof window === 'undefined' || !window.sessionStorage) return
+    window.sessionStorage.setItem(`${SESSION_EMPTY_OUTLINE_PREFIX}${projectId}`, JSON.stringify(doc))
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function readCachedEmptyOutlineFromBrowser(projectId: string | undefined): ConceptBubblesDocV1 | null {
+  if (!projectId) return null
+  try {
+    if (typeof window === 'undefined' || !window.sessionStorage) return null
+    const raw = window.sessionStorage.getItem(`${SESSION_EMPTY_OUTLINE_PREFIX}${projectId}`)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as unknown
+    if (isReadableConceptBubblesDoc(parsed)) {
+      return fillMissingConceptBubblesFields(parsed)
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null
+}
+
+function clearCachedEmptyOutlineInBrowser(projectId: string | undefined): void {
+  if (!projectId) return
+  try {
+    if (typeof window === 'undefined' || !window.sessionStorage) return
+    window.sessionStorage.removeItem(`${SESSION_EMPTY_OUTLINE_PREFIX}${projectId}`)
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function ConceptBubblesWorkspace({
   projectId,
   locked = false,
@@ -323,10 +367,16 @@ export function ConceptBubblesWorkspace({
   const [lookupFailedMessage, setLookupFailedMessage] = useState<string | null>(
     initialLookupFailedMessage,
   )
-  const [doc, setDoc] = useState<ConceptBubblesDocV1>(() => seedMichaelStarter())
-  const [houseAnchorFt, setHouseAnchorFt] = useState<[number, number]>(() =>
-    computeBubbleDocHouseCenterFt(seedMichaelStarter()),
+  const [doc, setDoc] = useState<ConceptBubblesDocV1>(() =>
+    seedEmptyOutlineMap({
+      siteBootstrap: initialSiteBootstrap ?? null,
+      hasSavedSitePlan,
+      houseAnchorFt: DEFAULT_EMPTY_OUTLINE_CENTER_FT,
+    }),
   )
+  const [houseAnchorFt, setHouseAnchorFt] = useState<[number, number]>(() => DEFAULT_EMPTY_OUTLINE_CENTER_FT)
+  const [hallwayToolActive, setHallwayToolActive] = useState(false)
+  const [draggingPaletteChip, setDraggingPaletteChip] = useState<PaletteRoomChip | null>(null)
   const [seededFrom, setSeededFrom] = useState<string | null>(null)
   const [conceptPlan, setConceptPlan] = useState<ConceptPlanPreview | null>(null)
   const [activeStorey, setActiveStorey] = useState<'L1' | 'L2'>('L1')
@@ -348,23 +398,70 @@ export function ConceptBubblesWorkspace({
   const pollRunIdRef = useRef(0)
   const lastSheetStampRef = useRef(0)
 
-  const updateDocFromUser = useCallback((next: ConceptBubblesDocV1) => {
-    userEditedRef.current = true
-    setServerRefusals([])
-    setDoc(next)
-  }, [])
+  const hasSavedFirstRoomRef = useRef(false)
+  const siteBootstrapRef = useRef<SiteEditorBootstrap | null>(initialSiteBootstrap ?? null)
+  siteBootstrapRef.current = siteBootstrap
 
-  // Load existing concept/bubbles or auto-seeded project basics on mount (0 disk writes on GET).
+  const persistDraftSilently = useCallback(
+    async (draftDoc: ConceptBubblesDocV1) => {
+      if (!projectId) return
+      try {
+        const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/concept-bubbles`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ bubblesDoc: draftDoc }),
+        })
+        if (res.ok) {
+          clearCachedEmptyOutlineInBrowser(projectId)
+          setSeededFrom('bubbles')
+        }
+      } catch {
+        // silent background draft save — explicit Save button remains available
+      }
+    },
+    [projectId],
+  )
+
+  const updateDocFromUser = useCallback(
+    (next: ConceptBubblesDocV1) => {
+      userEditedRef.current = true
+      setServerRefusals([])
+      setDoc((prev) => {
+        const prevHadRooms = prev.bubbles.length > 0 || prev.unplaced_baths.length > 0
+        const nextHasRooms = next.bubbles.length > 0 || next.unplaced_baths.length > 0
+        if (!nextHasRooms) {
+          cacheEmptyOutlineInBrowser(projectId, next)
+        } else if (!prevHadRooms && !hasSavedFirstRoomRef.current && projectId) {
+          // Point 6: Keep empty outline in browser until the first room is added, then save from the first room on
+          hasSavedFirstRoomRef.current = true
+          void persistDraftSilently(next)
+        }
+        return next
+      })
+    },
+    [projectId, persistDraftSilently],
+  )
+
+  // Load existing concept/bubbles or empty starting map on mount (0 disk writes on GET).
   useEffect(() => {
     unmountedRef.current = false
     if (!projectId) return
     let cancelled = false
     userEditedRef.current = false
+    hasSavedFirstRoomRef.current = false
+    const makeFreshEmptyStarter = (opts?: { storeys?: number; frame?: string }) =>
+      seedEmptyOutlineMap({
+        siteBootstrap: siteBootstrapRef.current,
+        hasSavedSitePlan,
+        houseAnchorFt: DEFAULT_EMPTY_OUTLINE_CENTER_FT,
+        storeys: opts?.storeys,
+        frame: opts?.frame,
+      })
     const showUnreadableSavedMap = () => {
       if (userEditedRef.current || cancelled) return
-      const starter = seedMichaelStarter()
+      const starter = makeFreshEmptyStarter()
       setDoc(starter)
-      setHouseAnchorFt(computeBubbleDocHouseCenterFt(starter))
+      setHouseAnchorFt(DEFAULT_EMPTY_OUTLINE_CENTER_FT)
       setConceptPlan(null)
       setSeededFrom(null)
       setStatusNotice({ tone: 'amber', text: UNREADABLE_SAVED_MAP_NOTICE })
@@ -376,7 +473,7 @@ export function ConceptBubblesWorkspace({
           cache: 'no-store',
         })
       } catch {
-        // Offline fallback keeps the live local starter canvas open with 0 gate.
+        // Offline fallback keeps the live local empty starter canvas open with 0 gate.
         return
       }
       if (cancelled) return
@@ -408,11 +505,34 @@ export function ConceptBubblesWorkspace({
         return
       }
       const readyDoc = fillMissingConceptBubblesFields(loaded)
+      const sf = rec.seededFrom ?? rec.seeded_from ?? readyDoc.source.seeded_from ?? null
+      const sfStr = typeof sf === 'string' ? sf : null
+      const persisted = Boolean(rec.persisted)
+
+      // Point 7: Never show the engine's unsaved default house as a starting map.
+      // Replace it with the empty outline map of the app (or any browser-cached empty outline for this project).
+      if (isUnsavedEngineStarterDoc(readyDoc, { persisted, seededFrom: sfStr })) {
+        const cachedEmpty = readCachedEmptyOutlineFromBrowser(projectId)
+        const emptyStart =
+          cachedEmpty ??
+          makeFreshEmptyStarter({
+            storeys: readyDoc.brief?.storeys,
+            frame: readyDoc.brief?.frame,
+          })
+        setDoc(emptyStart)
+        setHouseAnchorFt(DEFAULT_EMPTY_OUTLINE_CENTER_FT)
+        setConceptPlan(null)
+        setSeededFrom(null)
+        return
+      }
+
+      if (readyDoc.bubbles.length > 0 || readyDoc.unplaced_baths.length > 0) {
+        hasSavedFirstRoomRef.current = true
+      }
       setDoc(readyDoc)
       setHouseAnchorFt(computeBubbleDocHouseCenterFt(readyDoc))
       setConceptPlan((rec.conceptPlan ?? rec.concept_plan ?? null) as ConceptPlanPreview | null)
-      const sf = rec.seededFrom ?? rec.seeded_from ?? readyDoc.source.seeded_from ?? null
-      setSeededFrom(typeof sf === 'string' ? sf : null)
+      setSeededFrom(sfStr)
     })()
     return () => {
       cancelled = true
@@ -420,7 +540,26 @@ export function ConceptBubblesWorkspace({
       pollRunIdRef.current += 1
       if (pollTimerRef.current) clearTimeout(pollTimerRef.current)
     }
-  }, [projectId])
+  }, [projectId, hasSavedSitePlan])
+
+  // Cancel an unfinished palette drag if the pointer is released outside the SVG canvas
+  useEffect(() => {
+    if (!draggingPaletteChip || locked) return
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return
+    const handleWindowPointerUp = () => {
+      setDraggingPaletteChip(null)
+    }
+    window.addEventListener('pointerup', handleWindowPointerUp)
+    return () => {
+      window.removeEventListener('pointerup', handleWindowPointerUp)
+    }
+  }, [draggingPaletteChip, locked])
+
+  // When a lot arrives on an untouched empty outline (0 rooms, 0 user edits), fit the 60x40 outline inside the lot setbacks (0 saves).
+  useEffect(() => {
+    if (!siteBootstrap || userEditedRef.current) return
+    setDoc((prev) => fitUntouchedEmptyDocToLot(prev, siteBootstrap, houseAnchorFt, hasSavedSitePlan))
+  }, [siteBootstrap, houseAnchorFt, hasSavedSitePlan])
 
   useEffect(() => {
     if (initialSiteBootstrap !== undefined) {
@@ -604,6 +743,8 @@ export function ConceptBubblesWorkspace({
       if (res.ok && isReadableConceptBubblesDoc(next)) {
         const readyDoc = fillMissingConceptBubblesFields(next)
         userEditedRef.current = true
+        hasSavedFirstRoomRef.current = true
+        clearCachedEmptyOutlineInBrowser(projectId)
         setDoc(readyDoc)
         setHouseAnchorFt(computeBubbleDocHouseCenterFt(readyDoc))
         setSeededFrom('catalog')
@@ -624,6 +765,16 @@ export function ConceptBubblesWorkspace({
 
   const handleSaveDraft = async () => {
     if (!projectId) return
+    const hasAnyRoom = doc.bubbles.length > 0 || doc.unplaced_baths.length > 0
+    if (!hasAnyRoom) {
+      // Point 6: Keep empty outline in browser until the first room is added
+      cacheEmptyOutlineInBrowser(projectId, doc)
+      setStatusNotice({
+        tone: 'amber',
+        text: 'Empty outline kept in browser — draft saves to the server once your first room is added.',
+      })
+      return
+    }
     setBusyAction('save')
     setStatusNotice(null)
     try {
@@ -640,6 +791,8 @@ export function ConceptBubblesWorkspace({
         setServerRefusals(refs)
         setStatusNotice({ tone: 'red', text: refs[0].message })
       } else {
+        hasSavedFirstRoomRef.current = true
+        clearCachedEmptyOutlineInBrowser(projectId)
         setSeededFrom('bubbles')
         setStatusNotice({ tone: 'green', text: 'Bubbles draft saved.' })
       }
@@ -731,6 +884,14 @@ export function ConceptBubblesWorkspace({
 
   const runMake = async (renderLive: boolean, supersedeApproved = false) => {
     if (!projectId) return
+    const readiness = evaluateConceptReadiness(doc, combinedRefusals)
+    if (!readiness.ready) {
+      const firstMissing = readiness.items.find((it) => !it.ok)
+      if (firstMissing) {
+        setStatusNotice({ tone: 'amber', text: firstMissing.label })
+      }
+      return
+    }
     setBusyAction(renderLive ? 'make' : 'update')
     setPendingSupersedeAction(null)
     setStatusNotice(null)
@@ -839,22 +1000,18 @@ export function ConceptBubblesWorkspace({
     }
   }
 
-  const handleAddExtraBubble = (item: { label: string; kind: BubbleRoomKind; area_sf: number }) => {
+  const handleAddExtraBubble = (item: PaletteRoomChip) => {
     const seq = nextSeqRef.current++
-    const hb = polygonBounds(doc.outlines.house.polygon_ft) || { minX: 0, minY: 0, maxX: 48, maxY: 40 }
+    const hb = polygonBounds(doc.outlines.house.polygon_ft) || { minX: 0, minY: 0, maxX: 60, maxY: 40 }
     const cx = snapHalfFt((hb.minX + hb.maxX) * 0.5 + ((seq % 3) - 1) * 6)
     const cy = snapHalfFt((hb.minY + hb.maxY) * 0.5 + ((seq % 2) * 5))
-    const targetStorey = item.kind === 'shop' ? 'L1' : activeStorey
-    const added = makeBubble({
-      id: `b_${item.kind}_${seq}`,
-      name: item.label,
-      kind: item.kind,
-      storey: targetStorey,
-      cx_ft: cx,
-      cy_ft: cy,
-      area_sf: item.area_sf,
-    })
-    updateDocFromUser(mergeAdjustedOutlines({ ...doc, bubbles: [...doc.bubbles, added] }))
+    const dropped = dropPaletteRoomOnMap(doc, item, [cx, cy], activeStorey, seq)
+    if (!dropped.ok) {
+      setStatusNotice({ tone: 'red', text: dropped.message })
+      return
+    }
+    setStatusNotice(null)
+    updateDocFromUser(dropped.doc)
   }
 
   const handleAddPatioLabel = (side: CardinalSide) => {
@@ -983,6 +1140,24 @@ export function ConceptBubblesWorkspace({
           defaultShowLot={defaultShowLot}
           refusals={combinedRefusals}
           locked={locked}
+          hallwayToolActive={hallwayToolActive}
+          draggingPaletteChip={draggingPaletteChip}
+          onHallwayDrawn={(res) => {
+            setHallwayToolActive(false)
+            if (!res.ok && res.message) {
+              setStatusNotice({ tone: 'red', text: res.message })
+            } else {
+              setStatusNotice(null)
+            }
+          }}
+          onPaletteRoomDropped={(res) => {
+            setDraggingPaletteChip(null)
+            if (!res.ok && res.message) {
+              setStatusNotice({ tone: 'red', text: res.message })
+            } else {
+              setStatusNotice(null)
+            }
+          }}
           onChangeStorey={(st, split = false) => {
             setActiveStorey(st)
             setSplitStoreys(split)
@@ -1020,6 +1195,13 @@ export function ConceptBubblesWorkspace({
           changes={changes}
           lastVersion={lastVersion}
           locked={locked}
+          hallwayToolActive={hallwayToolActive}
+          onToggleHallwayTool={() => setHallwayToolActive((v) => !v)}
+          onStartPaletteDrag={(chip) => {
+            setHallwayToolActive(false)
+            setDraggingPaletteChip(chip)
+          }}
+          onEndPaletteDrag={() => setDraggingPaletteChip(null)}
           onUpdateDoc={updateDocFromUser}
           onSetStoreys={(st) => {
             updateDocFromUser(setStoreysCount(doc, st))

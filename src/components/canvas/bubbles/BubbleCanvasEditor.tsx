@@ -5,16 +5,25 @@
 import { useMemo, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import {
+  addDrawnHallwayToDoc,
   adjustOutlineEdge,
   bubbleRadiusFt,
+  canRemoveOutlineCorner,
   cardinalUnitVec,
+  computeHallwayFromDrag,
+  dragOutlineCorner,
+  dragOutlineSide,
+  dropPaletteRoomOnMap,
   moveBubble,
   polygonBounds,
   radiusToAreaSf,
+  removeOutlineCorner,
   resetOutlineToAuto,
   resizeBubble,
   setDirections,
   sideForPointFt,
+  splitOutlineSideByDrag,
+  type PaletteRoomChip,
 } from '@/lib/concept-bubbles/model'
 import {
   WET_ROOM_KINDS,
@@ -62,6 +71,29 @@ type DragState =
       target: 'house' | 'garage' | 'l2' | { patioId: string }
       edgeIndex: number
       isVertical: boolean
+      vb: ViewBoxFt
+      svgEl: SVGSVGElement
+    }
+  | {
+      kind: 'outline-corner'
+      target: 'house' | 'l2'
+      cornerIndex: number
+      vb: ViewBoxFt
+      svgEl: SVGSVGElement
+    }
+  | {
+      kind: 'outline-add-corner'
+      target: 'house' | 'l2'
+      edgeIndex: number
+      baseDoc: ConceptBubblesDocV1
+      vb: ViewBoxFt
+      svgEl: SVGSVGElement
+    }
+  | {
+      kind: 'hallway-draw'
+      storey: 'L1' | 'L2'
+      startFt: [number, number]
+      endFt: [number, number]
       vb: ViewBoxFt
       svgEl: SVGSVGElement
     }
@@ -180,6 +212,10 @@ export interface BubbleCanvasEditorProps {
   defaultShowLot?: boolean
   refusals: readonly BubbleRefusal[]
   locked?: boolean
+  hallwayToolActive?: boolean
+  draggingPaletteChip?: PaletteRoomChip | null
+  onHallwayDrawn?: (result: { ok: boolean; message?: string }) => void
+  onPaletteRoomDropped?: (result: { ok: boolean; message?: string }) => void
   onChangeStorey: (storey: 'L1' | 'L2', split?: boolean) => void
   onToggleTwoStoreys: (storeys: 1 | 2) => void
   onUpdateDoc: (next: ConceptBubblesDocV1) => void
@@ -196,6 +232,10 @@ export function BubbleCanvasEditor({
   defaultShowLot = true,
   refusals,
   locked = false,
+  hallwayToolActive = false,
+  draggingPaletteChip = null,
+  onHallwayDrawn,
+  onPaletteRoomDropped,
   onChangeStorey,
   onToggleTwoStoreys,
   onUpdateDoc,
@@ -273,7 +313,18 @@ export function BubbleCanvasEditor({
       setDragState({ ...drag, moved: true, ptrFt: [wx, wy], side })
     } else if (drag.kind === 'outline-edge') {
       const coord = drag.isVertical ? wx : wy
-      onUpdateDoc(adjustOutlineEdge(doc, drag.target, drag.edgeIndex, coord))
+      if (drag.target === 'house' || drag.target === 'l2') {
+        onUpdateDoc(dragOutlineSide(doc, drag.target, drag.edgeIndex, coord))
+      } else {
+        onUpdateDoc(adjustOutlineEdge(doc, drag.target, drag.edgeIndex, coord))
+      }
+    } else if (drag.kind === 'outline-corner') {
+      onUpdateDoc(dragOutlineCorner(doc, drag.target, drag.cornerIndex, wx, wy))
+    } else if (drag.kind === 'outline-add-corner') {
+      const next = splitOutlineSideByDrag(drag.baseDoc, drag.target, drag.edgeIndex, [wx, wy])
+      onUpdateDoc(next)
+    } else if (drag.kind === 'hallway-draw') {
+      setDragState({ ...drag, endFt: [wx, wy] })
     } else if (drag.kind === 'glass-rim') {
       const side = angleToCardinal(wx - drag.cx, wy - drag.cy)
       const nextBubbles = doc.bubbles.map((b) => {
@@ -305,6 +356,15 @@ export function BubbleCanvasEditor({
           setDirectionChooser(null)
         } else {
           setDirectionChooser(drag.dirKey)
+        }
+      } else if (dragState.kind === 'hallway-draw') {
+        const res = addDrawnHallwayToDoc(doc, dragState.startFt, dragState.endFt, dragState.storey)
+        if (res.ok) {
+          onUpdateDoc(res.doc)
+          setSelectedBubbleId(res.bubble.id)
+          onHallwayDrawn?.({ ok: true })
+        } else {
+          onHallwayDrawn?.({ ok: false, message: res.message })
         }
       }
       setDragState(null)
@@ -409,6 +469,119 @@ export function BubbleCanvasEditor({
                 fill={hasConflict ? '#fecdd3' : isPinned ? '#fef08a' : '#cbd5e1'}
               >
                 {isPinned ? `📌${Math.round(lenFt)}'` : `${Math.round(lenFt)}'`}
+              </text>
+            </g>
+          )}
+          {/* Piece 2 (Point 9): '+' handle in the middle of each house/L2 side >= 24 ft to split into L/T/U */}
+          {!locked &&
+            (target === 'house' || target === 'l2') &&
+            (isVertical || isHorizontal) &&
+            lenFt >= 24 && (
+              <g
+                data-testid={`outline-add-corner-${testPrefix}-${idx}`}
+                style={{ cursor: isVertical ? 'ew-resize' : 'ns-resize' }}
+                onPointerDown={(e) => {
+                  e.stopPropagation()
+                  const svgEl = e.currentTarget.ownerSVGElement
+                  if (!svgEl) return
+                  svgEl.setPointerCapture(e.pointerId)
+                  setFrozenVb(vb)
+                  setDragState({
+                    kind: 'outline-add-corner',
+                    target,
+                    edgeIndex: idx,
+                    baseDoc: doc,
+                    vb,
+                    svgEl,
+                  })
+                }}
+              >
+                <circle
+                  cx={isHorizontal ? midX + 3.8 : midX}
+                  cy={isVertical ? midY + 2.6 : midY}
+                  r={1.15}
+                  fill="#0f172a"
+                  stroke="#facc15"
+                  strokeWidth={0.32}
+                />
+                <text
+                  x={isHorizontal ? midX + 3.8 : midX}
+                  y={(isVertical ? midY + 2.6 : midY) + 0.48}
+                  textAnchor="middle"
+                  fontSize={1.45}
+                  fontWeight={800}
+                  fill="#fef08a"
+                >
+                  +
+                </text>
+              </g>
+            )}
+        </g>
+      )
+    })
+  }
+
+  const renderOutlineCorners = (
+    poly: readonly PointFt[] | null | undefined,
+    target: 'house' | 'l2',
+    testPrefix: string,
+  ) => {
+    if (!poly || poly.length < 4 || locked) return null
+    const hasExtraCorners = poly.length > 4
+    return poly.map(([cx, cy], idx) => {
+      const removable = hasExtraCorners && canRemoveOutlineCorner(doc, target, idx)
+      return (
+        <g key={`${testPrefix}-corner-${idx}`}>
+          <g
+            data-testid={`outline-corner-${testPrefix}-${idx}`}
+            style={{ cursor: 'move' }}
+            onPointerDown={(e) => {
+              if (locked) return
+              e.stopPropagation()
+              const svgEl = e.currentTarget.ownerSVGElement
+              if (!svgEl) return
+              svgEl.setPointerCapture(e.pointerId)
+              setFrozenVb(vb)
+              setDragState({
+                kind: 'outline-corner',
+                target,
+                cornerIndex: idx,
+                vb,
+                svgEl,
+              })
+            }}
+          >
+            <circle cx={cx} cy={-cy} r={2.0} fill="transparent" />
+            <rect
+              x={cx - 1.0}
+              y={-cy - 1.0}
+              width={2.0}
+              height={2.0}
+              rx={0.4}
+              fill="#0f172a"
+              stroke="#facc15"
+              strokeWidth={0.38}
+            />
+          </g>
+          {removable && (
+            <g
+              data-testid={`outline-remove-corner-${testPrefix}-${idx}`}
+              style={{ cursor: 'pointer' }}
+              onPointerDown={(e) => {
+                e.stopPropagation()
+                onUpdateDoc(removeOutlineCorner(doc, target, idx))
+              }}
+            >
+              <circle cx={cx + 1.85} cy={-cy - 1.85} r={1.05} fill="#4c0519" stroke="#fb7185" strokeWidth={0.28} />
+              <text
+                x={cx + 1.85}
+                y={-cy - 1.42}
+                textAnchor="middle"
+                fontSize={1.3}
+                fontWeight={800}
+                fill="#fecdd3"
+              >
+                ×
               </text>
             </g>
           )}
@@ -844,21 +1017,58 @@ export function BubbleCanvasEditor({
     const l1Bubbles = doc.bubbles.filter((b) => b.storey === 'L1')
     const squaredRooms = (conceptPlan?.rooms ?? []).filter((r) => r.storey === storey)
 
+    const hallwayPreview =
+      dragState && dragState.kind === 'hallway-draw' && dragState.storey === storey
+        ? computeHallwayFromDrag(dragState.startFt, dragState.endFt)
+        : null
+
     return (
       <svg
         data-testid={testId}
         viewBox={`${vb.minX} ${-vb.maxY} ${vb.w} ${vb.h}`}
         preserveAspectRatio="xMidYMid meet"
         className="w-full h-full block select-none bg-[#0b0f17] rounded-xl"
-        style={{ touchAction: 'none' }}
+        style={{ touchAction: 'none', cursor: hallwayToolActive && !locked ? 'crosshair' : undefined }}
         onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
+        onPointerUp={(e) => {
+          if (draggingPaletteChip && !locked) {
+            const [wx, wy] = clientToWorldFt(e.clientX, e.clientY, e.currentTarget, vb)
+            const res = dropPaletteRoomOnMap(doc, draggingPaletteChip, [wx, wy], storey)
+            if (res.ok) {
+              onUpdateDoc(res.doc)
+              setSelectedBubbleId(res.bubble.id)
+              onPaletteRoomDropped?.({ ok: true })
+            } else {
+              onPaletteRoomDropped?.({ ok: false, message: res.message })
+            }
+            return
+          }
+          handlePointerUp(e)
+        }}
         onPointerCancel={handlePointerUp}
-        onPointerDown={() => {
+        onPointerDown={(e) => {
           setSelectedBubbleId(null)
           setSelectedPatioId(null)
           // R10: a press anywhere but on a choice closes the four buttons without a change.
           setDirectionChooser(null)
+          if (hallwayToolActive && !locked) {
+            const svgEl = e.currentTarget
+            try {
+              svgEl.setPointerCapture(e.pointerId)
+            } catch {
+              // synthetic pointer events without DOM capture
+            }
+            setFrozenVb(vb)
+            const [wx, wy] = clientToWorldFt(e.clientX, e.clientY, svgEl, vb)
+            setDragState({
+              kind: 'hallway-draw',
+              storey,
+              startFt: [wx, wy],
+              endFt: [wx, wy],
+              vb,
+              svgEl,
+            })
+          }
         }}
       >
         <defs>
@@ -1226,6 +1436,7 @@ export function BubbleCanvasEditor({
               '#cbd5e1',
               'house',
             )}
+            {renderOutlineCorners(doc.outlines.house.polygon_ft, 'house', 'house')}
           </g>
         )}
 
@@ -1233,6 +1444,32 @@ export function BubbleCanvasEditor({
           <g data-testid="outlines-layer-l2">
             <polygon points={polyToSvgPoints(doc.outlines.l2.polygon_ft)} fill="rgba(234, 179, 8, 0.05)" stroke="none" pointerEvents="none" />
             {renderOutlineEdges(doc.outlines.l2.polygon_ft, 'l2', doc.outlines.l2.mode, doc.outlines.l2.pinned_edges, '#cbd5e1', 'l2')}
+            {renderOutlineCorners(doc.outlines.l2.polygon_ft, 'l2', 'l2')}
+          </g>
+        )}
+
+        {hallwayPreview && (
+          <g data-testid="hallway-draw-preview" pointerEvents="none">
+            <rect
+              x={hallwayPreview.rect_ft[0]}
+              y={-(hallwayPreview.rect_ft[1] + hallwayPreview.rect_ft[3])}
+              width={hallwayPreview.rect_ft[2]}
+              height={hallwayPreview.rect_ft[3]}
+              fill="rgba(245, 158, 11, 0.26)"
+              stroke="#fbbf24"
+              strokeWidth={0.55}
+              strokeDasharray="1.2 0.8"
+            />
+            <text
+              x={hallwayPreview.cx_ft}
+              y={-hallwayPreview.cy_ft + 0.45}
+              textAnchor="middle"
+              fontSize={1.3}
+              fontWeight={700}
+              fill="#fde68a"
+            >
+              Hallway {hallwayPreview.length_ft}&apos; × 4&apos; ({hallwayPreview.area_sf} SF)
+            </text>
           </g>
         )}
 

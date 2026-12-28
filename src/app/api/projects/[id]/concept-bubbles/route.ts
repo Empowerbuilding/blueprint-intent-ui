@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { createClient } from '@/lib/supabase/server'
 import { engineConceptBubblesGet, engineConceptBubblesSave } from '@/lib/canvas/engine'
-import { seedMichaelStarter } from '@/lib/concept-bubbles/model'
+import { seedEmptyOutlineMap } from '@/lib/concept-bubbles/model'
 import {
   CONCEPT_BUBBLES_PRIVATE_HEADERS,
   authorizeConceptBubblesRequest,
@@ -28,7 +28,7 @@ export async function GET(
   const res = await engineConceptBubblesGet(id, seeded.hasData ? seeded : undefined)
   if (!res.ok) {
     if (res.status === 504 || res.status === 404) {
-      const fallbackDoc = seedMichaelStarter(seeded.basics, undefined, {
+      const fallbackDoc = seedEmptyOutlineMap({
         storeys: seeded.storeys,
         frame: seeded.frame,
         seededFrom: seeded.seeded_from,

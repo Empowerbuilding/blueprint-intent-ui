@@ -2,6 +2,7 @@
 // Zero network calls, zero randomness, < 1 ms execution (Node 24 direct TS import safe).
 
 export * from './outlines.ts'
+export * from './empty-map.ts'
 
 import {
   autoFitOutlines,
@@ -919,7 +920,9 @@ export function resizeBubble(
 ): ConceptBubblesDocV1 {
   const target = doc.bubbles.find((b) => b.id === bubbleId)
   if (!target) return doc
-  const clamped = Math.max(15, Math.min(2500, Math.round(nextAreaSf / 5) * 5))
+  const minSf = target.kind === 'hall' ? 16 : 15
+  const rounded = Math.round(nextAreaSf / 5) * 5
+  const clamped = Math.max(minSf, Math.min(2500, target.kind === 'hall' && nextAreaSf <= 16 ? 16 : rounded))
   const stairGroup = target.stair_group_id
   const bubbles = doc.bubbles.map((b) => {
     if (b.id === bubbleId || (stairGroup && b.stair_group_id === stairGroup)) {
@@ -994,9 +997,10 @@ export function setDirections(
 export function setStoreysCount(doc: ConceptBubblesDocV1, storeysCount: 1 | 2): ConceptBubblesDocV1 {
   if (doc.brief.storeys === storeysCount) return doc
   let bubbles = [...doc.bubbles]
+  const isEmptyMap = bubbles.length === 0 && doc.unplaced_baths.length === 0
   if (storeysCount === 2) {
     const hasStair = bubbles.some((b) => b.kind === 'stair')
-    if (!hasStair) {
+    if (!hasStair && !isEmptyMap) {
       const hb = polygonBounds(doc.outlines.house.polygon_ft) || { minX: 0, minY: 0, maxX: 44, maxY: 36 }
       const sx = snapHalfFt((hb.minX + hb.maxX) * 0.5)
       const sy = snapHalfFt((hb.minY + hb.maxY) * 0.5)
@@ -1018,9 +1022,23 @@ export function setStoreysCount(doc: ConceptBubblesDocV1, storeysCount: 1 | 2): 
         ]
       : [doc.storeys.find((s) => s.id === 'L1') || { id: 'L1', revit_level: 'Level 1.0', elevation_ft: 0, plate_height_ft: 11 }]
   const roof = doc.roof.map((r, idx) => (idx === 0 ? { ...r, storey: storeysCount === 2 ? 'L2' : 'L1' } : r))
+  const nextOutlines =
+    storeysCount === 2 && isEmptyMap && doc.outlines.house.polygon_ft && doc.outlines.house.polygon_ft.length >= 4
+      ? {
+          ...doc.outlines,
+          l2: {
+            mode: 'adjusted' as const,
+            pinned_edges: doc.outlines.house.polygon_ft.map((_, idx) => idx),
+            polygon_ft: doc.outlines.house.polygon_ft.map(([x, y]) => [x, y] as PointFt),
+          },
+        }
+      : storeysCount === 1
+        ? { ...doc.outlines, l2: { mode: 'auto' as const, pinned_edges: [], polygon_ft: null } }
+        : doc.outlines
   return mergeAdjustedOutlines({
     ...doc,
     bubbles,
+    outlines: nextOutlines,
     storeys,
     roof,
     brief: { ...doc.brief, storeys: storeysCount },
