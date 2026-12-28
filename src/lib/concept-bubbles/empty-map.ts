@@ -361,23 +361,54 @@ export function isUnsavedEngineStarterDoc(
   // `save_bubbles_draft` -> `assert_valid_bubbles_doc` always stamps `baseline_directions` in `source`
   if ('baseline_directions' in src) return false
   if (doc.outlines.baseline) return false
-  if (doc.bubbles.some((b) => b.baseline != null)) return false
-  // Untouched engine/app starter always starts with S/N/S directions and placement_rank 1..5 on every bubble
+  if (doc.bubbles.some((b) => b.baseline != null || b.placement_rank == null)) return false
+
+  // Python `cb.seed_michael_starter` assigns ascending numeric string IDs >= 101 ('101'..'10N') and `outlines.house.mode === 'auto'`
+  // across all 1-storey, 2-storey, custom room-count, and custom-direction starter variants (and compact test fixtures).
+  const isPythonNumericIds = doc.bubbles.every((b, idx) => {
+    if (!/^\d+$/.test(b.id)) return false
+    const num = Number(b.id)
+    if (idx === 0) return num === 101
+    return num > Number(doc.bubbles[idx - 1].id) && num <= 199
+  })
+  if (isPythonNumericIds && doc.outlines.house.mode === 'auto') {
+    return true
+  }
+
+  // Legacy JS `seedMichaelStarter()` uses 'b_*' bubble IDs: verify exact default 1-storey S/N/S starter signature
+  // without importing `seedMichaelStarter` back into `empty-map.ts` (avoiding circular ESM namespace binding).
+  if (doc.outlines.house.mode !== 'auto') return false
+  if (doc.directions.driveway !== 'S' || doc.directions.view !== 'N' || doc.directions.front_door !== 'S') {
+    return false
+  }
   if (
-    doc.directions.driveway !== 'S' ||
-    doc.directions.view !== 'N' ||
-    doc.directions.front_door !== 'S'
+    doc.brief.storeys !== 1 ||
+    doc.unplaced_baths.length !== 2 ||
+    doc.unplaced_baths[0]?.id !== 'ub_bath_2' ||
+    doc.unplaced_baths[1]?.id !== 'ub_half_bath_1'
   ) {
     return false
   }
-  if (doc.bubbles.some((b) => b.placement_rank == null)) return false
-  const gr = doc.bubbles.find((b) => b.kind === 'great_room')
-  const kt = doc.bubbles.find((b) => b.kind === 'kitchen')
-  if (!gr || gr.cx_ft !== 30 || gr.cy_ft !== 32 || gr.area_sf !== 380) return false
-  const ktIsEngineDefault = kt && kt.id === '105' && kt.cx_ft === 22 && kt.cy_ft === 20 && kt.area_sf === 180
-  const ktIsLegacyAppDefault = kt && kt.id === 'b_kitchen' && kt.cx_ft === 15 && kt.cy_ft === 29 && kt.area_sf === 180
-  if (!ktIsEngineDefault && !ktIsLegacyAppDefault) return false
-  return true
+  const expectedLegacyBubbles: ReadonlyArray<readonly [string, string, number, number, number]> = [
+    ['b_great_room', 'great_room', 30, 32, 380],
+    ['b_foyer', 'foyer', 31, 12, 60],
+    ['b_garage', 'garage', 13, -5, 480],
+    ['b_mud_laundry', 'laundry', 19, 13.5, 70],
+    ['b_kitchen', 'kitchen', 22, 20, 180],
+    ['b_pantry', 'pantry', 21.5, 13.5, 40],
+    ['b_dining', 'dining', 22, 35.5, 150],
+    ['b_master_suite', 'primary_bed', 39.5, 18, 240],
+    ['b_master_bath', 'bath', 39.5, 29, 110],
+    ['b_master_closet', 'closet', 39.5, 36.5, 80],
+    ['b_bed_2', 'bed', 8.5, 35.5, 145],
+    ['b_bed_3', 'bed', 8.5, 16, 145],
+    ['b_hall_l1', 'hall', 14, 25.5, 96],
+  ]
+  if (doc.bubbles.length !== expectedLegacyBubbles.length) return false
+  return doc.bubbles.every((b, idx) => {
+    const [id, kind, cx, cy, sf] = expectedLegacyBubbles[idx]
+    return b.id === id && b.kind === kind && b.cx_ft === cx && b.cy_ft === cy && b.area_sf === sf
+  })
 }
 
 // ============================================================================
@@ -552,15 +583,50 @@ export function clampCircleInsidePolygon(
     }
   }
 
+  // Fast expanding shell search from clamped bbox point `[startX, startY]` outward on 0.5-ft grid
+  const startX = snapHalfFt(Math.max(loX, Math.min(hiX, wantCx)))
+  const startY = snapHalfFt(Math.max(loY, Math.min(hiY, wantCy)))
+  if (isCircleFullyInsidePolygon(startX, startY, r, poly)) {
+    return [startX, startY]
+  }
+
   let best: PointFt | null = null
   let bestDistSq = Infinity
-  for (let gx = snapHalfFt(Math.floor(b.minX * 2) * 0.5); gx <= b.maxX; gx += 0.5) {
-    for (let gy = snapHalfFt(Math.floor(b.minY * 2) * 0.5); gy <= b.maxY; gy += 0.5) {
-      const dSq = (gx - wantCx) * (gx - wantCx) + (gy - wantCy) * (gy - wantCy)
-      if (dSq >= bestDistSq) continue
-      if (isCircleFullyInsidePolygon(gx, gy, r, poly)) {
-        bestDistSq = dSq
-        best = [gx, gy]
+  const maxHalfSteps = Math.ceil(Math.max(hiX - loX, hiY - loY) * 2) + 2
+
+  for (let ring = 1; ring <= maxHalfSteps; ring++) {
+    const minPossibleDist = Math.max(0, (ring - 1) * 0.5)
+    if (best && minPossibleDist * minPossibleDist >= bestDistSq) {
+      break
+    }
+    const rad = ring * 0.5
+    const x0 = Math.max(loX, snapHalfFt(startX - rad))
+    const x1 = Math.min(hiX, snapHalfFt(startX + rad))
+    const y0 = Math.max(loY, snapHalfFt(startY - rad))
+    const y1 = Math.min(hiY, snapHalfFt(startY + rad))
+    const nx = Math.max(0, Math.round((x1 - x0) * 2))
+    const ny = Math.max(0, Math.round((y1 - y0) * 2))
+
+    for (let ix = 0; ix <= nx; ix++) {
+      const gx = x0 + ix * 0.5
+      for (const gy of [y0, y1]) {
+        if (Math.abs(gy - startY) < rad - 1e-6 && gy !== loY && gy !== hiY) continue
+        const dSq = (gx - wantCx) * (gx - wantCx) + (gy - wantCy) * (gy - wantCy)
+        if (dSq < bestDistSq && isCircleFullyInsidePolygon(gx, gy, r, poly)) {
+          bestDistSq = dSq
+          best = [snapHalfFt(gx), snapHalfFt(gy)]
+        }
+      }
+    }
+    for (let iy = 1; iy <= ny - 1; iy++) {
+      const gy = y0 + iy * 0.5
+      for (const gx of [x0, x1]) {
+        if (Math.abs(gx - startX) < rad - 1e-6 && gx !== loX && gx !== hiX) continue
+        const dSq = (gx - wantCx) * (gx - wantCx) + (gy - wantCy) * (gy - wantCy)
+        if (dSq < bestDistSq && isCircleFullyInsidePolygon(gx, gy, r, poly)) {
+          bestDistSq = dSq
+          best = [snapHalfFt(gx), snapHalfFt(gy)]
+        }
       }
     }
   }
@@ -675,11 +741,29 @@ function applyEditedOutlinePolygon(
   doc: ConceptBubblesDocV1,
   target: 'house' | 'l2',
   candidatePoly: readonly PointFt[],
+  opts?: { preserveVertexCount?: number; skipMergeOutlines?: boolean },
 ): ConceptBubblesDocV1 {
   const simplified = simplifyOrthogonalPolygon(candidatePoly)
+  if (opts?.preserveVertexCount != null && simplified.length !== opts.preserveVertexCount) {
+    return doc
+  }
   if (!isValidOrthogonalOutline(simplified, MIN_OUTLINE_SIDE_FT)) {
     return doc
   }
+  const signedArea = polygonSignedAreaSf(simplified)
+  if (Math.abs(signedArea) < MIN_OUTLINE_SIDE_FT * MIN_OUTLINE_SIDE_FT - 1e-3) {
+    return doc
+  }
+  const currentPoly = doc.outlines[target].polygon_ft
+  if (currentPoly && currentPoly.length >= 4) {
+    const currentSignedArea = polygonSignedAreaSf(currentPoly)
+    if (Math.abs(currentSignedArea) > 1e-6 && Math.sign(signedArea) !== Math.sign(currentSignedArea)) {
+      return doc
+    }
+  } else if (signedArea <= 0) {
+    return doc
+  }
+
   // If editing L2 directly, L2 must also stay inside L1 house outline
   if (target === 'l2' && doc.outlines.house.polygon_ft && doc.outlines.house.polygon_ft.length >= 4) {
     if (!polygonFullyInsidePolygon(simplified, doc.outlines.house.polygon_ft)) {
@@ -729,7 +813,7 @@ function applyEditedOutlinePolygon(
     bubbles: pushedBubbles,
     outlines: nextOutlines,
   })
-  return mergeAdjustedOutlines(synced)
+  return opts?.skipMergeOutlines ? synced : mergeAdjustedOutlines(synced)
 }
 
 function candidateSideMove(
@@ -755,8 +839,46 @@ function candidateSideMove(
 }
 
 /**
+ * Check that every non-adjacent parallel wall whose span overlaps edge `edgeIndex` (or touches its span)
+ * stays at least `minClearanceFt` (`12 ft`) away from edge `edgeIndex` so walls never squeeze past or pinch
+ * another parallel wall closer than 12 ft.
+ */
+function hasParallelWallClearance(
+  poly: readonly PointFt[],
+  edgeIndex: number,
+  minClearanceFt: number = MIN_OUTLINE_SIDE_FT,
+): boolean {
+  const n = poly.length
+  const i = ((edgeIndex % n) + n) % n
+  const a1 = poly[i]
+  const a2 = poly[(i + 1) % n]
+  const aVert = Math.abs(a1[0] - a2[0]) < 1e-3
+  const aCoord = aVert ? a1[0] : a1[1]
+  const aMin = Math.min(aVert ? a1[1] : a1[0], aVert ? a2[1] : a2[0])
+  const aMax = Math.max(aVert ? a1[1] : a1[0], aVert ? a2[1] : a2[0])
+
+  for (let k = 0; k < n; k++) {
+    if (k === i || k === (i + 1) % n || k === (i - 1 + n) % n) continue
+    const b1 = poly[k]
+    const b2 = poly[(k + 1) % n]
+    const bVert = Math.abs(b1[0] - b2[0]) < 1e-3
+    if (bVert !== aVert) continue
+    const bMin = Math.min(bVert ? b1[1] : b1[0], bVert ? b2[1] : b2[0])
+    const bMax = Math.max(bVert ? b1[1] : b1[0], bVert ? b2[1] : b2[0])
+    if (Math.min(aMax, bMax) > Math.max(aMin, bMin) + 1e-4) {
+      const bCoord = bVert ? b1[0] : b1[1]
+      if (Math.abs(aCoord - bCoord) < minClearanceFt - 1e-4) {
+        return false
+      }
+    }
+  }
+  return true
+}
+
+/**
  * Point 2: Drag a side of the house/L2 outline to `targetCoordFt`.
- * Clamps smoothly against the 12-ft minimum side rule and room containment so dragging fast never freezes early.
+ * Advances monotonically from `curCoord` toward `goalCoord` in 0.5-ft increments without jumping over
+ * invalid states, clamping cleanly against the 12-ft minimum side/wall rule, winding sign, and room containment.
  */
 export function dragOutlineSide(
   doc: ConceptBubblesDocV1,
@@ -774,16 +896,31 @@ export function dragOutlineSide(
   const goalCoord = snapHalfFt(targetCoordFt)
   if (Math.abs(goalCoord - curCoord) < 1e-4) return doc
 
-  const direct = applyEditedOutlinePolygon(doc, target, candidateSideMove(poly, i, goalCoord))
-  if (direct !== doc) return direct
+  const step = goalCoord > curCoord ? 0.5 : -0.5
+  const totalSteps = Math.round(Math.abs(goalCoord - curCoord) * 2)
+  let lastGoodDoc = doc
+  let activePoly = poly
 
-  // Binary/step search from goalCoord back toward curCoord on 0.5-ft grid for smooth clamping
-  const step = goalCoord > curCoord ? -0.5 : 0.5
-  for (let c = goalCoord + step; step > 0 ? c < curCoord : c > curCoord; c = snapHalfFt(c + step)) {
-    const attempt = applyEditedOutlinePolygon(doc, target, candidateSideMove(poly, i, c))
-    if (attempt !== doc) return attempt
+  for (let s = 1; s <= totalSteps; s++) {
+    const c = snapHalfFt(curCoord + s * step)
+    const cand = candidateSideMove(activePoly, i, c)
+    if (!hasParallelWallClearance(cand, i, MIN_OUTLINE_SIDE_FT)) {
+      break
+    }
+    const attempt = applyEditedOutlinePolygon(lastGoodDoc, target, cand, {
+      preserveVertexCount: n,
+      skipMergeOutlines: true,
+    })
+    if (attempt === lastGoodDoc) {
+      break
+    }
+    lastGoodDoc = attempt
+    activePoly = lastGoodDoc.outlines[target].polygon_ft ?? activePoly
+    if (activePoly.length !== n) {
+      break
+    }
   }
-  return doc
+  return lastGoodDoc === doc ? doc : mergeAdjustedOutlines(lastGoodDoc)
 }
 
 function candidateCornerMove(
@@ -821,7 +958,9 @@ function candidateCornerMove(
 
 /**
  * Point 2: Drag a corner of the house/L2 outline to `(targetXFt, targetYFt)`, moving its two adjacent sides
- * while keeping all corners at 90 degrees, all sides >= 12 ft, and all rooms inside.
+ * monotonically in 0.5-ft increments (decoupling X and Y per step so sliding past a clamped wall still advances
+ * smoothly along the free axis) while keeping all corners at 90 degrees, all sides >= 12 ft, winding sign intact,
+ * and all rooms inside.
  */
 export function dragOutlineCorner(
   doc: ConceptBubblesDocV1,
@@ -834,39 +973,88 @@ export function dragOutlineCorner(
   if (!poly || poly.length < 4) return doc
   const n = poly.length
   const i = ((cornerIndex % n) + n) % n
-  const [curX, curY] = poly[i]
-  const gx = snapHalfFt(targetXFt)
-  const gy = snapHalfFt(targetYFt)
+  const prevEdgeIdx = (i - 1 + n) % n
+  const nextEdgeIdx = i
+  const goalX = snapHalfFt(targetXFt)
+  const goalY = snapHalfFt(targetYFt)
 
-  const both = applyEditedOutlinePolygon(doc, target, candidateCornerMove(poly, i, gx, gy))
-  if (both !== doc) return both
-
-  // Try clamping X and Y independently so sliding along a minimum-12ft limit still moves the free axis
-  let curDoc = doc
+  let lastGoodDoc = doc
   let activePoly = poly
-  if (Math.abs(gx - curX) >= 0.5) {
-    const stepX = gx > curX ? -0.5 : 0.5
-    for (let cx = gx; stepX > 0 ? cx < curX : cx > curX; cx = snapHalfFt(cx + stepX)) {
-      const tryX = applyEditedOutlinePolygon(curDoc, target, candidateCornerMove(activePoly, i, cx, activePoly[i][1]))
-      if (tryX !== curDoc) {
-        curDoc = tryX
-        activePoly = curDoc.outlines[target].polygon_ft ?? activePoly
-        break
+  let lastX = snapHalfFt(activePoly[i][0])
+  let lastY = snapHalfFt(activePoly[i][1])
+
+  const tryCornerStep = (nx: number, ny: number): ConceptBubblesDocV1 | null => {
+    const cand = candidateCornerMove(activePoly, i, nx, ny)
+    if (
+      !hasParallelWallClearance(cand, prevEdgeIdx, MIN_OUTLINE_SIDE_FT) ||
+      !hasParallelWallClearance(cand, nextEdgeIdx, MIN_OUTLINE_SIDE_FT)
+    ) {
+      return null
+    }
+    const attempt = applyEditedOutlinePolygon(lastGoodDoc, target, cand, {
+      preserveVertexCount: n,
+      skipMergeOutlines: true,
+    })
+    return attempt !== lastGoodDoc ? attempt : null
+  }
+
+  let xBlocked = Math.abs(goalX - lastX) < 1e-4
+  let yBlocked = Math.abs(goalY - lastY) < 1e-4
+
+  const maxIters =
+    Math.ceil(Math.max(Math.abs(goalX - lastX), Math.abs(goalY - lastY)) * 2) + 4
+
+  for (let iter = 0; iter < maxIters; iter++) {
+    if (Math.abs(goalX - lastX) < 1e-4) xBlocked = true
+    if (Math.abs(goalY - lastY) < 1e-4) yBlocked = true
+    if (xBlocked && yBlocked) break
+
+    const nextX = xBlocked ? lastX : snapHalfFt(lastX + (goalX > lastX ? 0.5 : -0.5))
+    const nextY = yBlocked ? lastY : snapHalfFt(lastY + (goalY > lastY ? 0.5 : -0.5))
+
+    let stepped: ConceptBubblesDocV1 | null = null
+    if (!xBlocked && !yBlocked) {
+      stepped = tryCornerStep(nextX, nextY)
+      if (stepped) {
+        lastGoodDoc = stepped
+        activePoly = lastGoodDoc.outlines[target].polygon_ft ?? activePoly
+        lastX = nextX
+        lastY = nextY
+        continue
       }
+      const tryXOnly = tryCornerStep(nextX, lastY)
+      if (tryXOnly) {
+        lastGoodDoc = tryXOnly
+        activePoly = lastGoodDoc.outlines[target].polygon_ft ?? activePoly
+        lastX = nextX
+        yBlocked = true
+        continue
+      }
+      const tryYOnly = tryCornerStep(lastX, nextY)
+      if (tryYOnly) {
+        lastGoodDoc = tryYOnly
+        activePoly = lastGoodDoc.outlines[target].polygon_ft ?? activePoly
+        lastY = nextY
+        xBlocked = true
+        continue
+      }
+      break
+    } else if (!xBlocked) {
+      stepped = tryCornerStep(nextX, lastY)
+      if (!stepped) break
+      lastGoodDoc = stepped
+      activePoly = lastGoodDoc.outlines[target].polygon_ft ?? activePoly
+      lastX = nextX
+    } else if (!yBlocked) {
+      stepped = tryCornerStep(lastX, nextY)
+      if (!stepped) break
+      lastGoodDoc = stepped
+      activePoly = lastGoodDoc.outlines[target].polygon_ft ?? activePoly
+      lastY = nextY
     }
   }
-  if (activePoly.length === n && Math.abs(gy - activePoly[i][1]) >= 0.5) {
-    const baseY = activePoly[i][1]
-    const stepY = gy > baseY ? -0.5 : 0.5
-    for (let cy = gy; stepY > 0 ? cy < baseY : cy > baseY; cy = snapHalfFt(cy + stepY)) {
-      const tryY = applyEditedOutlinePolygon(curDoc, target, candidateCornerMove(activePoly, i, activePoly[i][0], cy))
-      if (tryY !== curDoc) {
-        curDoc = tryY
-        break
-      }
-    }
-  }
-  return curDoc
+
+  return lastGoodDoc === doc ? doc : mergeAdjustedOutlines(lastGoodDoc)
 }
 
 // ============================================================================
@@ -1181,11 +1369,11 @@ export function dropPaletteRoomOnMap(
   doc: ConceptBubblesDocV1,
   item: PaletteRoomChip,
   dropFt: PointFt,
-  activeStorey: 'L1' | 'L2',
+  activeStorey: 'L1' | 'L2' = 'L1',
   seqId?: string | number,
 ): { ok: true; doc: ConceptBubblesDocV1; bubble: BubbleItem } | { ok: false; doc: ConceptBubblesDocV1; message: string } {
   const isUncond = UNCONDITIONED_KINDS.has(item.kind)
-  const targetStorey: 'L1' | 'L2' = isUncond ? 'L1' : activeStorey
+  const targetStorey: 'L1' | 'L2' = isUncond ? 'L1' : (activeStorey ?? 'L1')
   const targetOutline =
     targetStorey === 'L2' && doc.outlines.l2.polygon_ft && doc.outlines.l2.polygon_ft.length >= 4
       ? doc.outlines.l2.polygon_ft

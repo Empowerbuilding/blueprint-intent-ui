@@ -1765,14 +1765,6 @@ async function withRealConceptRoutesHarness({ projectId, withPriorSheet = false,
     CANVAS_ENGINE_SECRET: 'fix2b-secret',
   })
   seedStandinProject(projectId, { withCampfireConcept: withPriorSheet })
-  if (withSavedBubbles) {
-    const d = seedMichaelStarter()
-    await realEngineForFix2b.engineConceptBubblesSave(projectId, {
-      ...d,
-      roof: d.roof.map((r) => ({ ...r, pitch_in_12: 6 })),
-      source: { ...d.source, seeded_from: 'bubbles', baseline_directions: { ...d.directions } },
-    })
-  }
   const db = createFakeDb({
     intent_projects: [{ id: projectId, name: 'Fix2b Project', created_by: 'u-mitch' }],
     intent_approvers: [{ user_id: 'u-mitch' }],
@@ -1819,6 +1811,15 @@ async function withRealConceptRoutesHarness({ projectId, withPriorSheet = false,
       return null
     },
   })
+
+  if (withSavedBubbles) {
+    const d = seedMichaelStarter()
+    await realEngineForFix2b.engineConceptBubblesSave(projectId, {
+      ...d,
+      roof: d.roof.map((r) => ({ ...r, pitch_in_12: 6 })),
+      source: { ...d.source, seeded_from: 'bubbles', baseline_directions: { ...d.directions } },
+    })
+  }
 
   const renderAndSettle = async () => {
     h.render()
