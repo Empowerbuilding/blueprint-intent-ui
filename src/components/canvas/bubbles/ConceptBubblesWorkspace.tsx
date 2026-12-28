@@ -30,6 +30,7 @@ import {
   UNREADABLE_SAVED_MAP_NOTICE,
   cacheLotLookupInSession,
   computeBubbleDocHouseCenterFt,
+  fillMissingConceptBubblesFields,
   isReadableConceptBubblesDoc,
   mergeRepullIntoBootstrap,
   resolveProjectAddressPresence,
@@ -406,10 +407,11 @@ export function ConceptBubblesWorkspace({
         showUnreadableSavedMap()
         return
       }
-      setDoc(loaded)
-      setHouseAnchorFt(computeBubbleDocHouseCenterFt(loaded))
+      const readyDoc = fillMissingConceptBubblesFields(loaded)
+      setDoc(readyDoc)
+      setHouseAnchorFt(computeBubbleDocHouseCenterFt(readyDoc))
       setConceptPlan((rec.conceptPlan ?? rec.concept_plan ?? null) as ConceptPlanPreview | null)
-      const sf = rec.seededFrom ?? rec.seeded_from ?? loaded.source.seeded_from ?? null
+      const sf = rec.seededFrom ?? rec.seeded_from ?? readyDoc.source.seeded_from ?? null
       setSeededFrom(typeof sf === 'string' ? sf : null)
     })()
     return () => {
@@ -600,9 +602,10 @@ export function ConceptBubblesWorkspace({
       }
       const next = data.bubblesDoc ?? data.bubbles_doc
       if (res.ok && isReadableConceptBubblesDoc(next)) {
+        const readyDoc = fillMissingConceptBubblesFields(next)
         userEditedRef.current = true
-        setDoc(next)
-        setHouseAnchorFt(computeBubbleDocHouseCenterFt(next))
+        setDoc(readyDoc)
+        setHouseAnchorFt(computeBubbleDocHouseCenterFt(readyDoc))
         setSeededFrom('catalog')
         setConceptPlan(null)
         setServerRefusals([])
@@ -781,7 +784,7 @@ export function ConceptBubblesWorkspace({
       const nextChanges = Array.isArray(data.changes) ? data.changes : []
       const nextPlan = data.conceptPlan ?? data.concept_plan ?? null
       const refreshedDoc = data.bubblesDoc ?? data.bubbles_doc
-      if (isReadableConceptBubblesDoc(refreshedDoc)) setDoc(refreshedDoc)
+      if (isReadableConceptBubblesDoc(refreshedDoc)) setDoc(fillMissingConceptBubblesFields(refreshedDoc))
       if (nextPlan) setConceptPlan(nextPlan)
       setChanges(nextChanges)
       setLastVersion(ver)

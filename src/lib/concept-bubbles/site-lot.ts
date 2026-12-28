@@ -3,7 +3,7 @@
 // without importing server-only Node modules into client components.
 
 import { bubbleRadiusFt, polygonBounds } from '@/lib/concept-bubbles/model'
-import type { CardinalSide, ConceptBubblesDocV1, PointFt } from '@/lib/concept-bubbles/types'
+import type { ConceptBubblesDocV1, OutlineComponent, PointFt } from '@/lib/concept-bubbles/types'
 import { siteEditorMessage } from '@/lib/site-editor-messages'
 import type { SiteEditorBootstrap } from '@/lib/site-editor/types'
 
@@ -699,219 +699,174 @@ function isPlainRecord(v: unknown): v is Record<string, unknown> {
   return Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 }
 
-function isCardinalSide(v: unknown): v is CardinalSide {
-  return v === 'N' || v === 'S' || v === 'E' || v === 'W'
-}
-
 function isFiniteNumber(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v)
 }
 
-function isPointPair(v: unknown): v is PointFt {
-  return Array.isArray(v) && v.length >= 2 && isFiniteNumber(v[0]) && isFiniteNumber(v[1])
-}
-
-function isNullablePolygonFt(v: unknown): boolean {
-  return v === null || (Array.isArray(v) && v.every(isPointPair))
-}
-
-function isOutlineComponentShape(v: unknown): boolean {
-  if (!isPlainRecord(v)) return false
-  if (v.mode !== 'auto' && v.mode !== 'adjusted') return false
-  if (!Array.isArray(v.pinned_edges) || !v.pinned_edges.every(isFiniteNumber)) return false
-  if (!isNullablePolygonFt(v.polygon_ft)) return false
-  return true
+function isOptionalObjectList(v: unknown): boolean {
+  if (v === undefined) return true
+  return Array.isArray(v) && v.every(isPlainRecord)
 }
 
 export function isReadableConceptBubblesDoc(raw: unknown): raw is ConceptBubblesDocV1 {
-  if (!isPlainRecord(raw) || raw.schema !== 'concept-bubbles/1') return false
-
-  if (!isPlainRecord(raw.source)) return false
-  if (typeof raw.source.kind !== 'string' || !raw.source.kind.trim()) return false
+  if (!isPlainRecord(raw)) return false
   if (
-    raw.source.catalog_slug !== null &&
-    raw.source.catalog_slug !== undefined &&
-    typeof raw.source.catalog_slug !== 'string'
-  ) {
-    return false
-  }
-  if (
-    raw.source.seeded_from !== null &&
-    raw.source.seeded_from !== undefined &&
-    typeof raw.source.seeded_from !== 'string'
+    !isPlainRecord(raw.source) ||
+    !isPlainRecord(raw.directions) ||
+    !isPlainRecord(raw.basics) ||
+    !isPlainRecord(raw.brief) ||
+    !isPlainRecord(raw.outlines)
   ) {
     return false
   }
 
-  if (!isPlainRecord(raw.directions)) return false
-  if (!isCardinalSide(raw.directions.driveway) || !isCardinalSide(raw.directions.view)) return false
-  if (raw.directions.front_door !== null && !isCardinalSide(raw.directions.front_door)) return false
+  for (const key of ['house', 'garage', 'connector', 'l2'] as const) {
+    const comp = raw.outlines[key]
+    if (comp !== undefined && !isPlainRecord(comp)) return false
+  }
 
-  if (!isPlainRecord(raw.basics)) return false
   if (
-    !isFiniteNumber(raw.basics.bedrooms) ||
-    !isFiniteNumber(raw.basics.full_baths) ||
-    !isFiniteNumber(raw.basics.half_baths) ||
-    !isFiniteNumber(raw.basics.parking_bays) ||
-    typeof raw.basics.has_great_room !== 'boolean' ||
-    typeof raw.basics.has_kitchen !== 'boolean' ||
-    typeof raw.basics.has_dining !== 'boolean' ||
-    typeof raw.basics.parking_type !== 'string'
+    !isOptionalObjectList(raw.bubbles) ||
+    !isOptionalObjectList(raw.storeys) ||
+    !isOptionalObjectList(raw.roof) ||
+    !isOptionalObjectList(raw.unplaced_baths) ||
+    !isOptionalObjectList(raw.outlines.patios)
   ) {
     return false
   }
 
-  if (raw.auto_guest_closets !== undefined && typeof raw.auto_guest_closets !== 'boolean') return false
-
-  if (!Array.isArray(raw.unplaced_baths)) return false
-  for (const ub of raw.unplaced_baths) {
-    if (!isPlainRecord(ub)) return false
-    if (
-      typeof ub.id !== 'string' ||
-      !ub.id.trim() ||
-      typeof ub.name !== 'string' ||
-      typeof ub.kind !== 'string' ||
-      !ub.kind.trim() ||
-      typeof ub.storey !== 'string' ||
-      !ub.storey.trim() ||
-      !isFiniteNumber(ub.area_sf)
-    ) {
-      return false
+  if (Array.isArray(raw.bubbles)) {
+    for (const b of raw.bubbles) {
+      if (typeof b.kind !== 'string' || !b.kind.trim()) return false
+      if (!isOptionalObjectList(b.glass)) return false
     }
-    if (!Array.isArray(ub.notes) || !ub.notes.every((n) => typeof n === 'string')) return false
-  }
-
-  if (!isPlainRecord(raw.outlines)) return false
-  if (
-    !isOutlineComponentShape(raw.outlines.house) ||
-    !isOutlineComponentShape(raw.outlines.garage) ||
-    !isOutlineComponentShape(raw.outlines.connector) ||
-    !isOutlineComponentShape(raw.outlines.l2)
-  ) {
-    return false
-  }
-  if (!Array.isArray(raw.outlines.patios)) return false
-  for (const p of raw.outlines.patios) {
-    if (!isPlainRecord(p)) return false
-    if (
-      typeof p.id !== 'string' ||
-      !p.id.trim() ||
-      typeof p.name !== 'string' ||
-      !isCardinalSide(p.side) ||
-      !isPointPair(p.label_xy_ft) ||
-      (p.mode !== 'auto' && p.mode !== 'adjusted') ||
-      !isNullablePolygonFt(p.polygon_ft) ||
-      !isFiniteNumber(p.plate_height_ft)
-    ) {
-      return false
-    }
-    if (p.pinned_edges !== undefined && (!Array.isArray(p.pinned_edges) || !p.pinned_edges.every(isFiniteNumber))) {
-      return false
-    }
-    if (p.roof_type !== null && p.roof_type !== undefined && typeof p.roof_type !== 'string') return false
-    if (p.pitch_in_12 !== null && p.pitch_in_12 !== undefined && !isFiniteNumber(p.pitch_in_12)) return false
-    if (p.baseline !== null && p.baseline !== undefined && !isPlainRecord(p.baseline)) return false
-  }
-  if (
-    raw.outlines.baseline !== null &&
-    raw.outlines.baseline !== undefined &&
-    !isPlainRecord(raw.outlines.baseline)
-  ) {
-    return false
-  }
-
-  if (!isPlainRecord(raw.brief)) return false
-  if (
-    !isFiniteNumber(raw.brief.target_living_sf) ||
-    typeof raw.brief.target_living_sf_locked !== 'boolean' ||
-    !isFiniteNumber(raw.brief.bedrooms) ||
-    !isFiniteNumber(raw.brief.full_baths) ||
-    !isFiniteNumber(raw.brief.half_baths) ||
-    !isFiniteNumber(raw.brief.storeys) ||
-    typeof raw.brief.frame !== 'string' ||
-    !Array.isArray(raw.brief.style_words) ||
-    !raw.brief.style_words.every((w) => typeof w === 'string')
-  ) {
-    return false
-  }
-
-  if (!Array.isArray(raw.storeys)) return false
-  for (const st of raw.storeys) {
-    if (!isPlainRecord(st)) return false
-    if (
-      typeof st.id !== 'string' ||
-      !st.id.trim() ||
-      typeof st.revit_level !== 'string' ||
-      !isFiniteNumber(st.elevation_ft) ||
-      !isFiniteNumber(st.plate_height_ft)
-    ) {
-      return false
-    }
-  }
-
-  if (!Array.isArray(raw.roof)) return false
-  for (const rf of raw.roof) {
-    if (!isPlainRecord(rf)) return false
-    if (
-      typeof rf.id !== 'string' ||
-      !rf.id.trim() ||
-      typeof rf.storey !== 'string' ||
-      !rf.storey.trim() ||
-      typeof rf.type !== 'string' ||
-      !isFiniteNumber(rf.overhang_ft) ||
-      !isFiniteNumber(rf.heel_offset_ft)
-    ) {
-      return false
-    }
-    if (rf.pitch_in_12 !== null && rf.pitch_in_12 !== undefined && !isFiniteNumber(rf.pitch_in_12)) return false
-  }
-
-  if (raw.porch_drop_in !== undefined && raw.porch_drop_in !== null && !isFiniteNumber(raw.porch_drop_in)) {
-    return false
-  }
-  if (raw.lot !== null && raw.lot !== undefined) {
-    if (!isPlainRecord(raw.lot)) return false
-    if (
-      raw.lot.setbacks_ft !== null &&
-      raw.lot.setbacks_ft !== undefined &&
-      !isPlainRecord(raw.lot.setbacks_ft)
-    ) {
-      return false
-    }
-  }
-  if (typeof raw.notes !== 'string') return false
-
-  if (!Array.isArray(raw.bubbles)) return false
-  for (const b of raw.bubbles) {
-    if (!isPlainRecord(b)) return false
-    if (
-      typeof b.id !== 'string' ||
-      !b.id.trim() ||
-      typeof b.name !== 'string' ||
-      typeof b.kind !== 'string' ||
-      !b.kind.trim() ||
-      typeof b.storey !== 'string' ||
-      !b.storey.trim() ||
-      !isFiniteNumber(b.cx_ft) ||
-      !isFiniteNumber(b.cy_ft) ||
-      !isFiniteNumber(b.area_sf) ||
-      b.area_sf <= 0 ||
-      typeof b.ceiling !== 'string' ||
-      !b.ceiling.trim()
-    ) {
-      return false
-    }
-    if (!Array.isArray(b.notes) || !b.notes.every((n) => typeof n === 'string')) return false
-    if (!Array.isArray(b.glass)) return false
-    for (const g of b.glass) {
-      if (!isPlainRecord(g)) return false
-      if (!isCardinalSide(g.side) || typeof g.kind !== 'string' || !g.kind.trim() || typeof g.note !== 'string') {
-        return false
-      }
-    }
-    if (b.parking !== null && b.parking !== undefined && !isPlainRecord(b.parking)) return false
-    if (b.baseline !== null && b.baseline !== undefined && !isPlainRecord(b.baseline)) return false
   }
 
   return true
+}
+
+const DEFAULT_OUTLINE_COMPONENT = {
+  mode: 'auto',
+  pinned_edges: [] as number[],
+} as unknown as OutlineComponent
+
+export function fillMissingConceptBubblesFields(doc: ConceptBubblesDocV1): ConceptBubblesDocV1 {
+  const rec = doc as unknown as Record<string, unknown>
+  let changed = false
+
+  const rawOutlines = doc.outlines as unknown as Record<string, unknown>
+  let outlinesChanged = false
+  const nextOutlines: Record<string, unknown> = { ...rawOutlines }
+  for (const key of ['house', 'garage', 'connector', 'l2'] as const) {
+    const comp = rawOutlines[key]
+    if (comp === undefined) {
+      nextOutlines[key] = { mode: DEFAULT_OUTLINE_COMPONENT.mode, pinned_edges: [] }
+      outlinesChanged = true
+    } else if (isPlainRecord(comp) && (comp.mode === undefined || comp.pinned_edges === undefined)) {
+      nextOutlines[key] = {
+        ...comp,
+        ...(comp.mode === undefined ? { mode: 'auto' } : {}),
+        ...(comp.pinned_edges === undefined ? { pinned_edges: [] } : {}),
+      }
+      outlinesChanged = true
+    }
+  }
+  if (rawOutlines.patios === undefined) {
+    nextOutlines.patios = []
+    outlinesChanged = true
+  }
+  if (outlinesChanged) changed = true
+
+  const rawBrief = doc.brief as unknown as Record<string, unknown>
+  const missingStyleWords = rawBrief.style_words === undefined || rawBrief.style_words === null
+  const missingHalfBaths = rawBrief.half_baths === undefined || rawBrief.half_baths === null
+  const briefChanged = missingStyleWords || missingHalfBaths
+  const nextBrief = briefChanged
+    ? {
+        ...doc.brief,
+        ...(missingHalfBaths ? { half_baths: 0 } : {}),
+        ...(missingStyleWords ? { style_words: [] } : {}),
+      }
+    : doc.brief
+  if (briefChanged) changed = true
+
+  const storeysMissingList = rec.storeys === undefined
+  const rawStoreys = Array.isArray(doc.storeys) ? doc.storeys : []
+  let storeysItemsChanged = false
+  let sumHeightsBelow = 0
+  const nextStoreys = rawStoreys.map((st, idx) => {
+    const stRec = st as unknown as Record<string, unknown>
+    const missingElev = stRec.elevation_ft === undefined || stRec.elevation_ft === null
+    const elev = idx === 0 ? 0 : round4(sumHeightsBelow)
+    const h = isFiniteNumber(stRec.plate_height_ft)
+      ? stRec.plate_height_ft
+      : isFiniteNumber(stRec.height_ft)
+        ? stRec.height_ft
+        : 10
+    sumHeightsBelow += h
+    if (!missingElev) return st
+    storeysItemsChanged = true
+    return { ...st, elevation_ft: elev }
+  })
+  const storeysChanged = storeysMissingList || storeysItemsChanged
+  if (storeysChanged) changed = true
+
+  const firstStoreyId =
+    nextStoreys.length > 0 && typeof nextStoreys[0].id === 'string' && nextStoreys[0].id.trim()
+      ? nextStoreys[0].id
+      : 'L1'
+  const roofMissingList = rec.roof === undefined
+  const rawRoof = Array.isArray(doc.roof) ? doc.roof : []
+  let roofItemsChanged = false
+  const nextRoof = rawRoof.map((rf, idx) => {
+    const rfRec = rf as unknown as Record<string, unknown>
+    const missingId = rfRec.id === undefined || rfRec.id === null
+    const missingStorey = rfRec.storey === undefined || rfRec.storey === null
+    const missingOverhang = rfRec.overhang_ft === undefined || rfRec.overhang_ft === null
+    const missingHeel = rfRec.heel_offset_ft === undefined || rfRec.heel_offset_ft === null
+    if (!missingId && !missingStorey && !missingOverhang && !missingHeel) return rf
+    roofItemsChanged = true
+    return {
+      ...rf,
+      ...(missingId ? { id: `roof_${idx + 1}` } : {}),
+      ...(missingStorey ? { storey: firstStoreyId } : {}),
+      ...(missingOverhang ? { overhang_ft: 1.5 } : {}),
+      ...(missingHeel ? { heel_offset_ft: 0.5 } : {}),
+    }
+  })
+  const roofChanged = roofMissingList || roofItemsChanged
+  if (roofChanged) changed = true
+
+  const unplacedMissingList = rec.unplaced_baths === undefined
+  if (unplacedMissingList) changed = true
+
+  const bubblesMissingList = rec.bubbles === undefined
+  const rawBubbles = Array.isArray(doc.bubbles) ? doc.bubbles : []
+  let bubblesItemsChanged = false
+  const nextBubbles = rawBubbles.map((b) => {
+    const bRec = b as unknown as Record<string, unknown>
+    const missingNotes = bRec.notes === undefined
+    const missingGlass = bRec.glass === undefined
+    if (!missingNotes && !missingGlass) return b
+    bubblesItemsChanged = true
+    return {
+      ...b,
+      ...(missingNotes ? { notes: [] } : {}),
+      ...(missingGlass ? { glass: [] } : {}),
+    }
+  })
+  const bubblesChanged = bubblesMissingList || bubblesItemsChanged
+  if (bubblesChanged) changed = true
+
+  if (!changed) return doc
+
+  return {
+    ...doc,
+    ...(outlinesChanged ? { outlines: nextOutlines as unknown as ConceptBubblesDocV1['outlines'] } : {}),
+    ...(briefChanged ? { brief: nextBrief } : {}),
+    ...(storeysChanged ? { storeys: nextStoreys } : {}),
+    ...(roofChanged ? { roof: nextRoof } : {}),
+    ...(unplacedMissingList ? { unplaced_baths: [] } : {}),
+    ...(bubblesChanged ? { bubbles: nextBubbles } : {}),
+  }
 }
