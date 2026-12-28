@@ -3,13 +3,17 @@
 // without importing server-only Node modules into client components.
 
 import {
-  DEFAULT_BUBBLE_DIRECTIONS,
   bubbleRadiusFt,
   polygonBounds,
   seedMichaelStarter,
   setDirections,
 } from '@/lib/concept-bubbles/model'
-import type { CardinalSide, ConceptBubblesDocV1, PointFt } from '@/lib/concept-bubbles/types'
+import type {
+  CardinalSide,
+  ConceptBubblesDocV1,
+  OutlineComponent,
+  PointFt,
+} from '@/lib/concept-bubbles/types'
 import { siteEditorMessage } from '@/lib/site-editor-messages'
 import type { SiteEditorBootstrap } from '@/lib/site-editor/types'
 
@@ -771,80 +775,418 @@ export function resolveLotMarkIdentifier(
   return 'lot'
 }
 
-/**
- * Tell an untouched starting map's directions from directions chosen or laid out by a person:
- * - Only `source.kind === 'starter'` maps qualify (never `concept`, `catalog`, or `custom`).
- * - `source.baseline_directions` must carry neither `user_set: true` (recorded whenever a person
- *   sets directions or drags the garage/foyer across sides) nor `lot_road_applied` (recorded once
- *   when a lot's road side is applied), and `source.had_explicit_directions` must not be true.
- * - `directions` must still equal `DEFAULT_BUBBLE_DIRECTIONS` (`{ driveway: 'S', view: 'N', front_door: 'S' }`).
- * - Every outline and patio must still be in automatic mode with zero pinned edges and starter sides.
- * - Every directional starter bubble (`great_room`, `foyer`, `garage`, `carport` on L1) must still sit
- *   at its `seedMichaelStarter` coordinates (within 0.5 ft), with no manual glass or dismissed auto-glass.
- */
-export function hasUntouchedStarterDirections(doc: ConceptBubblesDocV1): boolean {
-  if (!doc || doc.schema !== 'concept-bubbles/1') return false
-  if (doc.source?.kind !== 'starter') return false
-  const baseDirs = doc.source?.baseline_directions
-  if (baseDirs && typeof baseDirs === 'object') {
-    if (baseDirs.user_set) return false
-    if (baseDirs.lot_road_applied) return false
-  }
-  if (doc.source?.had_explicit_directions) return false
+const DOC_KNOWN_KEYS = new Set([
+  'schema',
+  'source',
+  'directions',
+  'basics',
+  'auto_guest_closets',
+  'unplaced_baths',
+  'outlines',
+  'brief',
+  'storeys',
+  'roof',
+  'porch_drop_in',
+  'lot',
+  'notes',
+  'bubbles',
+])
+const SOURCE_KNOWN_KEYS = new Set([
+  'kind',
+  'catalog_slug',
+  'seeded_from',
+  'baseline_concept_sha256',
+  'baseline_directions',
+  'had_explicit_directions',
+])
+const BASELINE_DIRECTIONS_KNOWN_KEYS = new Set([
+  'driveway',
+  'view',
+  'front_door',
+  'user_set',
+  'lot_road_applied',
+])
+const DIRECTIONS_KNOWN_KEYS = new Set(['driveway', 'view', 'front_door'])
+const BASICS_KNOWN_KEYS = new Set([
+  'bedrooms',
+  'full_baths',
+  'half_baths',
+  'has_great_room',
+  'has_kitchen',
+  'has_dining',
+  'parking_type',
+  'parking_bays',
+])
+const UNPLACED_BATH_KNOWN_KEYS = new Set(['id', 'name', 'kind', 'storey', 'area_sf', 'notes'])
+const OUTLINES_KNOWN_KEYS = new Set(['garage', 'connector', 'house', 'l2', 'patios', 'baseline'])
+const OUTLINE_COMP_KNOWN_KEYS = new Set(['mode', 'pinned_edges', 'polygon_ft'])
+const PATIO_KNOWN_KEYS = new Set([
+  'id',
+  'name',
+  'side',
+  'label_xy_ft',
+  'mode',
+  'pinned_edges',
+  'polygon_ft',
+  'roof_type',
+  'pitch_in_12',
+  'plate_height_ft',
+  'baseline',
+])
+const BRIEF_KNOWN_KEYS = new Set([
+  'target_living_sf',
+  'target_living_sf_locked',
+  'bedrooms',
+  'full_baths',
+  'half_baths',
+  'storeys',
+  'frame',
+  'style_words',
+])
+const STOREY_KNOWN_KEYS = new Set(['id', 'revit_level', 'elevation_ft', 'plate_height_ft'])
+const ROOF_KNOWN_KEYS = new Set([
+  'id',
+  'storey',
+  'type',
+  'ridge_axis',
+  'pitch_in_12',
+  'overhang_ft',
+  'heel_offset_ft',
+  'footprint_rect_ft',
+])
+const BUBBLE_KNOWN_KEYS = new Set([
+  'id',
+  'name',
+  'kind',
+  'storey',
+  'cx_ft',
+  'cy_ft',
+  'area_sf',
+  'ceiling',
+  'notes',
+  'glass',
+  'dismissed_auto_glass',
+  'stair_group_id',
+  'parking',
+  'kind_inferred',
+  'placement_rank',
+  'baseline',
+])
+const GLASS_KNOWN_KEYS = new Set(['side', 'kind', 'note', 'auto'])
+const PARKING_KNOWN_KEYS = new Set(['type', 'bays', 'door_face', 'door_look'])
 
-  if (
-    doc.directions?.driveway !== DEFAULT_BUBBLE_DIRECTIONS.driveway ||
-    doc.directions?.view !== DEFAULT_BUBBLE_DIRECTIONS.view ||
-    doc.directions?.front_door !== DEFAULT_BUBBLE_DIRECTIONS.front_door
-  ) {
-    return false
-  }
+function normNum(value: unknown): number | string | null {
+  if (value === null || value === undefined) return null
+  if (typeof value !== 'number' && typeof value !== 'string') return '__non_num__'
+  if (typeof value === 'string' && value.trim() === '') return '__empty_num__'
+  const n = Number(value)
+  if (!Number.isFinite(n)) return `__non_finite_${String(n)}__`
+  const rounded = Math.round(n * 1e6) / 1e6
+  return Object.is(rounded, -0) ? 0 : rounded
+}
 
-  for (const key of ['house', 'garage', 'connector', 'l2'] as const) {
-    const comp = doc.outlines?.[key]
-    if (!comp) continue
-    if (comp.mode !== 'auto') return false
-    if (Array.isArray(comp.pinned_edges) && comp.pinned_edges.length > 0) return false
-  }
-
-  for (const patio of doc.outlines?.patios ?? []) {
-    if (patio.mode !== 'auto') return false
-    if (Array.isArray(patio.pinned_edges) && patio.pinned_edges.length > 0) return false
-    if (patio.id === 'patio_view' && patio.side !== DEFAULT_BUBBLE_DIRECTIONS.view) return false
-    if (patio.id === 'patio_entry' && patio.side !== DEFAULT_BUBBLE_DIRECTIONS.front_door) return false
-  }
-
-  const refStarter = seedMichaelStarter(doc.basics, DEFAULT_BUBBLE_DIRECTIONS, {
-    storeys: doc.brief?.storeys === 2 ? 2 : 1,
-    frame: doc.brief?.frame,
-  })
-  for (const kind of ['great_room', 'foyer', 'garage', 'carport'] as const) {
-    const docGroup = doc.bubbles.filter((b) => b.kind === kind && b.storey === 'L1')
-    const refGroup = refStarter.bubbles.filter((b) => b.kind === kind && b.storey === 'L1')
-    if (docGroup.length !== refGroup.length) return false
-    for (let i = 0; i < docGroup.length; i += 1) {
-      const db = docGroup[i]
-      const rb = refGroup[i]
-      if (Math.abs(db.cx_ft - rb.cx_ft) > 0.5 || Math.abs(db.cy_ft - rb.cy_ft) > 0.5) {
-        return false
-      }
-      if (
-        (kind === 'garage' || kind === 'carport') &&
-        db.parking?.door_face &&
-        db.parking.door_face !== DEFAULT_BUBBLE_DIRECTIONS.driveway
-      ) {
-        return false
+function normCanonicalValue(value: unknown): unknown {
+  if (value === null || value === undefined) return null
+  if (typeof value === 'number') return normNum(value)
+  if (typeof value === 'boolean' || typeof value === 'string') return value
+  if (Array.isArray(value)) return value.map((item) => normCanonicalValue(item))
+  if (typeof value === 'object') {
+    const rec = value as Record<string, unknown>
+    const out: Record<string, unknown> = {}
+    for (const k of Object.keys(rec).sort()) {
+      if (rec[k] !== undefined) {
+        out[k] = normCanonicalValue(rec[k])
       }
     }
+    return out
+  }
+  return String(value)
+}
+
+function normExtraKeys(obj: unknown, known: ReadonlySet<string>): Record<string, unknown> | null {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null
+  const rec = obj as Record<string, unknown>
+  const out: Record<string, unknown> = {}
+  let count = 0
+  for (const k of Object.keys(rec).sort()) {
+    if (!known.has(k) && rec[k] !== undefined) {
+      out[k] = normCanonicalValue(rec[k])
+      count += 1
+    }
+  }
+  return count > 0 ? out : null
+}
+
+function normPointFt(pt: unknown): Array<number | string | null> | null {
+  if (!Array.isArray(pt) || pt.length < 2) return null
+  return [normNum(pt[0]), normNum(pt[1])]
+}
+
+function normPolygonFt(poly: unknown): Array<Array<number | string | null> | null> | null {
+  if (poly === null || poly === undefined) return null
+  if (!Array.isArray(poly)) return []
+  return poly.map((pt) => normPointFt(pt))
+}
+
+function normPinnedEdges(edges: unknown): Array<number | string | null> {
+  if (!Array.isArray(edges)) return []
+  return edges
+    .map((e) => normNum(e))
+    .sort((a, b) => {
+      if (typeof a === 'number' && typeof b === 'number') return a - b
+      return String(a).localeCompare(String(b))
+    })
+}
+
+function normOutlineComponent(comp: OutlineComponent | null | undefined) {
+  if (!comp || typeof comp !== 'object') {
+    return {
+      mode: 'auto',
+      pinned_edges: [] as Array<number | string | null>,
+      polygon_ft: null,
+      extra: null,
+    }
+  }
+  return {
+    mode: String(comp.mode ?? 'auto'),
+    pinned_edges: normPinnedEdges(comp.pinned_edges),
+    polygon_ft: normPolygonFt(comp.polygon_ft),
+    extra: normExtraKeys(comp, OUTLINE_COMP_KNOWN_KEYS),
+  }
+}
+
+function normBaselineDirections(raw: ConceptBubblesDocV1['source']['baseline_directions']) {
+  if (!raw || typeof raw !== 'object') return null
+  const driveway = raw.driveway ?? null
+  const view = raw.view ?? null
+  const front_door = raw.front_door ?? null
+  const user_set = Boolean(raw.user_set)
+  const lot_road_applied = raw.lot_road_applied
+    ? {
+        address: String(raw.lot_road_applied.address ?? ''),
+        road_side: raw.lot_road_applied.road_side ?? null,
+        driveway: raw.lot_road_applied.driveway ?? null,
+        front_door: raw.lot_road_applied.front_door ?? null,
+        view: raw.lot_road_applied.view ?? null,
+      }
+    : null
+  const extra = normExtraKeys(raw, BASELINE_DIRECTIONS_KNOWN_KEYS)
+  if (!driveway && !view && !front_door && !user_set && !lot_road_applied && !extra) {
+    return null
+  }
+  return { driveway, view, front_door, user_set, lot_road_applied, extra }
+}
+
+function sortByJsonKey<T>(items: T[], keyFn: (item: T) => string): T[] {
+  return [...items].sort((a, b) => {
+    const ka = keyFn(a)
+    const kb = keyFn(b)
+    if (ka !== kb) return ka < kb ? -1 : 1
+    const ja = JSON.stringify(a)
+    const jb = JSON.stringify(b)
+    return ja < jb ? -1 : ja > jb ? 1 : 0
+  })
+}
+
+export function normalizeConceptBubblesDoc(doc: ConceptBubblesDocV1 | null | undefined): Record<string, unknown> | null {
+  if (!doc || typeof doc !== 'object' || doc.schema !== 'concept-bubbles/1') return null
+  if (
+    !doc.source ||
+    typeof doc.source !== 'object' ||
+    !doc.directions ||
+    typeof doc.directions !== 'object' ||
+    !doc.basics ||
+    typeof doc.basics !== 'object' ||
+    !doc.outlines ||
+    typeof doc.outlines !== 'object' ||
+    !doc.brief ||
+    typeof doc.brief !== 'object' ||
+    !Array.isArray(doc.bubbles) ||
+    !Array.isArray(doc.storeys) ||
+    !Array.isArray(doc.roof) ||
+    !Array.isArray(doc.unplaced_baths) ||
+    !Array.isArray(doc.outlines.patios)
+  ) {
+    return null
   }
 
-  const greatRoom = doc.bubbles.find((b) => b.kind === 'great_room' && b.storey === 'L1')
-  if (greatRoom) {
-    if (greatRoom.dismissed_auto_glass) return false
-    if (greatRoom.glass.some((g) => !g.auto || g.side !== DEFAULT_BUBBLE_DIRECTIONS.view)) return false
-  }
+  const unplaced_baths = sortByJsonKey(
+    doc.unplaced_baths.map((u) => ({
+      id: String(u?.id ?? ''),
+      name: String(u?.name ?? ''),
+      kind: String(u?.kind ?? ''),
+      storey: String(u?.storey ?? ''),
+      area_sf: normNum(u?.area_sf),
+      notes: Array.isArray(u?.notes) ? u.notes.map(String) : [],
+      extra: normExtraKeys(u, UNPLACED_BATH_KNOWN_KEYS),
+    })),
+    (u) => `${u.storey}\u0000${u.id}\u0000${u.kind}\u0000${u.name}`,
+  )
 
-  return true
+  const patios = sortByJsonKey(
+    doc.outlines.patios.map((p) => ({
+      id: String(p?.id ?? ''),
+      name: String(p?.name ?? ''),
+      side: String(p?.side ?? ''),
+      label_xy_ft: normPointFt(p?.label_xy_ft),
+      mode: String(p?.mode ?? 'auto'),
+      pinned_edges: normPinnedEdges(p?.pinned_edges),
+      polygon_ft: normPolygonFt(p?.polygon_ft),
+      roof_type: p?.roof_type ?? null,
+      pitch_in_12: normNum(p?.pitch_in_12),
+      plate_height_ft: normNum(p?.plate_height_ft),
+      baseline: normCanonicalValue(p?.baseline ?? null),
+      extra: normExtraKeys(p, PATIO_KNOWN_KEYS),
+    })),
+    (p) => `${p.id}\u0000${p.side}\u0000${p.name}`,
+  )
+
+  const storeys = sortByJsonKey(
+    doc.storeys.map((s) => ({
+      id: String(s?.id ?? ''),
+      revit_level: String(s?.revit_level ?? ''),
+      elevation_ft: normNum(s?.elevation_ft),
+      plate_height_ft: normNum(s?.plate_height_ft),
+      extra: normExtraKeys(s, STOREY_KNOWN_KEYS),
+    })),
+    (s) => s.id,
+  )
+
+  const roof = sortByJsonKey(
+    doc.roof.map((r) => ({
+      id: String(r?.id ?? ''),
+      storey: String(r?.storey ?? ''),
+      type: String(r?.type ?? ''),
+      ridge_axis: r?.ridge_axis ?? null,
+      pitch_in_12: normNum(r?.pitch_in_12),
+      overhang_ft: normNum(r?.overhang_ft),
+      heel_offset_ft: normNum(r?.heel_offset_ft),
+      footprint_rect_ft: Array.isArray(r?.footprint_rect_ft)
+        ? r.footprint_rect_ft.map((v) => normNum(v))
+        : null,
+      extra: normExtraKeys(r, ROOF_KNOWN_KEYS),
+    })),
+    (r) => `${r.storey}\u0000${r.id}`,
+  )
+
+  const bubbles = sortByJsonKey(
+    doc.bubbles.map((b) => ({
+      id: String(b?.id ?? ''),
+      name: String(b?.name ?? ''),
+      kind: String(b?.kind ?? ''),
+      storey: String(b?.storey ?? ''),
+      cx_ft: normNum(b?.cx_ft),
+      cy_ft: normNum(b?.cy_ft),
+      area_sf: normNum(b?.area_sf),
+      ceiling: String(b?.ceiling ?? 'flat'),
+      notes: Array.isArray(b?.notes) ? b.notes.map(String) : [],
+      glass: Array.isArray(b?.glass)
+        ? b.glass.map((g) => ({
+            side: String(g?.side ?? ''),
+            kind: String(g?.kind ?? ''),
+            note: String(g?.note ?? ''),
+            auto: Boolean(g?.auto),
+            extra: normExtraKeys(g, GLASS_KNOWN_KEYS),
+          }))
+        : [],
+      dismissed_auto_glass: Boolean(b?.dismissed_auto_glass),
+      stair_group_id: b?.stair_group_id ?? null,
+      parking: b?.parking
+        ? {
+            type: String(b.parking.type ?? ''),
+            bays: normNum(b.parking.bays),
+            door_face: b.parking.door_face ?? null,
+            door_look: b.parking.door_look ?? null,
+            extra: normExtraKeys(b.parking, PARKING_KNOWN_KEYS),
+          }
+        : null,
+      kind_inferred: Boolean(b?.kind_inferred),
+      placement_rank: normNum(b?.placement_rank),
+      baseline: normCanonicalValue(b?.baseline ?? null),
+      extra: normExtraKeys(b, BUBBLE_KNOWN_KEYS),
+    })),
+    (b) => `${b.storey}\u0000${b.id}\u0000${b.kind}\u0000${b.name}`,
+  )
+
+  return {
+    schema: doc.schema,
+    source: {
+      kind: String(doc.source.kind ?? ''),
+      catalog_slug: doc.source.catalog_slug ?? null,
+      seeded_from: String(doc.source.seeded_from ?? 'none'),
+      baseline_concept_sha256: doc.source.baseline_concept_sha256 ?? null,
+      had_explicit_directions: Boolean(doc.source.had_explicit_directions),
+      baseline_directions: normBaselineDirections(doc.source.baseline_directions),
+      extra: normExtraKeys(doc.source, SOURCE_KNOWN_KEYS),
+    },
+    directions: {
+      driveway: doc.directions.driveway ?? null,
+      view: doc.directions.view ?? null,
+      front_door: doc.directions.front_door ?? null,
+      extra: normExtraKeys(doc.directions, DIRECTIONS_KNOWN_KEYS),
+    },
+    basics: {
+      bedrooms: normNum(doc.basics.bedrooms),
+      full_baths: normNum(doc.basics.full_baths),
+      half_baths: normNum(doc.basics.half_baths),
+      has_great_room: Boolean(doc.basics.has_great_room),
+      has_kitchen: Boolean(doc.basics.has_kitchen),
+      has_dining: Boolean(doc.basics.has_dining),
+      parking_type: String(doc.basics.parking_type ?? ''),
+      parking_bays: normNum(doc.basics.parking_bays),
+      extra: normExtraKeys(doc.basics, BASICS_KNOWN_KEYS),
+    },
+    auto_guest_closets: Boolean(doc.auto_guest_closets),
+    unplaced_baths,
+    outlines: {
+      garage: normOutlineComponent(doc.outlines.garage),
+      connector: normOutlineComponent(doc.outlines.connector),
+      house: normOutlineComponent(doc.outlines.house),
+      l2: normOutlineComponent(doc.outlines.l2),
+      patios,
+      baseline: normCanonicalValue(doc.outlines.baseline ?? null),
+      extra: normExtraKeys(doc.outlines, OUTLINES_KNOWN_KEYS),
+    },
+    brief: {
+      target_living_sf: normNum(doc.brief.target_living_sf),
+      target_living_sf_locked: Boolean(doc.brief.target_living_sf_locked),
+      bedrooms: normNum(doc.brief.bedrooms),
+      full_baths: normNum(doc.brief.full_baths),
+      half_baths: normNum(doc.brief.half_baths),
+      storeys: normNum(doc.brief.storeys),
+      frame: String(doc.brief.frame ?? ''),
+      style_words: Array.isArray(doc.brief.style_words) ? doc.brief.style_words.map(String) : [],
+      extra: normExtraKeys(doc.brief, BRIEF_KNOWN_KEYS),
+    },
+    storeys,
+    roof,
+    porch_drop_in: normNum(doc.porch_drop_in),
+    lot: normCanonicalValue(doc.lot ?? null),
+    notes: String(doc.notes ?? ''),
+    bubbles,
+    extra: normExtraKeys(doc, DOC_KNOWN_KEYS),
+  }
+}
+
+let cachedStarterNormalJson: string | null = null
+
+function getStarterNormalJson(): string {
+  if (cachedStarterNormalJson === null) {
+    cachedStarterNormalJson = JSON.stringify(normalizeConceptBubblesDoc(seedMichaelStarter()))
+  }
+  return cachedStarterNormalJson
+}
+
+/**
+ * A map counts as untouched only when the whole document equals today's `seedMichaelStarter()`
+ * in canonical normal form: source, directions, basics, unplaced baths, outlines & pinned edges,
+ * patios, brief, storeys, roof, lot, global notes, and every bubble on every storey (its id,
+ * kind, name, storey, coordinates, area, ceiling, notes, glass, parking, and options).
+ */
+export function hasUntouchedStarterDirections(doc: ConceptBubblesDocV1): boolean {
+  const normalized = normalizeConceptBubblesDoc(doc)
+  if (!normalized) return false
+  return JSON.stringify(normalized) === getStarterNormalJson()
 }
 
 export function orientStarterDocToLotRoadOnce(
