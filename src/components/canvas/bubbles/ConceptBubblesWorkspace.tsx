@@ -25,10 +25,20 @@ import type {
   ConceptPlanPreview,
   PatioOutlineItem,
 } from '@/lib/concept-bubbles/types'
+import { siteEditorMessage } from '@/lib/site-editor-messages'
+import {
+  cacheLotLookupInSession,
+  mergeRepullIntoBootstrap,
+  resolveProjectAddressPresence,
+  validateLotAddressForLookup,
+  type LotAddressFields,
+} from '@/lib/concept-bubbles/site-lot'
+import type { SiteEditorBootstrap } from '@/lib/site-editor/types'
 import { BasicsStrip } from './BasicsStrip'
 import { BubbleCanvasEditor } from './BubbleCanvasEditor'
 import { BubblePaletteAndBrief } from './BubblePaletteAndBrief'
 import { CatalogStartPicker } from './CatalogStartPicker'
+import { ConceptAddressStep } from './ConceptAddressStep'
 
 export const RENDER_POLL_INTERVAL_MS = 1500
 export const RENDER_POLL_MIN_WAIT_MS = 30 * 60 * 1000 // 1,800,000 ms (30 minutes)
@@ -246,6 +256,15 @@ export interface ConceptBubblesWorkspaceProps {
   locked?: boolean
   hidden?: boolean
   headerToolbar?: React.ReactNode
+  hasProjectAddress?: boolean | null
+  initialSiteBootstrap?: SiteEditorBootstrap | null
+  initialSiteInfo?: unknown
+  initialLookupFailedMessage?: string | null
+  hasSavedSitePlan?: boolean
+  onProjectAddressResolved?: (info: {
+    address: LotAddressFields
+    siteBootstrap: SiteEditorBootstrap | null
+  }) => void
   onConceptPacked?: (info: ConceptPackedInfo) => void
   onOpenSitePlan?: () => void
   onRenderJobNotice?: (notice: { tone: 'green' | 'amber' | 'red'; text: string } | null) => void
@@ -261,6 +280,12 @@ export function ConceptBubblesWorkspace({
   locked = false,
   hidden = false,
   headerToolbar,
+  hasProjectAddress,
+  initialSiteBootstrap,
+  initialSiteInfo,
+  initialLookupFailedMessage = null,
+  hasSavedSitePlan = false,
+  onProjectAddressResolved,
   onConceptPacked,
   onOpenSitePlan,
   onRenderJobNotice,
@@ -268,6 +293,32 @@ export function ConceptBubblesWorkspace({
   renderJobState,
   onStartRenderJobPoll,
 }: ConceptBubblesWorkspaceProps) {
+  const initialAddressState = useMemo(
+    () =>
+      initialSiteBootstrap !== undefined || initialSiteInfo !== undefined
+        ? resolveProjectAddressPresence(initialSiteBootstrap, initialSiteInfo)
+        : null,
+    [initialSiteBootstrap, initialSiteInfo],
+  )
+  const [localHasAddress, setLocalHasAddress] = useState<boolean | undefined>(() =>
+    initialAddressState ? initialAddressState.hasAddress : undefined,
+  )
+  const [addressCompletedInSession, setAddressCompletedInSession] = useState(false)
+  const [siteBootstrap, setSiteBootstrap] = useState<SiteEditorBootstrap | null>(
+    () => initialSiteBootstrap ?? null,
+  )
+  const [partialAddress, setPartialAddress] = useState<Partial<LotAddressFields> | null>(() =>
+    initialAddressState ? initialAddressState.address : null,
+  )
+  const [savedAddress, setSavedAddress] = useState<LotAddressFields | null>(() =>
+    initialAddressState && initialAddressState.address.street ? initialAddressState.address : null,
+  )
+  const [lookupBusy, setLookupBusy] = useState(false)
+  const [lookupFailedMessage, setLookupFailedMessage] = useState<string | null>(
+    initialLookupFailedMessage,
+  )
+  void siteBootstrap
+  void hasSavedSitePlan
   const [doc, setDoc] = useState<ConceptBubblesDocV1>(() => seedMichaelStarter())
   const [seededFrom, setSeededFrom] = useState<string | null>(null)
   const [conceptPlan, setConceptPlan] = useState<ConceptPlanPreview | null>(null)
@@ -335,6 +386,163 @@ export function ConceptBubblesWorkspace({
     }
   }, [projectId])
 
+  useEffect(() => {
+    if (initialSiteBootstrap !== undefined) {
+      setSiteBootstrap(initialSiteBootstrap)
+    }
+  }, [initialSiteBootstrap])
+
+  useEffect(() => {
+    if (initialSiteInfo === undefined && initialSiteBootstrap === undefined) return
+    const resolved = resolveProjectAddressPresence(initialSiteBootstrap, initialSiteInfo)
+    if (!resolved.unmockedStub) {
+      setLocalHasAddress(resolved.hasAddress)
+      if (resolved.address.street || resolved.address.city || resolved.address.state || resolved.address.zip) {
+        setPartialAddress(resolved.address)
+      }
+    }
+  }, [initialSiteBootstrap, initialSiteInfo])
+
+  useEffect(() => {
+    if (!projectId) return
+    if (hasProjectAddress !== undefined || initialSiteBootstrap !== undefined || initialSiteInfo !== undefined) {
+      return
+    }
+    let cancelled = false
+    ;(async () => {
+      try {
+        const [seRes, siRes] = await Promise.all([
+          fetch(`/api/projects/${encodeURIComponent(projectId)}/site-editor`, { cache: 'no-store' }).catch(
+            () => null,
+          ),
+          fetch(`/api/projects/${encodeURIComponent(projectId)}/site-info`, { cache: 'no-store' }).catch(
+            () => null,
+          ),
+        ])
+        if (cancelled) return
+        const seJson = seRes && seRes.ok ? await seRes.json().catch(() => null) : null
+        const siJson = siRes && siRes.ok ? await siRes.json().catch(() => null) : null
+        if (cancelled) return
+        if (seJson && typeof seJson === 'object' && (seJson as SiteEditorBootstrap).ok) {
+          setSiteBootstrap(seJson as SiteEditorBootstrap)
+        }
+        const resolved = resolveProjectAddressPresence(seJson, siJson)
+        setLocalHasAddress(resolved.hasAddress)
+        if (
+          resolved.address.street ||
+          resolved.address.city ||
+          resolved.address.state ||
+          resolved.address.zip
+        ) {
+          setPartialAddress(resolved.address)
+        }
+      } catch {
+        if (!cancelled) setLocalHasAddress(true)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [projectId, hasProjectAddress, initialSiteBootstrap, initialSiteInfo])
+
+  const effectiveHasAddress: boolean | null = addressCompletedInSession
+    ? true
+    : hasProjectAddress !== undefined
+      ? hasProjectAddress
+      : localHasAddress !== undefined
+        ? localHasAddress
+        : true
+
+  const performLotLookup = useCallback(
+    async (addr: LotAddressFields, saveAddressFirst: boolean) => {
+      const checked = validateLotAddressForLookup(addr)
+      if (!checked.ok) {
+        setLookupFailedMessage(null)
+        return
+      }
+      const cleanAddr = checked.value
+      setLookupBusy(true)
+      try {
+        if (saveAddressFirst && projectId) {
+          try {
+            const putRes = await fetch(
+              `/api/projects/${encodeURIComponent(projectId)}/site-info`,
+              {
+                method: 'PUT',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify(cleanAddr),
+              },
+            )
+            if (putRes.status === 400) {
+              const putJson = (await putRes.json().catch(() => null)) as { error?: string } | null
+              if (putJson?.error) {
+                setLookupFailedMessage(putJson.error)
+                return
+              }
+            }
+          } catch {
+            // proceed to repull route even when site-info persistence is offline in isolated tests
+          }
+        }
+        setSavedAddress(cleanAddr)
+
+        if (!projectId) {
+          setLookupFailedMessage(null)
+          setAddressCompletedInSession(true)
+          return
+        }
+
+        const repullRes = await fetch(
+          `/api/projects/${encodeURIComponent(projectId)}/site-editor/repull`,
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              address: {
+                street: cleanAddr.street,
+                city: cleanAddr.city,
+                state: cleanAddr.state,
+                zip: cleanAddr.zip,
+              },
+            }),
+          },
+        )
+        const repullJson = (await repullRes.json().catch(() => null)) as
+          | (Record<string, unknown> & { ok?: boolean; error?: string; code?: string })
+          | null
+
+        if (repullRes.ok && repullJson?.ok) {
+          const merged = mergeRepullIntoBootstrap(siteBootstrap, repullJson)
+          cacheLotLookupInSession(projectId, cleanAddr, repullJson)
+          setSiteBootstrap(merged)
+          setLookupFailedMessage(null)
+          setAddressCompletedInSession(true)
+          onProjectAddressResolved?.({ address: cleanAddr, siteBootstrap: merged })
+        } else {
+          const serverError =
+            typeof repullJson?.error === 'string' && repullJson.error.trim()
+              ? repullJson.error.trim()
+              : null
+          const code = typeof repullJson?.code === 'string' ? repullJson.code : undefined
+          setLookupFailedMessage(serverError ?? siteEditorMessage(code))
+        }
+      } catch {
+        setLookupFailedMessage(siteEditorMessage('engine_unreachable'))
+      } finally {
+        setLookupBusy(false)
+      }
+    },
+    [projectId, siteBootstrap, onProjectAddressResolved],
+  )
+
+  const handleContinueWithoutLotLines = useCallback(() => {
+    setLookupFailedMessage(null)
+    setAddressCompletedInSession(true)
+    if (savedAddress) {
+      onProjectAddressResolved?.({ address: savedAddress, siteBootstrap })
+    }
+  }, [savedAddress, siteBootstrap, onProjectAddressResolved])
+
   const liveConflicts = useMemo(() => detectOutlineConflicts(doc), [doc])
   const combinedRefusals = useMemo<BubbleRefusal[]>(() => {
     if (serverRefusals.length === 0) return liveConflicts
@@ -343,7 +551,7 @@ export function ConceptBubblesWorkspace({
   }, [serverRefusals, liveConflicts])
 
   const handleSelectCatalog = async (slug: string) => {
-    if (!projectId) return
+    if (!projectId || effectiveHasAddress !== true || lookupFailedMessage) return
     setLoadingCatalogSlug(slug)
     try {
       const res = await fetch(
@@ -632,7 +840,38 @@ export function ConceptBubblesWorkspace({
     )
   }
 
-  const content = (
+  const showAddressGate = effectiveHasAddress !== true || Boolean(lookupFailedMessage)
+
+  const content = showAddressGate ? (
+    <section
+      className="lg:col-span-2 flex flex-col gap-2 min-w-0 lg:min-h-0"
+      data-testid="concept-bubbles-center-stage"
+    >
+      {headerToolbar}
+      {effectiveHasAddress === null && !lookupFailedMessage ? (
+        <div
+          className="flex-1 min-h-[420px] flex items-center justify-center rounded-xl border border-bh-border bg-bh-card p-6 text-xs text-slate-400"
+          data-testid="concept-address-checking"
+        >
+          Checking lot address…
+        </div>
+      ) : (
+        <ConceptAddressStep
+          projectId={projectId}
+          initialAddress={partialAddress}
+          savedAddress={savedAddress}
+          lookupFailedMessage={lookupFailedMessage}
+          busy={lookupBusy}
+          onLookupLot={(addr) => performLotLookup(addr, true)}
+          onTryLookupAgain={() => {
+            const target = savedAddress ?? (partialAddress as LotAddressFields | null)
+            if (target) return performLotLookup(target, false)
+          }}
+          onContinueWithoutLotLines={handleContinueWithoutLotLines}
+        />
+      )}
+    </section>
+  ) : (
     <>
       <section className="flex flex-col gap-2 min-w-0 lg:min-h-0" data-testid="concept-bubbles-center-stage">
         {headerToolbar}

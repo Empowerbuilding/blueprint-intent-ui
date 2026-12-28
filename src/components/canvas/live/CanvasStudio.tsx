@@ -44,7 +44,8 @@ import { DrawingContractView, RoomContractBar } from './DrawingContract'
 import { useDrawingContract } from './useDrawingContract'
 import type { PlanRoom } from '@/lib/canvas/drawing-contract'
 import { SiteEditorModal } from '@/components/canvas/site-editor/SiteEditorModal'
-import type { SitePlanV2 } from '@/lib/site-editor/types'
+import type { SiteEditorBootstrap, SitePlanV2 } from '@/lib/site-editor/types'
+import { resolveProjectAddressPresence } from '@/lib/concept-bubbles/site-lot'
 // bubblesbuild1b: Concept Layout Bubbles workspace & view switch
 import {
   ConceptBubblesWorkspace,
@@ -712,6 +713,12 @@ export function CanvasStudio({
 
   // ---- BEGIN bubblesbuild1b & sitecard1 (draft CONCEPT + draft SITE entries) ----
   const [conceptViewOverride, setConceptViewOverride] = useState<'bubbles' | 'sheet' | null>(null)
+  const [projectHasAddress, setProjectHasAddress] = useState<boolean | null>(() =>
+    projectId ? null : true,
+  )
+  const [projectSiteBootstrap, setProjectSiteBootstrap] = useState<SiteEditorBootstrap | null>(null)
+  const [projectSiteInfo, setProjectSiteInfo] = useState<unknown>(undefined)
+  const [siteRefreshTick, setSiteRefreshTick] = useState(0)
   const savedSiteRoom = useMemo<RoomCanvasEntry | null>(
     () => state?.rooms.find((r) => isSiteCanvasRoom(r)) ?? null,
     [state],
@@ -786,6 +793,52 @@ export function CanvasStudio({
     [effectiveRooms, activeRoomId],
   )
   const isConceptStage = Boolean(activeRoom && isConceptSection(activeRoom.id))
+
+  useEffect(() => {
+    if (!projectId) {
+      setProjectHasAddress(true)
+      setProjectSiteBootstrap(null)
+      setProjectSiteInfo(undefined)
+      return
+    }
+    if (siteEditorOpen) return
+    if (!state) {
+      const wanted = typeof window !== 'undefined' ? readRoomParam(window.location.search) : null
+      if (wanted && !isConceptSection(wanted)) return
+    } else if (!isConceptStage) {
+      return
+    }
+    let cancelled = false
+    ;(async () => {
+      try {
+        const [seRes, siRes] = await Promise.all([
+          fetch(`/api/projects/${encodeURIComponent(projectId)}/site-editor`, { cache: 'no-store' }).catch(
+            () => null,
+          ),
+          fetch(`/api/projects/${encodeURIComponent(projectId)}/site-info`, { cache: 'no-store' }).catch(
+            () => null,
+          ),
+        ])
+        if (cancelled) return
+        const seJson = seRes && seRes.ok ? await seRes.json().catch(() => null) : null
+        const siJson = siRes && siRes.ok ? await siRes.json().catch(() => null) : null
+        if (cancelled) return
+        if (seJson && typeof seJson === 'object' && (seJson as SiteEditorBootstrap).ok) {
+          setProjectSiteBootstrap(seJson as SiteEditorBootstrap)
+        }
+        if (siJson && typeof siJson === 'object') {
+          setProjectSiteInfo(siJson)
+        }
+        const resolved = resolveProjectAddressPresence(seJson, siJson)
+        setProjectHasAddress(resolved.hasAddress)
+      } catch {
+        if (!cancelled) setProjectHasAddress(true)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [projectId, state, isConceptStage, siteEditorOpen, siteRefreshTick])
   const conceptHasSheet = Boolean(isConceptStage && hasDrawnRoomPage(activeRoom))
   const conceptJobShowsInSheetPlace =
     isConceptStage && (conceptJobState.phase === 'running' || conceptJobState.phase === 'failed')
@@ -1178,6 +1231,12 @@ export function CanvasStudio({
         delete next.SITE
         return next
       })
+      setProjectSiteBootstrap((prev) => ({
+        ...(prev ?? { ok: true, has_address: true }),
+        ok: true,
+        has_address: true,
+        site_plan: saved.sitePlan,
+      }))
       setNotice({
         tone: 'green',
         text: `Saved site plan — A100.2 redrawn (${appliedVersion || 'new version'}).`,
@@ -1729,7 +1788,10 @@ export function CanvasStudio({
               projectLabel={projectLabel}
               roomLocked={siteRoomLocked}
               hasSavedSitePlan={hasSavedSiteRoom}
-              onClose={() => setSiteEditorOpen(false)}
+              onClose={() => {
+                setSiteEditorOpen(false)
+                setSiteRefreshTick((t) => t + 1)
+              }}
               onSaved={handleSiteEditorSaved}
             />
           ) : isConceptStage ? (
@@ -1737,6 +1799,14 @@ export function CanvasStudio({
               projectId={projectId}
               locked={roomLocked}
               hidden={conceptView !== 'bubbles'}
+              hasProjectAddress={projectId ? projectHasAddress : true}
+              initialSiteBootstrap={projectSiteBootstrap}
+              initialSiteInfo={projectSiteInfo}
+              hasSavedSitePlan={hasSavedSiteRoom}
+              onProjectAddressResolved={({ siteBootstrap: nextBoot }) => {
+                setProjectHasAddress(true)
+                if (nextBoot) setProjectSiteBootstrap(nextBoot)
+              }}
               renderJobState={conceptJobState}
               onStartRenderJobPoll={startConceptRenderJobPoll}
               onRenderJobNotice={(n) => setNotice(n)}
