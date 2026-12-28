@@ -75,29 +75,11 @@ export type PointFt = [number, number]
 export type RectFt = [number, number, number, number]
 export type OutlineMode = 'auto' | 'adjusted'
 
-export interface BubbleLotRoadAppliedMark {
-  address: string
-  road_side: CardinalSide
-  driveway: CardinalSide
-  front_door: CardinalSide
-  view: CardinalSide
-}
-
-export interface BubbleBaselineDirections {
-  driveway?: CardinalSide | null
-  view?: CardinalSide | null
-  front_door?: CardinalSide | null
-  user_set?: boolean
-  lot_road_applied?: BubbleLotRoadAppliedMark | null
-}
-
 export interface BubbleSource {
   kind: 'starter' | 'concept' | 'catalog' | 'custom' | string
   catalog_slug: string | null
   seeded_from: 'none' | 'concept' | 'contract' | 'rooms' | 'catalog' | 'bubbles' | string
   baseline_concept_sha256: string | null
-  baseline_directions?: BubbleBaselineDirections | null
-  had_explicit_directions?: boolean
 }
 
 export interface BubbleDirections {

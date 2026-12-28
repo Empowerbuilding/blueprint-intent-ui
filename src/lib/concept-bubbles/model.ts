@@ -904,21 +904,8 @@ export function moveBubble(
     }
     return b
   })
-  const dirChangedByMove = directions !== doc.directions
-  const nextSource = dirChangedByMove
-    ? {
-        ...doc.source,
-        baseline_directions: {
-          ...(doc.source?.baseline_directions && typeof doc.source.baseline_directions === 'object'
-            ? doc.source.baseline_directions
-            : {}),
-          user_set: true,
-        },
-      }
-    : doc.source
   return mergeAdjustedOutlines({
     ...doc,
-    source: nextSource,
     directions,
     bubbles,
     outlines: { ...doc.outlines, patios },
@@ -994,19 +981,9 @@ export function setDirections(
     }
     return p
   })
-  const nextSource = {
-    ...doc.source,
-    baseline_directions: {
-      ...(doc.source?.baseline_directions && typeof doc.source.baseline_directions === 'object'
-        ? doc.source.baseline_directions
-        : {}),
-      user_set: true,
-    },
-  }
   return mergeAdjustedOutlines(
     suggestDefaultGlassNotes({
       ...doc,
-      source: nextSource,
       directions,
       bubbles,
       outlines: { ...doc.outlines, patios },

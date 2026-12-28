@@ -27,10 +27,11 @@ import type {
 } from '@/lib/concept-bubbles/types'
 import { siteEditorMessage } from '@/lib/site-editor-messages'
 import {
+  UNREADABLE_SAVED_MAP_NOTICE,
   cacheLotLookupInSession,
   computeBubbleDocHouseCenterFt,
+  isReadableConceptBubblesDoc,
   mergeRepullIntoBootstrap,
-  orientStarterDocToLotRoadOnce,
   resolveProjectAddressPresence,
   validateLotAddressForLookup,
   type LotAddressFields,
@@ -321,25 +322,10 @@ export function ConceptBubblesWorkspace({
   const [lookupFailedMessage, setLookupFailedMessage] = useState<string | null>(
     initialLookupFailedMessage,
   )
-  const [doc, setDoc] = useState<ConceptBubblesDocV1>(() => {
-    const starter = seedMichaelStarter()
-    if (!initialSiteBootstrap) return starter
-    return orientStarterDocToLotRoadOnce(starter, initialSiteBootstrap, {
-      hasSavedSitePlan,
-      address: initialAddressState?.address ?? null,
-    }).doc
-  })
-  const [houseAnchorFt, setHouseAnchorFt] = useState<[number, number]>(() => {
-    const starter = seedMichaelStarter()
-    const initDoc = initialSiteBootstrap
-      ? orientStarterDocToLotRoadOnce(starter, initialSiteBootstrap, {
-          hasSavedSitePlan,
-          address: initialAddressState?.address ?? null,
-        }).doc
-      : starter
-    return computeBubbleDocHouseCenterFt(initDoc)
-  })
-  const [bubblesFetchSettled, setBubblesFetchSettled] = useState<boolean>(() => !projectId)
+  const [doc, setDoc] = useState<ConceptBubblesDocV1>(() => seedMichaelStarter())
+  const [houseAnchorFt, setHouseAnchorFt] = useState<[number, number]>(() =>
+    computeBubbleDocHouseCenterFt(seedMichaelStarter()),
+  )
   const [seededFrom, setSeededFrom] = useState<string | null>(null)
   const [conceptPlan, setConceptPlan] = useState<ConceptPlanPreview | null>(null)
   const [activeStorey, setActiveStorey] = useState<'L1' | 'L2'>('L1')
@@ -355,12 +341,8 @@ export function ConceptBubblesWorkspace({
   const [statusNotice, setStatusNotice] = useState<{ tone: 'green' | 'amber' | 'red'; text: string } | null>(null)
 
   const userEditedRef = useRef(false)
-  const siteBootstrapRef = useRef<SiteEditorBootstrap | null>(siteBootstrap)
-  siteBootstrapRef.current = siteBootstrap
-  const savedAddressRef = useRef<Partial<LotAddressFields> | null>(savedAddress ?? partialAddress)
-  savedAddressRef.current = savedAddress ?? partialAddress
   const nextSeqRef = useRef(1)
-  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pollTimerRef = useRef(null as ReturnType<typeof setTimeout> | null)
   const unmountedRef = useRef(false)
   const pollRunIdRef = useRef(0)
   const lastSheetStampRef = useRef(0)
@@ -374,51 +356,61 @@ export function ConceptBubblesWorkspace({
   // Load existing concept/bubbles or auto-seeded project basics on mount (0 disk writes on GET).
   useEffect(() => {
     unmountedRef.current = false
-    if (!projectId) {
-      setBubblesFetchSettled(true)
-      return
-    }
+    if (!projectId) return
     let cancelled = false
     userEditedRef.current = false
-    setBubblesFetchSettled(false)
+    const showUnreadableSavedMap = () => {
+      if (userEditedRef.current || cancelled) return
+      const starter = seedMichaelStarter()
+      setDoc(starter)
+      setHouseAnchorFt(computeBubbleDocHouseCenterFt(starter))
+      setConceptPlan(null)
+      setSeededFrom(null)
+      setStatusNotice({ tone: 'amber', text: UNREADABLE_SAVED_MAP_NOTICE })
+    }
     ;(async () => {
+      let res: Response
       try {
-        const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/concept-bubbles`, {
+        res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/concept-bubbles`, {
           cache: 'no-store',
         })
-        if (!res.ok || cancelled) return
-        const data = (await res.json()) as {
-          ok?: boolean
-          bubblesDoc?: ConceptBubblesDocV1
-          bubbles_doc?: ConceptBubblesDocV1
-          conceptPlan?: ConceptPlanPreview | null
-          concept_plan?: ConceptPlanPreview | null
-          seededFrom?: string
-          seeded_from?: string
-        }
-        const loaded = data.bubblesDoc ?? data.bubbles_doc
-        if (loaded && loaded.schema === 'concept-bubbles/1' && !userEditedRef.current && !cancelled) {
-          const oriented = orientStarterDocToLotRoadOnce(loaded, siteBootstrapRef.current, {
-            hasSavedSitePlan,
-            address: savedAddressRef.current,
-          })
-          setDoc(oriented.doc)
-          setHouseAnchorFt(computeBubbleDocHouseCenterFt(oriented.doc))
-          setConceptPlan(data.conceptPlan ?? data.concept_plan ?? null)
-          setSeededFrom(data.seededFrom ?? data.seeded_from ?? loaded.source?.seeded_from ?? null)
-          if (oriented.changed && !locked) {
-            void fetch(`/api/projects/${encodeURIComponent(projectId)}/concept-bubbles`, {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ bubblesDoc: oriented.doc }),
-            }).catch(() => null)
-          }
-        }
       } catch {
         // Offline fallback keeps the live local starter canvas open with 0 gate.
-      } finally {
-        if (!cancelled) setBubblesFetchSettled(true)
+        return
       }
+      if (cancelled) return
+      if (!res.ok) {
+        if (res.status === 422) showUnreadableSavedMap()
+        return
+      }
+      let data: unknown
+      try {
+        data = await res.json()
+      } catch {
+        showUnreadableSavedMap()
+        return
+      }
+      if (cancelled || userEditedRef.current) return
+      if (!data || typeof data !== 'object' || Array.isArray(data)) {
+        showUnreadableSavedMap()
+        return
+      }
+      const rec = data as Record<string, unknown>
+      const hasDocPayload = 'bubblesDoc' in rec || 'bubbles_doc' in rec || 'schema' in rec
+      if (!hasDocPayload) {
+        if (!('ok' in rec)) showUnreadableSavedMap()
+        return
+      }
+      const loaded = 'bubblesDoc' in rec ? rec.bubblesDoc : 'bubbles_doc' in rec ? rec.bubbles_doc : rec
+      if (!isReadableConceptBubblesDoc(loaded)) {
+        showUnreadableSavedMap()
+        return
+      }
+      setDoc(loaded)
+      setHouseAnchorFt(computeBubbleDocHouseCenterFt(loaded))
+      setConceptPlan((rec.conceptPlan ?? rec.concept_plan ?? null) as ConceptPlanPreview | null)
+      const sf = rec.seededFrom ?? rec.seeded_from ?? loaded.source.seeded_from ?? null
+      setSeededFrom(typeof sf === 'string' ? sf : null)
     })()
     return () => {
       cancelled = true
@@ -426,28 +418,7 @@ export function ConceptBubblesWorkspace({
       pollRunIdRef.current += 1
       if (pollTimerRef.current) clearTimeout(pollTimerRef.current)
     }
-  }, [projectId, hasSavedSitePlan])
-
-  // When a lot arrives for the project (lookup answers, or initial/fetched siteBootstrap arrives)
-  // and the project's bubbles doc is still an untouched starting map, orient driveway & front door
-  // to the lot's road side and view opposite once, and persist the marked document.
-  useEffect(() => {
-    if (!bubblesFetchSettled || !siteBootstrap) return
-    const oriented = orientStarterDocToLotRoadOnce(doc, siteBootstrap, {
-      hasSavedSitePlan,
-      address: savedAddress ?? partialAddress,
-    })
-    if (!oriented.changed) return
-    setDoc(oriented.doc)
-    setHouseAnchorFt(computeBubbleDocHouseCenterFt(oriented.doc))
-    if (projectId && !locked) {
-      void fetch(`/api/projects/${encodeURIComponent(projectId)}/concept-bubbles`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ bubblesDoc: oriented.doc }),
-      }).catch(() => null)
-    }
-  }, [bubblesFetchSettled, siteBootstrap, doc, hasSavedSitePlan, savedAddress, partialAddress, projectId, locked])
+  }, [projectId])
 
   useEffect(() => {
     if (initialSiteBootstrap !== undefined) {
@@ -577,21 +548,6 @@ export function ConceptBubblesWorkspace({
         if (repullRes.ok && repullJson?.ok) {
           const merged = mergeRepullIntoBootstrap(siteBootstrap, repullJson)
           cacheLotLookupInSession(projectId, cleanAddr, repullJson)
-          const oriented = orientStarterDocToLotRoadOnce(doc, merged, {
-            hasSavedSitePlan,
-            address: cleanAddr,
-          })
-          if (oriented.changed) {
-            setDoc(oriented.doc)
-            setHouseAnchorFt(computeBubbleDocHouseCenterFt(oriented.doc))
-            if (!locked) {
-              void fetch(`/api/projects/${encodeURIComponent(projectId)}/concept-bubbles`, {
-                method: 'POST',
-                headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ bubblesDoc: oriented.doc }),
-              }).catch(() => null)
-            }
-          }
           setSiteBootstrap(merged)
           setLookupFailedMessage(null)
           setAddressCompletedInSession(true)
@@ -610,7 +566,7 @@ export function ConceptBubblesWorkspace({
         setLookupBusy(false)
       }
     },
-    [projectId, siteBootstrap, doc, hasSavedSitePlan, locked, onProjectAddressResolved],
+    [projectId, siteBootstrap, onProjectAddressResolved],
   )
 
   const handleContinueWithoutLotLines = useCallback(() => {
@@ -643,7 +599,7 @@ export function ConceptBubblesWorkspace({
         error?: string
       }
       const next = data.bubblesDoc ?? data.bubbles_doc
-      if (res.ok && next && next.schema === 'concept-bubbles/1') {
+      if (res.ok && isReadableConceptBubblesDoc(next)) {
         userEditedRef.current = true
         setDoc(next)
         setHouseAnchorFt(computeBubbleDocHouseCenterFt(next))
@@ -825,7 +781,7 @@ export function ConceptBubblesWorkspace({
       const nextChanges = Array.isArray(data.changes) ? data.changes : []
       const nextPlan = data.conceptPlan ?? data.concept_plan ?? null
       const refreshedDoc = data.bubblesDoc ?? data.bubbles_doc
-      if (refreshedDoc && refreshedDoc.schema === 'concept-bubbles/1') setDoc(refreshedDoc)
+      if (isReadableConceptBubblesDoc(refreshedDoc)) setDoc(refreshedDoc)
       if (nextPlan) setConceptPlan(nextPlan)
       setChanges(nextChanges)
       setLastVersion(ver)

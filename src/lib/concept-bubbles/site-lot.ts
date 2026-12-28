@@ -2,18 +2,8 @@
 // Matches the exact address rules of src/lib/site-info.ts and src/app/api/projects/[id]/site-editor/repull/route.ts
 // without importing server-only Node modules into client components.
 
-import {
-  bubbleRadiusFt,
-  polygonBounds,
-  seedMichaelStarter,
-  setDirections,
-} from '@/lib/concept-bubbles/model'
-import type {
-  CardinalSide,
-  ConceptBubblesDocV1,
-  OutlineComponent,
-  PointFt,
-} from '@/lib/concept-bubbles/types'
+import { bubbleRadiusFt, polygonBounds } from '@/lib/concept-bubbles/model'
+import type { CardinalSide, ConceptBubblesDocV1, PointFt } from '@/lib/concept-bubbles/types'
 import { siteEditorMessage } from '@/lib/site-editor-messages'
 import type { SiteEditorBootstrap } from '@/lib/site-editor/types'
 
@@ -331,25 +321,15 @@ function round4(n: number): number {
   return Math.round((Number(n) || 0) * 10000) / 10000
 }
 
-function oppositeSide(side: CardinalSide): CardinalSide {
-  if (side === 'N') return 'S'
-  if (side === 'S') return 'N'
-  if (side === 'E') return 'W'
-  return 'E'
-}
-
-export function vectorToCardinalSide(dx: number, dy: number): CardinalSide {
-  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? 'E' : 'W'
-  return dy >= 0 ? 'N' : 'S'
-}
-
-export function computeBubbleDocHouseCenterFt(doc: ConceptBubblesDocV1): PointFt {
+export function computeBubbleDocHouseCenterFt(doc: ConceptBubblesDocV1 | null | undefined): PointFt {
+  const outlines = doc && typeof doc === 'object' ? doc.outlines : null
+  const patios = Array.isArray(outlines?.patios) ? outlines.patios : []
   const polys = [
-    doc.outlines.house.polygon_ft,
-    doc.outlines.garage.polygon_ft,
-    doc.outlines.connector.polygon_ft,
-    doc.outlines.l2.polygon_ft,
-    ...doc.outlines.patios.map((p) => p.polygon_ft),
+    outlines?.house?.polygon_ft ?? null,
+    outlines?.garage?.polygon_ft ?? null,
+    outlines?.connector?.polygon_ft ?? null,
+    outlines?.l2?.polygon_ft ?? null,
+    ...patios.map((p) => (p && typeof p === 'object' ? (p.polygon_ft ?? null) : null)),
   ]
   let minX = Infinity
   let minY = Infinity
@@ -364,7 +344,9 @@ export function computeBubbleDocHouseCenterFt(doc: ConceptBubblesDocV1): PointFt
     if (pb.maxY > maxY) maxY = pb.maxY
   }
   if (!Number.isFinite(minX)) {
-    for (const b of doc.bubbles) {
+    const bubbles = Array.isArray(doc?.bubbles) ? doc.bubbles : []
+    for (const b of bubbles) {
+      if (!b || typeof b !== 'object') continue
       const r = bubbleRadiusFt(b.area_sf)
       if (b.cx_ft - r < minX) minX = b.cx_ft - r
       if (b.cy_ft - r < minY) minY = b.cy_ft - r
@@ -711,538 +693,225 @@ export function buildBubbleLotUnderlay(
   }
 }
 
-export function deriveLotRoadSideInBubbleMap(
-  bootstrap: SiteEditorBootstrap | null | undefined,
-  houseAnchorFt: PointFt,
-  opts?: { hasSavedSitePlan?: boolean },
-): CardinalSide | null {
-  const underlay = buildBubbleLotUnderlay(bootstrap, houseAnchorFt, opts)
-  if (!underlay) return null
-  const [aFt, bFt] = underlay.road.edgeFt
-  const midX = (aFt[0] + bFt[0]) * 0.5
-  const midY = (aFt[1] + bFt[1]) * 0.5
-  const dx = midX - houseAnchorFt[0]
-  const dy = midY - houseAnchorFt[1]
-  if (Math.hypot(dx, dy) > 1e-3) {
-    return vectorToCardinalSide(dx, dy)
-  }
-  const edgeDx = bFt[0] - aFt[0]
-  const edgeDy = bFt[1] - aFt[1]
-  const bubbleCcw = signedPolygonAreaFt(underlay.parcelVerticesFt) >= 0
-  const outNx = bubbleCcw ? edgeDy : -edgeDy
-  const outNy = bubbleCcw ? -edgeDx : edgeDx
-  return vectorToCardinalSide(outNx, outNy)
+export const UNREADABLE_SAVED_MAP_NOTICE = 'The saved map could not be read.'
+
+function isPlainRecord(v: unknown): v is Record<string, unknown> {
+  return Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 }
 
-export function resolveLotMarkIdentifier(
-  bootstrap: SiteEditorBootstrap | null | undefined,
-  addressInput?: Partial<LotAddressFields> | string | null,
-): string {
-  if (typeof addressInput === 'string' && addressInput.trim()) {
-    return cleanText(addressInput)
-  }
-  if (addressInput && typeof addressInput === 'object') {
-    const formatted = formatLotAddressFields(addressInput)
-    if (formatted) return formatted
-  }
-  const extracted = extractSiteAddressRecord(bootstrap)
-  if (extracted.formatted) return extracted.formatted
-  const sp = bootstrap?.site_plan
-  const ppRec =
-    bootstrap?.parcel_pull && typeof bootstrap.parcel_pull === 'object' && !Array.isArray(bootstrap.parcel_pull)
-      ? (bootstrap.parcel_pull as Record<string, unknown>)
-      : null
-  const ppParcel =
-    ppRec && typeof ppRec.parcel === 'object' && ppRec.parcel !== null && !Array.isArray(ppRec.parcel)
-      ? (ppRec.parcel as Record<string, unknown>)
-      : ppRec
-  const origin =
-    (Array.isArray(sp?.parcel?.origin_latlng) ? sp?.parcel?.origin_latlng : null) ??
-    (Array.isArray(ppParcel?.origin_latlng) ? (ppParcel?.origin_latlng as unknown[]) : null) ??
-    (Array.isArray(ppRec?.origin_latlng) ? (ppRec?.origin_latlng as unknown[]) : null)
-  if (origin && origin.length >= 2) {
-    const lat = Number(origin[0])
-    const lng = Number(origin[1])
-    if (Number.isFinite(lat) && Number.isFinite(lng)) {
-      return `lot:${lat.toFixed(6)},${lng.toFixed(6)}`
-    }
-  }
-  const rawProjectId =
-    (bootstrap as { project_id?: unknown } | null | undefined)?.project_id ?? sp?.project_id
-  if (typeof rawProjectId === 'string' && rawProjectId.trim()) {
-    return `project:${rawProjectId.trim()}`
-  }
-  return 'lot'
+function isCardinalSide(v: unknown): v is CardinalSide {
+  return v === 'N' || v === 'S' || v === 'E' || v === 'W'
 }
 
-const DOC_KNOWN_KEYS = new Set([
-  'schema',
-  'source',
-  'directions',
-  'basics',
-  'auto_guest_closets',
-  'unplaced_baths',
-  'outlines',
-  'brief',
-  'storeys',
-  'roof',
-  'porch_drop_in',
-  'lot',
-  'notes',
-  'bubbles',
-])
-const SOURCE_KNOWN_KEYS = new Set([
-  'kind',
-  'catalog_slug',
-  'seeded_from',
-  'baseline_concept_sha256',
-  'baseline_directions',
-  'had_explicit_directions',
-])
-const BASELINE_DIRECTIONS_KNOWN_KEYS = new Set([
-  'driveway',
-  'view',
-  'front_door',
-  'user_set',
-  'lot_road_applied',
-])
-const DIRECTIONS_KNOWN_KEYS = new Set(['driveway', 'view', 'front_door'])
-const BASICS_KNOWN_KEYS = new Set([
-  'bedrooms',
-  'full_baths',
-  'half_baths',
-  'has_great_room',
-  'has_kitchen',
-  'has_dining',
-  'parking_type',
-  'parking_bays',
-])
-const UNPLACED_BATH_KNOWN_KEYS = new Set(['id', 'name', 'kind', 'storey', 'area_sf', 'notes'])
-const OUTLINES_KNOWN_KEYS = new Set(['garage', 'connector', 'house', 'l2', 'patios', 'baseline'])
-const OUTLINE_COMP_KNOWN_KEYS = new Set(['mode', 'pinned_edges', 'polygon_ft'])
-const PATIO_KNOWN_KEYS = new Set([
-  'id',
-  'name',
-  'side',
-  'label_xy_ft',
-  'mode',
-  'pinned_edges',
-  'polygon_ft',
-  'roof_type',
-  'pitch_in_12',
-  'plate_height_ft',
-  'baseline',
-])
-const BRIEF_KNOWN_KEYS = new Set([
-  'target_living_sf',
-  'target_living_sf_locked',
-  'bedrooms',
-  'full_baths',
-  'half_baths',
-  'storeys',
-  'frame',
-  'style_words',
-])
-const STOREY_KNOWN_KEYS = new Set(['id', 'revit_level', 'elevation_ft', 'plate_height_ft'])
-const ROOF_KNOWN_KEYS = new Set([
-  'id',
-  'storey',
-  'type',
-  'ridge_axis',
-  'pitch_in_12',
-  'overhang_ft',
-  'heel_offset_ft',
-  'footprint_rect_ft',
-])
-const BUBBLE_KNOWN_KEYS = new Set([
-  'id',
-  'name',
-  'kind',
-  'storey',
-  'cx_ft',
-  'cy_ft',
-  'area_sf',
-  'ceiling',
-  'notes',
-  'glass',
-  'dismissed_auto_glass',
-  'stair_group_id',
-  'parking',
-  'kind_inferred',
-  'placement_rank',
-  'baseline',
-])
-const GLASS_KNOWN_KEYS = new Set(['side', 'kind', 'note', 'auto'])
-const PARKING_KNOWN_KEYS = new Set(['type', 'bays', 'door_face', 'door_look'])
-
-function normNum(value: unknown): number | string | null {
-  if (value === null || value === undefined) return null
-  if (typeof value !== 'number' && typeof value !== 'string') return '__non_num__'
-  if (typeof value === 'string' && value.trim() === '') return '__empty_num__'
-  const n = Number(value)
-  if (!Number.isFinite(n)) return `__non_finite_${String(n)}__`
-  const rounded = Math.round(n * 1e6) / 1e6
-  return Object.is(rounded, -0) ? 0 : rounded
+function isFiniteNumber(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v)
 }
 
-function normCanonicalValue(value: unknown): unknown {
-  if (value === null || value === undefined) return null
-  if (typeof value === 'number') return normNum(value)
-  if (typeof value === 'boolean' || typeof value === 'string') return value
-  if (Array.isArray(value)) return value.map((item) => normCanonicalValue(item))
-  if (typeof value === 'object') {
-    const rec = value as Record<string, unknown>
-    const out: Record<string, unknown> = {}
-    for (const k of Object.keys(rec).sort()) {
-      if (rec[k] !== undefined) {
-        out[k] = normCanonicalValue(rec[k])
-      }
-    }
-    return out
-  }
-  return String(value)
+function isPointPair(v: unknown): v is PointFt {
+  return Array.isArray(v) && v.length >= 2 && isFiniteNumber(v[0]) && isFiniteNumber(v[1])
 }
 
-function normExtraKeys(obj: unknown, known: ReadonlySet<string>): Record<string, unknown> | null {
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null
-  const rec = obj as Record<string, unknown>
-  const out: Record<string, unknown> = {}
-  let count = 0
-  for (const k of Object.keys(rec).sort()) {
-    if (!known.has(k) && rec[k] !== undefined) {
-      out[k] = normCanonicalValue(rec[k])
-      count += 1
-    }
-  }
-  return count > 0 ? out : null
+function isNullablePolygonFt(v: unknown): boolean {
+  return v === null || (Array.isArray(v) && v.every(isPointPair))
 }
 
-function normPointFt(pt: unknown): Array<number | string | null> | null {
-  if (!Array.isArray(pt) || pt.length < 2) return null
-  return [normNum(pt[0]), normNum(pt[1])]
+function isOutlineComponentShape(v: unknown): boolean {
+  if (!isPlainRecord(v)) return false
+  if (v.mode !== 'auto' && v.mode !== 'adjusted') return false
+  if (!Array.isArray(v.pinned_edges) || !v.pinned_edges.every(isFiniteNumber)) return false
+  if (!isNullablePolygonFt(v.polygon_ft)) return false
+  return true
 }
 
-function normPolygonFt(poly: unknown): Array<Array<number | string | null> | null> | null {
-  if (poly === null || poly === undefined) return null
-  if (!Array.isArray(poly)) return []
-  return poly.map((pt) => normPointFt(pt))
-}
+export function isReadableConceptBubblesDoc(raw: unknown): raw is ConceptBubblesDocV1 {
+  if (!isPlainRecord(raw) || raw.schema !== 'concept-bubbles/1') return false
 
-function normPinnedEdges(edges: unknown): Array<number | string | null> {
-  if (!Array.isArray(edges)) return []
-  return edges
-    .map((e) => normNum(e))
-    .sort((a, b) => {
-      if (typeof a === 'number' && typeof b === 'number') return a - b
-      return String(a).localeCompare(String(b))
-    })
-}
-
-function normOutlineComponent(comp: OutlineComponent | null | undefined) {
-  if (!comp || typeof comp !== 'object') {
-    return {
-      mode: 'auto',
-      pinned_edges: [] as Array<number | string | null>,
-      polygon_ft: null,
-      extra: null,
-    }
-  }
-  return {
-    mode: String(comp.mode ?? 'auto'),
-    pinned_edges: normPinnedEdges(comp.pinned_edges),
-    polygon_ft: normPolygonFt(comp.polygon_ft),
-    extra: normExtraKeys(comp, OUTLINE_COMP_KNOWN_KEYS),
-  }
-}
-
-function normBaselineDirections(raw: ConceptBubblesDocV1['source']['baseline_directions']) {
-  if (!raw || typeof raw !== 'object') return null
-  const driveway = raw.driveway ?? null
-  const view = raw.view ?? null
-  const front_door = raw.front_door ?? null
-  const user_set = Boolean(raw.user_set)
-  const lot_road_applied = raw.lot_road_applied
-    ? {
-        address: String(raw.lot_road_applied.address ?? ''),
-        road_side: raw.lot_road_applied.road_side ?? null,
-        driveway: raw.lot_road_applied.driveway ?? null,
-        front_door: raw.lot_road_applied.front_door ?? null,
-        view: raw.lot_road_applied.view ?? null,
-      }
-    : null
-  const extra = normExtraKeys(raw, BASELINE_DIRECTIONS_KNOWN_KEYS)
-  if (!driveway && !view && !front_door && !user_set && !lot_road_applied && !extra) {
-    return null
-  }
-  return { driveway, view, front_door, user_set, lot_road_applied, extra }
-}
-
-function sortByJsonKey<T>(items: T[], keyFn: (item: T) => string): T[] {
-  return [...items].sort((a, b) => {
-    const ka = keyFn(a)
-    const kb = keyFn(b)
-    if (ka !== kb) return ka < kb ? -1 : 1
-    const ja = JSON.stringify(a)
-    const jb = JSON.stringify(b)
-    return ja < jb ? -1 : ja > jb ? 1 : 0
-  })
-}
-
-export function normalizeConceptBubblesDoc(doc: ConceptBubblesDocV1 | null | undefined): Record<string, unknown> | null {
-  if (!doc || typeof doc !== 'object' || doc.schema !== 'concept-bubbles/1') return null
+  if (!isPlainRecord(raw.source)) return false
+  if (typeof raw.source.kind !== 'string' || !raw.source.kind.trim()) return false
   if (
-    !doc.source ||
-    typeof doc.source !== 'object' ||
-    !doc.directions ||
-    typeof doc.directions !== 'object' ||
-    !doc.basics ||
-    typeof doc.basics !== 'object' ||
-    !doc.outlines ||
-    typeof doc.outlines !== 'object' ||
-    !doc.brief ||
-    typeof doc.brief !== 'object' ||
-    !Array.isArray(doc.bubbles) ||
-    !Array.isArray(doc.storeys) ||
-    !Array.isArray(doc.roof) ||
-    !Array.isArray(doc.unplaced_baths) ||
-    !Array.isArray(doc.outlines.patios)
+    raw.source.catalog_slug !== null &&
+    raw.source.catalog_slug !== undefined &&
+    typeof raw.source.catalog_slug !== 'string'
   ) {
-    return null
+    return false
+  }
+  if (
+    raw.source.seeded_from !== null &&
+    raw.source.seeded_from !== undefined &&
+    typeof raw.source.seeded_from !== 'string'
+  ) {
+    return false
   }
 
-  const unplaced_baths = sortByJsonKey(
-    doc.unplaced_baths.map((u) => ({
-      id: String(u?.id ?? ''),
-      name: String(u?.name ?? ''),
-      kind: String(u?.kind ?? ''),
-      storey: String(u?.storey ?? ''),
-      area_sf: normNum(u?.area_sf),
-      notes: Array.isArray(u?.notes) ? u.notes.map(String) : [],
-      extra: normExtraKeys(u, UNPLACED_BATH_KNOWN_KEYS),
-    })),
-    (u) => `${u.storey}\u0000${u.id}\u0000${u.kind}\u0000${u.name}`,
-  )
+  if (!isPlainRecord(raw.directions)) return false
+  if (!isCardinalSide(raw.directions.driveway) || !isCardinalSide(raw.directions.view)) return false
+  if (raw.directions.front_door !== null && !isCardinalSide(raw.directions.front_door)) return false
 
-  const patios = sortByJsonKey(
-    doc.outlines.patios.map((p) => ({
-      id: String(p?.id ?? ''),
-      name: String(p?.name ?? ''),
-      side: String(p?.side ?? ''),
-      label_xy_ft: normPointFt(p?.label_xy_ft),
-      mode: String(p?.mode ?? 'auto'),
-      pinned_edges: normPinnedEdges(p?.pinned_edges),
-      polygon_ft: normPolygonFt(p?.polygon_ft),
-      roof_type: p?.roof_type ?? null,
-      pitch_in_12: normNum(p?.pitch_in_12),
-      plate_height_ft: normNum(p?.plate_height_ft),
-      baseline: normCanonicalValue(p?.baseline ?? null),
-      extra: normExtraKeys(p, PATIO_KNOWN_KEYS),
-    })),
-    (p) => `${p.id}\u0000${p.side}\u0000${p.name}`,
-  )
-
-  const storeys = sortByJsonKey(
-    doc.storeys.map((s) => ({
-      id: String(s?.id ?? ''),
-      revit_level: String(s?.revit_level ?? ''),
-      elevation_ft: normNum(s?.elevation_ft),
-      plate_height_ft: normNum(s?.plate_height_ft),
-      extra: normExtraKeys(s, STOREY_KNOWN_KEYS),
-    })),
-    (s) => s.id,
-  )
-
-  const roof = sortByJsonKey(
-    doc.roof.map((r) => ({
-      id: String(r?.id ?? ''),
-      storey: String(r?.storey ?? ''),
-      type: String(r?.type ?? ''),
-      ridge_axis: r?.ridge_axis ?? null,
-      pitch_in_12: normNum(r?.pitch_in_12),
-      overhang_ft: normNum(r?.overhang_ft),
-      heel_offset_ft: normNum(r?.heel_offset_ft),
-      footprint_rect_ft: Array.isArray(r?.footprint_rect_ft)
-        ? r.footprint_rect_ft.map((v) => normNum(v))
-        : null,
-      extra: normExtraKeys(r, ROOF_KNOWN_KEYS),
-    })),
-    (r) => `${r.storey}\u0000${r.id}`,
-  )
-
-  const bubbles = sortByJsonKey(
-    doc.bubbles.map((b) => ({
-      id: String(b?.id ?? ''),
-      name: String(b?.name ?? ''),
-      kind: String(b?.kind ?? ''),
-      storey: String(b?.storey ?? ''),
-      cx_ft: normNum(b?.cx_ft),
-      cy_ft: normNum(b?.cy_ft),
-      area_sf: normNum(b?.area_sf),
-      ceiling: String(b?.ceiling ?? 'flat'),
-      notes: Array.isArray(b?.notes) ? b.notes.map(String) : [],
-      glass: Array.isArray(b?.glass)
-        ? b.glass.map((g) => ({
-            side: String(g?.side ?? ''),
-            kind: String(g?.kind ?? ''),
-            note: String(g?.note ?? ''),
-            auto: Boolean(g?.auto),
-            extra: normExtraKeys(g, GLASS_KNOWN_KEYS),
-          }))
-        : [],
-      dismissed_auto_glass: Boolean(b?.dismissed_auto_glass),
-      stair_group_id: b?.stair_group_id ?? null,
-      parking: b?.parking
-        ? {
-            type: String(b.parking.type ?? ''),
-            bays: normNum(b.parking.bays),
-            door_face: b.parking.door_face ?? null,
-            door_look: b.parking.door_look ?? null,
-            extra: normExtraKeys(b.parking, PARKING_KNOWN_KEYS),
-          }
-        : null,
-      kind_inferred: Boolean(b?.kind_inferred),
-      placement_rank: normNum(b?.placement_rank),
-      baseline: normCanonicalValue(b?.baseline ?? null),
-      extra: normExtraKeys(b, BUBBLE_KNOWN_KEYS),
-    })),
-    (b) => `${b.storey}\u0000${b.id}\u0000${b.kind}\u0000${b.name}`,
-  )
-
-  return {
-    schema: doc.schema,
-    source: {
-      kind: String(doc.source.kind ?? ''),
-      catalog_slug: doc.source.catalog_slug ?? null,
-      seeded_from: String(doc.source.seeded_from ?? 'none'),
-      baseline_concept_sha256: doc.source.baseline_concept_sha256 ?? null,
-      had_explicit_directions: Boolean(doc.source.had_explicit_directions),
-      baseline_directions: normBaselineDirections(doc.source.baseline_directions),
-      extra: normExtraKeys(doc.source, SOURCE_KNOWN_KEYS),
-    },
-    directions: {
-      driveway: doc.directions.driveway ?? null,
-      view: doc.directions.view ?? null,
-      front_door: doc.directions.front_door ?? null,
-      extra: normExtraKeys(doc.directions, DIRECTIONS_KNOWN_KEYS),
-    },
-    basics: {
-      bedrooms: normNum(doc.basics.bedrooms),
-      full_baths: normNum(doc.basics.full_baths),
-      half_baths: normNum(doc.basics.half_baths),
-      has_great_room: Boolean(doc.basics.has_great_room),
-      has_kitchen: Boolean(doc.basics.has_kitchen),
-      has_dining: Boolean(doc.basics.has_dining),
-      parking_type: String(doc.basics.parking_type ?? ''),
-      parking_bays: normNum(doc.basics.parking_bays),
-      extra: normExtraKeys(doc.basics, BASICS_KNOWN_KEYS),
-    },
-    auto_guest_closets: Boolean(doc.auto_guest_closets),
-    unplaced_baths,
-    outlines: {
-      garage: normOutlineComponent(doc.outlines.garage),
-      connector: normOutlineComponent(doc.outlines.connector),
-      house: normOutlineComponent(doc.outlines.house),
-      l2: normOutlineComponent(doc.outlines.l2),
-      patios,
-      baseline: normCanonicalValue(doc.outlines.baseline ?? null),
-      extra: normExtraKeys(doc.outlines, OUTLINES_KNOWN_KEYS),
-    },
-    brief: {
-      target_living_sf: normNum(doc.brief.target_living_sf),
-      target_living_sf_locked: Boolean(doc.brief.target_living_sf_locked),
-      bedrooms: normNum(doc.brief.bedrooms),
-      full_baths: normNum(doc.brief.full_baths),
-      half_baths: normNum(doc.brief.half_baths),
-      storeys: normNum(doc.brief.storeys),
-      frame: String(doc.brief.frame ?? ''),
-      style_words: Array.isArray(doc.brief.style_words) ? doc.brief.style_words.map(String) : [],
-      extra: normExtraKeys(doc.brief, BRIEF_KNOWN_KEYS),
-    },
-    storeys,
-    roof,
-    porch_drop_in: normNum(doc.porch_drop_in),
-    lot: normCanonicalValue(doc.lot ?? null),
-    notes: String(doc.notes ?? ''),
-    bubbles,
-    extra: normExtraKeys(doc, DOC_KNOWN_KEYS),
+  if (!isPlainRecord(raw.basics)) return false
+  if (
+    !isFiniteNumber(raw.basics.bedrooms) ||
+    !isFiniteNumber(raw.basics.full_baths) ||
+    !isFiniteNumber(raw.basics.half_baths) ||
+    !isFiniteNumber(raw.basics.parking_bays) ||
+    typeof raw.basics.has_great_room !== 'boolean' ||
+    typeof raw.basics.has_kitchen !== 'boolean' ||
+    typeof raw.basics.has_dining !== 'boolean' ||
+    typeof raw.basics.parking_type !== 'string'
+  ) {
+    return false
   }
+
+  if (raw.auto_guest_closets !== undefined && typeof raw.auto_guest_closets !== 'boolean') return false
+
+  if (!Array.isArray(raw.unplaced_baths)) return false
+  for (const ub of raw.unplaced_baths) {
+    if (!isPlainRecord(ub)) return false
+    if (
+      typeof ub.id !== 'string' ||
+      !ub.id.trim() ||
+      typeof ub.name !== 'string' ||
+      typeof ub.kind !== 'string' ||
+      !ub.kind.trim() ||
+      typeof ub.storey !== 'string' ||
+      !ub.storey.trim() ||
+      !isFiniteNumber(ub.area_sf)
+    ) {
+      return false
+    }
+    if (!Array.isArray(ub.notes) || !ub.notes.every((n) => typeof n === 'string')) return false
+  }
+
+  if (!isPlainRecord(raw.outlines)) return false
+  if (
+    !isOutlineComponentShape(raw.outlines.house) ||
+    !isOutlineComponentShape(raw.outlines.garage) ||
+    !isOutlineComponentShape(raw.outlines.connector) ||
+    !isOutlineComponentShape(raw.outlines.l2)
+  ) {
+    return false
+  }
+  if (!Array.isArray(raw.outlines.patios)) return false
+  for (const p of raw.outlines.patios) {
+    if (!isPlainRecord(p)) return false
+    if (
+      typeof p.id !== 'string' ||
+      !p.id.trim() ||
+      typeof p.name !== 'string' ||
+      !isCardinalSide(p.side) ||
+      !isPointPair(p.label_xy_ft) ||
+      (p.mode !== 'auto' && p.mode !== 'adjusted') ||
+      !isNullablePolygonFt(p.polygon_ft) ||
+      !isFiniteNumber(p.plate_height_ft)
+    ) {
+      return false
+    }
+    if (p.pinned_edges !== undefined && (!Array.isArray(p.pinned_edges) || !p.pinned_edges.every(isFiniteNumber))) {
+      return false
+    }
+    if (p.roof_type !== null && p.roof_type !== undefined && typeof p.roof_type !== 'string') return false
+    if (p.pitch_in_12 !== null && p.pitch_in_12 !== undefined && !isFiniteNumber(p.pitch_in_12)) return false
+    if (p.baseline !== null && p.baseline !== undefined && !isPlainRecord(p.baseline)) return false
+  }
+  if (
+    raw.outlines.baseline !== null &&
+    raw.outlines.baseline !== undefined &&
+    !isPlainRecord(raw.outlines.baseline)
+  ) {
+    return false
+  }
+
+  if (!isPlainRecord(raw.brief)) return false
+  if (
+    !isFiniteNumber(raw.brief.target_living_sf) ||
+    typeof raw.brief.target_living_sf_locked !== 'boolean' ||
+    !isFiniteNumber(raw.brief.bedrooms) ||
+    !isFiniteNumber(raw.brief.full_baths) ||
+    !isFiniteNumber(raw.brief.half_baths) ||
+    !isFiniteNumber(raw.brief.storeys) ||
+    typeof raw.brief.frame !== 'string' ||
+    !Array.isArray(raw.brief.style_words) ||
+    !raw.brief.style_words.every((w) => typeof w === 'string')
+  ) {
+    return false
+  }
+
+  if (!Array.isArray(raw.storeys)) return false
+  for (const st of raw.storeys) {
+    if (!isPlainRecord(st)) return false
+    if (
+      typeof st.id !== 'string' ||
+      !st.id.trim() ||
+      typeof st.revit_level !== 'string' ||
+      !isFiniteNumber(st.elevation_ft) ||
+      !isFiniteNumber(st.plate_height_ft)
+    ) {
+      return false
+    }
+  }
+
+  if (!Array.isArray(raw.roof)) return false
+  for (const rf of raw.roof) {
+    if (!isPlainRecord(rf)) return false
+    if (
+      typeof rf.id !== 'string' ||
+      !rf.id.trim() ||
+      typeof rf.storey !== 'string' ||
+      !rf.storey.trim() ||
+      typeof rf.type !== 'string' ||
+      !isFiniteNumber(rf.overhang_ft) ||
+      !isFiniteNumber(rf.heel_offset_ft)
+    ) {
+      return false
+    }
+    if (rf.pitch_in_12 !== null && rf.pitch_in_12 !== undefined && !isFiniteNumber(rf.pitch_in_12)) return false
+  }
+
+  if (raw.porch_drop_in !== undefined && raw.porch_drop_in !== null && !isFiniteNumber(raw.porch_drop_in)) {
+    return false
+  }
+  if (raw.lot !== null && raw.lot !== undefined) {
+    if (!isPlainRecord(raw.lot)) return false
+    if (
+      raw.lot.setbacks_ft !== null &&
+      raw.lot.setbacks_ft !== undefined &&
+      !isPlainRecord(raw.lot.setbacks_ft)
+    ) {
+      return false
+    }
+  }
+  if (typeof raw.notes !== 'string') return false
+
+  if (!Array.isArray(raw.bubbles)) return false
+  for (const b of raw.bubbles) {
+    if (!isPlainRecord(b)) return false
+    if (
+      typeof b.id !== 'string' ||
+      !b.id.trim() ||
+      typeof b.name !== 'string' ||
+      typeof b.kind !== 'string' ||
+      !b.kind.trim() ||
+      typeof b.storey !== 'string' ||
+      !b.storey.trim() ||
+      !isFiniteNumber(b.cx_ft) ||
+      !isFiniteNumber(b.cy_ft) ||
+      !isFiniteNumber(b.area_sf) ||
+      b.area_sf <= 0 ||
+      typeof b.ceiling !== 'string' ||
+      !b.ceiling.trim()
+    ) {
+      return false
+    }
+    if (!Array.isArray(b.notes) || !b.notes.every((n) => typeof n === 'string')) return false
+    if (!Array.isArray(b.glass)) return false
+    for (const g of b.glass) {
+      if (!isPlainRecord(g)) return false
+      if (!isCardinalSide(g.side) || typeof g.kind !== 'string' || !g.kind.trim() || typeof g.note !== 'string') {
+        return false
+      }
+    }
+    if (b.parking !== null && b.parking !== undefined && !isPlainRecord(b.parking)) return false
+    if (b.baseline !== null && b.baseline !== undefined && !isPlainRecord(b.baseline)) return false
+  }
+
+  return true
 }
-
-let cachedStarterNormalJson: string | null = null
-
-function getStarterNormalJson(): string {
-  if (cachedStarterNormalJson === null) {
-    cachedStarterNormalJson = JSON.stringify(normalizeConceptBubblesDoc(seedMichaelStarter()))
-  }
-  return cachedStarterNormalJson
-}
-
-/**
- * A map counts as untouched only when the whole document equals today's `seedMichaelStarter()`
- * in canonical normal form: source, directions, basics, unplaced baths, outlines & pinned edges,
- * patios, brief, storeys, roof, lot, global notes, and every bubble on every storey (its id,
- * kind, name, storey, coordinates, area, ceiling, notes, glass, parking, and options).
- */
-export function hasUntouchedStarterDirections(doc: ConceptBubblesDocV1): boolean {
-  const normalized = normalizeConceptBubblesDoc(doc)
-  if (!normalized) return false
-  return JSON.stringify(normalized) === getStarterNormalJson()
-}
-
-export function orientStarterDocToLotRoadOnce(
-  doc: ConceptBubblesDocV1,
-  bootstrap: SiteEditorBootstrap | null | undefined,
-  opts?: {
-    hasSavedSitePlan?: boolean
-    address?: Partial<LotAddressFields> | string | null
-    houseAnchorFt?: PointFt
-  },
-): { changed: boolean; doc: ConceptBubblesDocV1; roadSide: CardinalSide | null } {
-  if (!bootstrap || (!bootstrap.parcel_pull && !bootstrap.site_plan?.parcel)) {
-    return { changed: false, doc, roadSide: null }
-  }
-  if (!hasUntouchedStarterDirections(doc)) {
-    return { changed: false, doc, roadSide: null }
-  }
-  const anchorFt = opts?.houseAnchorFt ?? computeBubbleDocHouseCenterFt(doc)
-  const roadSide = deriveLotRoadSideInBubbleMap(bootstrap, anchorFt, {
-    hasSavedSitePlan: opts?.hasSavedSitePlan,
-  })
-  if (!roadSide) {
-    return { changed: false, doc, roadSide: null }
-  }
-  const viewSide = oppositeSide(roadSide)
-  const lotAddress = resolveLotMarkIdentifier(bootstrap, opts?.address)
-  const oriented = setDirections(doc, {
-    driveway: roadSide,
-    front_door: roadSide,
-    view: viewSide,
-  })
-  const prevBaseDirs =
-    doc.source?.baseline_directions && typeof doc.source.baseline_directions === 'object'
-      ? doc.source.baseline_directions
-      : {}
-  const nextDoc: ConceptBubblesDocV1 = {
-    ...oriented,
-    source: {
-      ...doc.source,
-      baseline_directions: {
-        ...prevBaseDirs,
-        driveway: roadSide,
-        view: viewSide,
-        front_door: roadSide,
-        user_set: false,
-        lot_road_applied: {
-          address: lotAddress,
-          road_side: roadSide,
-          driveway: roadSide,
-          front_door: roadSide,
-          view: viewSide,
-        },
-      },
-    },
-  }
-  return { changed: true, doc: nextDoc, roadSide }
-}
-
-

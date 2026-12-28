@@ -28,7 +28,6 @@ import {
 import {
   buildBubbleLotUnderlay,
   computeBubbleDocHouseCenterFt,
-  orientStarterDocToLotRoadOnce,
   type BubbleLotUnderlay,
 } from '@/lib/concept-bubbles/site-lot'
 import type { SiteEditorBootstrap } from '@/lib/site-editor/types'
@@ -187,7 +186,7 @@ export interface BubbleCanvasEditorProps {
 }
 
 export function BubbleCanvasEditor({
-  doc: rawDoc,
+  doc,
   activeStorey,
   splitStoreys,
   conceptPlan,
@@ -206,25 +205,13 @@ export function BubbleCanvasEditor({
   const [zoomScale, setZoomScale] = useState(1)
   const [showSquaredWireframe, setShowSquaredWireframe] = useState(true)
   const [showLot, setShowLot] = useState(defaultShowLot)
-  const [initialAnchorFt] = useState<PointFt>(() => computeBubbleDocHouseCenterFt(rawDoc))
+  const [initialAnchorFt] = useState<PointFt>(() => computeBubbleDocHouseCenterFt(doc))
   const [frozenVb, setFrozenVb] = useState<ViewBoxFt | null>(null)
   const [dragState, setDragState] = useState<DragState | null>(null)
   /** R10: which label has its four North/East/South/West buttons open, if any. */
   const [directionChooser, setDirectionChooser] = useState<'driveway' | 'view' | 'front_door' | null>(null)
 
-  const preOrientAnchorFt = houseAnchorFt ?? initialAnchorFt
-  const doc = useMemo<ConceptBubblesDocV1>(() => {
-    if (!siteBootstrap) return rawDoc
-    return orientStarterDocToLotRoadOnce(rawDoc, siteBootstrap, {
-      hasSavedSitePlan,
-      houseAnchorFt: preOrientAnchorFt,
-    }).doc
-  }, [rawDoc, siteBootstrap, hasSavedSitePlan, preOrientAnchorFt])
-
-  const effectiveAnchorFt = useMemo<PointFt>(
-    () => houseAnchorFt ?? (doc !== rawDoc ? computeBubbleDocHouseCenterFt(doc) : initialAnchorFt),
-    [houseAnchorFt, doc, rawDoc, initialAnchorFt],
-  )
+  const effectiveAnchorFt = houseAnchorFt ?? initialAnchorFt
   const lotUnderlay = useMemo<BubbleLotUnderlay | null>(
     () => buildBubbleLotUnderlay(siteBootstrap, effectiveAnchorFt, { hasSavedSitePlan }),
     [siteBootstrap, effectiveAnchorFt, hasSavedSitePlan],
