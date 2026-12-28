@@ -2,8 +2,14 @@
 // Matches the exact address rules of src/lib/site-info.ts and src/app/api/projects/[id]/site-editor/repull/route.ts
 // without importing server-only Node modules into client components.
 
-import { bubbleRadiusFt, polygonBounds } from '@/lib/concept-bubbles/model'
-import type { ConceptBubblesDocV1, PointFt } from '@/lib/concept-bubbles/types'
+import {
+  DEFAULT_BUBBLE_DIRECTIONS,
+  bubbleRadiusFt,
+  polygonBounds,
+  seedMichaelStarter,
+  setDirections,
+} from '@/lib/concept-bubbles/model'
+import type { CardinalSide, ConceptBubblesDocV1, PointFt } from '@/lib/concept-bubbles/types'
 import { siteEditorMessage } from '@/lib/site-editor-messages'
 import type { SiteEditorBootstrap } from '@/lib/site-editor/types'
 
@@ -317,6 +323,22 @@ function round2(n: number): number {
   return Math.round((Number(n) || 0) * 100) / 100
 }
 
+function round4(n: number): number {
+  return Math.round((Number(n) || 0) * 10000) / 10000
+}
+
+function oppositeSide(side: CardinalSide): CardinalSide {
+  if (side === 'N') return 'S'
+  if (side === 'S') return 'N'
+  if (side === 'E') return 'W'
+  return 'E'
+}
+
+export function vectorToCardinalSide(dx: number, dy: number): CardinalSide {
+  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? 'E' : 'W'
+  return dy >= 0 ? 'N' : 'S'
+}
+
 export function computeBubbleDocHouseCenterFt(doc: ConceptBubblesDocV1): PointFt {
   const polys = [
     doc.outlines.house.polygon_ft,
@@ -535,39 +557,49 @@ export function buildBubbleLotUnderlay(
       : 'PUBLIC ROAD'
   const roadMode = sp?.road?.mode === 'drawn' ? 'drawn' : 'parcel_edge'
 
-  const lotCcw = signedPolygonAreaFt(parcelVerticesLotFt) >= 0
-  const raLot = parcelVerticesLotFt[roadEdgeIndex]
-  const rbLot = parcelVerticesLotFt[(roadEdgeIndex + 1) % n]
-  const rdx = rbLot[0] - raLot[0]
-  const rdy = rbLot[1] - raLot[1]
-  const rlen = Math.hypot(rdx, rdy) || 1
-  const outNxLot = lotCcw ? rdy / rlen : -rdy / rlen
-  const outNyLot = lotCcw ? -rdx / rlen : rdx / rlen
-
-  const roadBandLot: PointFt[] = [
-    raLot,
-    rbLot,
-    [round2(rbLot[0] + outNxLot * roadWidthFt), round2(rbLot[1] + outNyLot * roadWidthFt)],
-    [round2(raLot[0] + outNxLot * roadWidthFt), round2(raLot[1] + outNyLot * roadWidthFt)],
-  ]
-  const bandPolygonFt = roadBandLot.map(toBubble)
-  const drawnCenterLot = cleanRingFt(sp?.road?.centerline_ft)
-  const centerlineLot: PointFt[] =
-    roadMode === 'drawn' && drawnCenterLot.length >= 2
-      ? drawnCenterLot
-      : [
-          [round2(raLot[0] + outNxLot * roadWidthFt * 0.5), round2(raLot[1] + outNyLot * roadWidthFt * 0.5)],
-          [round2(rbLot[0] + outNxLot * roadWidthFt * 0.5), round2(rbLot[1] + outNyLot * roadWidthFt * 0.5)],
-        ]
-  const centerlineFt = centerlineLot.map(toBubble)
   const edgeA = parcelVerticesFt[roadEdgeIndex]
   const edgeB = parcelVerticesFt[(roadEdgeIndex + 1) % n]
+  const prevVertex = parcelVerticesFt[(roadEdgeIndex - 1 + n) % n]
+  const nextVertex = parcelVerticesFt[(roadEdgeIndex + 2) % n]
+  const bubbleCcw = signedPolygonAreaFt(parcelVerticesFt) >= 0
+  const edgeDx = edgeB[0] - edgeA[0]
+  const edgeDy = edgeB[1] - edgeA[1]
+  const edgeLen = Math.hypot(edgeDx, edgeDy) || 1
+  const roadOutNx = bubbleCcw ? edgeDy / edgeLen : -edgeDy / edgeLen
+  const roadOutNy = bubbleCcw ? -edgeDx / edgeLen : edgeDx / edgeLen
+
+  const projectFlushEndFt = (endPt: PointFt, neighborPt: PointFt, distFt: number): PointFt => {
+    const adx = endPt[0] - neighborPt[0]
+    const ady = endPt[1] - neighborPt[1]
+    const alen = Math.hypot(adx, ady)
+    if (alen > 1e-6) {
+      const aux = adx / alen
+      const auy = ady / alen
+      const dotOut = aux * roadOutNx + auy * roadOutNy
+      if (dotOut >= 0.5) {
+        const t = distFt / dotOut
+        return [round4(endPt[0] + aux * t), round4(endPt[1] + auy * t)]
+      }
+    }
+    return [round4(endPt[0] + roadOutNx * distFt), round4(endPt[1] + roadOutNy * distFt)]
+  }
+
+  const outerA = projectFlushEndFt(edgeA, prevVertex, roadWidthFt)
+  const outerB = projectFlushEndFt(edgeB, nextVertex, roadWidthFt)
+  const midOutA = projectFlushEndFt(edgeA, prevVertex, roadWidthFt * 0.5)
+  const midOutB = projectFlushEndFt(edgeB, nextVertex, roadWidthFt * 0.5)
+
+  const bandPolygonFt: PointFt[] = [edgeA, edgeB, outerB, outerA]
+  const drawnCenterLot = cleanRingFt(sp?.road?.centerline_ft)
+  const centerlineFt: PointFt[] =
+    roadMode === 'drawn' && drawnCenterLot.length >= 2
+      ? drawnCenterLot.map(toBubble)
+      : [midOutA, midOutB]
   const clMidIdx = Math.floor((centerlineFt.length - 1) * 0.5)
   const clA = centerlineFt[clMidIdx] ?? edgeA
   const clB = centerlineFt[Math.min(centerlineFt.length - 1, clMidIdx + 1)] ?? edgeB
-  const labelPosFt: PointFt = [round2((clA[0] + clB[0]) * 0.5), round2((clA[1] + clB[1]) * 0.5)]
+  const labelPosFt: PointFt = [round4((clA[0] + clB[0]) * 0.5), round4((clA[1] + clB[1]) * 0.5)]
 
-  const bubbleCcw = signedPolygonAreaFt(parcelVerticesFt) >= 0
   const parcelEdges: BubbleLotEdge[] = parcelVerticesFt.map((aFt, idx) => {
     const bFt = parcelVerticesFt[(idx + 1) % n]
     const dx = bFt[0] - aFt[0]
@@ -626,7 +658,7 @@ export function buildBubbleLotUnderlay(
         const sbPt = setbackPolygonFt[(i + 1) % n]
         const mid: PointFt = [round2((sa[0] + sbPt[0]) * 0.5), round2((sa[1] + sbPt[1]) * 0.5)]
         let labelPt = mid
-        if (Math.hypot(mid[0] - houseAnchorFt[0], mid[1] - houseAnchorFt[1]) < 28) {
+        if (Math.hypot(mid[0] - houseAnchorFt[0], mid[1] - houseAnchorFt[1]) < 42) {
           const c1: PointFt = [
             round2(sa[0] + (sbPt[0] - sa[0]) * 0.14),
             round2(sa[1] + (sbPt[1] - sa[1]) * 0.14),
@@ -677,10 +709,207 @@ export function buildBubbleLotUnderlay(
       bandPolygonFt,
       centerlineFt,
       labelPosFt,
-      labelAngleDeg: svgReadableAngleDeg(clA, clB),
+      labelAngleDeg:
+        roadMode === 'drawn' && drawnCenterLot.length >= 2
+          ? svgReadableAngleDeg(clA, clB)
+          : svgReadableAngleDeg(edgeA, edgeB),
     },
     northArrowAngleDeg: round2(housePlacement.rotationDeg),
     viewBoundsPointsFt: [...parcelVerticesFt, ...bandPolygonFt, ...centerlineFt],
   }
 }
+
+export function deriveLotRoadSideInBubbleMap(
+  bootstrap: SiteEditorBootstrap | null | undefined,
+  houseAnchorFt: PointFt,
+  opts?: { hasSavedSitePlan?: boolean },
+): CardinalSide | null {
+  const underlay = buildBubbleLotUnderlay(bootstrap, houseAnchorFt, opts)
+  if (!underlay) return null
+  const [aFt, bFt] = underlay.road.edgeFt
+  const midX = (aFt[0] + bFt[0]) * 0.5
+  const midY = (aFt[1] + bFt[1]) * 0.5
+  const dx = midX - houseAnchorFt[0]
+  const dy = midY - houseAnchorFt[1]
+  if (Math.hypot(dx, dy) > 1e-3) {
+    return vectorToCardinalSide(dx, dy)
+  }
+  const edgeDx = bFt[0] - aFt[0]
+  const edgeDy = bFt[1] - aFt[1]
+  const bubbleCcw = signedPolygonAreaFt(underlay.parcelVerticesFt) >= 0
+  const outNx = bubbleCcw ? edgeDy : -edgeDy
+  const outNy = bubbleCcw ? -edgeDx : edgeDx
+  return vectorToCardinalSide(outNx, outNy)
+}
+
+export function resolveLotMarkIdentifier(
+  bootstrap: SiteEditorBootstrap | null | undefined,
+  addressInput?: Partial<LotAddressFields> | string | null,
+): string {
+  if (typeof addressInput === 'string' && addressInput.trim()) {
+    return cleanText(addressInput)
+  }
+  if (addressInput && typeof addressInput === 'object') {
+    const formatted = formatLotAddressFields(addressInput)
+    if (formatted) return formatted
+  }
+  const extracted = extractSiteAddressRecord(bootstrap)
+  if (extracted.formatted) return extracted.formatted
+  const sp = bootstrap?.site_plan
+  const ppRec =
+    bootstrap?.parcel_pull && typeof bootstrap.parcel_pull === 'object' && !Array.isArray(bootstrap.parcel_pull)
+      ? (bootstrap.parcel_pull as Record<string, unknown>)
+      : null
+  const ppParcel =
+    ppRec && typeof ppRec.parcel === 'object' && ppRec.parcel !== null && !Array.isArray(ppRec.parcel)
+      ? (ppRec.parcel as Record<string, unknown>)
+      : ppRec
+  const origin =
+    (Array.isArray(sp?.parcel?.origin_latlng) ? sp?.parcel?.origin_latlng : null) ??
+    (Array.isArray(ppParcel?.origin_latlng) ? (ppParcel?.origin_latlng as unknown[]) : null) ??
+    (Array.isArray(ppRec?.origin_latlng) ? (ppRec?.origin_latlng as unknown[]) : null)
+  if (origin && origin.length >= 2) {
+    const lat = Number(origin[0])
+    const lng = Number(origin[1])
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      return `lot:${lat.toFixed(6)},${lng.toFixed(6)}`
+    }
+  }
+  const rawProjectId =
+    (bootstrap as { project_id?: unknown } | null | undefined)?.project_id ?? sp?.project_id
+  if (typeof rawProjectId === 'string' && rawProjectId.trim()) {
+    return `project:${rawProjectId.trim()}`
+  }
+  return 'lot'
+}
+
+/**
+ * Tell an untouched starting map's directions from directions chosen or laid out by a person:
+ * - Only `source.kind === 'starter'` maps qualify (never `concept`, `catalog`, or `custom`).
+ * - `source.baseline_directions` must carry neither `user_set: true` (recorded whenever a person
+ *   sets directions or drags the garage/foyer across sides) nor `lot_road_applied` (recorded once
+ *   when a lot's road side is applied), and `source.had_explicit_directions` must not be true.
+ * - `directions` must still equal `DEFAULT_BUBBLE_DIRECTIONS` (`{ driveway: 'S', view: 'N', front_door: 'S' }`).
+ * - Every outline and patio must still be in automatic mode with zero pinned edges and starter sides.
+ * - Every directional starter bubble (`great_room`, `foyer`, `garage`, `carport` on L1) must still sit
+ *   at its `seedMichaelStarter` coordinates (within 0.5 ft), with no manual glass or dismissed auto-glass.
+ */
+export function hasUntouchedStarterDirections(doc: ConceptBubblesDocV1): boolean {
+  if (!doc || doc.schema !== 'concept-bubbles/1') return false
+  if (doc.source?.kind !== 'starter') return false
+  const baseDirs = doc.source?.baseline_directions
+  if (baseDirs && typeof baseDirs === 'object') {
+    if (baseDirs.user_set) return false
+    if (baseDirs.lot_road_applied) return false
+  }
+  if (doc.source?.had_explicit_directions) return false
+
+  if (
+    doc.directions?.driveway !== DEFAULT_BUBBLE_DIRECTIONS.driveway ||
+    doc.directions?.view !== DEFAULT_BUBBLE_DIRECTIONS.view ||
+    doc.directions?.front_door !== DEFAULT_BUBBLE_DIRECTIONS.front_door
+  ) {
+    return false
+  }
+
+  for (const key of ['house', 'garage', 'connector', 'l2'] as const) {
+    const comp = doc.outlines?.[key]
+    if (!comp) continue
+    if (comp.mode !== 'auto') return false
+    if (Array.isArray(comp.pinned_edges) && comp.pinned_edges.length > 0) return false
+  }
+
+  for (const patio of doc.outlines?.patios ?? []) {
+    if (patio.mode !== 'auto') return false
+    if (Array.isArray(patio.pinned_edges) && patio.pinned_edges.length > 0) return false
+    if (patio.id === 'patio_view' && patio.side !== DEFAULT_BUBBLE_DIRECTIONS.view) return false
+    if (patio.id === 'patio_entry' && patio.side !== DEFAULT_BUBBLE_DIRECTIONS.front_door) return false
+  }
+
+  const refStarter = seedMichaelStarter(doc.basics, DEFAULT_BUBBLE_DIRECTIONS, {
+    storeys: doc.brief?.storeys === 2 ? 2 : 1,
+    frame: doc.brief?.frame,
+  })
+  for (const kind of ['great_room', 'foyer', 'garage', 'carport'] as const) {
+    const docGroup = doc.bubbles.filter((b) => b.kind === kind && b.storey === 'L1')
+    const refGroup = refStarter.bubbles.filter((b) => b.kind === kind && b.storey === 'L1')
+    if (docGroup.length !== refGroup.length) return false
+    for (let i = 0; i < docGroup.length; i += 1) {
+      const db = docGroup[i]
+      const rb = refGroup[i]
+      if (Math.abs(db.cx_ft - rb.cx_ft) > 0.5 || Math.abs(db.cy_ft - rb.cy_ft) > 0.5) {
+        return false
+      }
+      if (
+        (kind === 'garage' || kind === 'carport') &&
+        db.parking?.door_face &&
+        db.parking.door_face !== DEFAULT_BUBBLE_DIRECTIONS.driveway
+      ) {
+        return false
+      }
+    }
+  }
+
+  const greatRoom = doc.bubbles.find((b) => b.kind === 'great_room' && b.storey === 'L1')
+  if (greatRoom) {
+    if (greatRoom.dismissed_auto_glass) return false
+    if (greatRoom.glass.some((g) => !g.auto || g.side !== DEFAULT_BUBBLE_DIRECTIONS.view)) return false
+  }
+
+  return true
+}
+
+export function orientStarterDocToLotRoadOnce(
+  doc: ConceptBubblesDocV1,
+  bootstrap: SiteEditorBootstrap | null | undefined,
+  opts?: {
+    hasSavedSitePlan?: boolean
+    address?: Partial<LotAddressFields> | string | null
+    houseAnchorFt?: PointFt
+  },
+): { changed: boolean; doc: ConceptBubblesDocV1; roadSide: CardinalSide | null } {
+  if (!hasUntouchedStarterDirections(doc)) {
+    return { changed: false, doc, roadSide: null }
+  }
+  const anchorFt = opts?.houseAnchorFt ?? computeBubbleDocHouseCenterFt(doc)
+  const roadSide = deriveLotRoadSideInBubbleMap(bootstrap, anchorFt, {
+    hasSavedSitePlan: opts?.hasSavedSitePlan,
+  })
+  if (!roadSide) {
+    return { changed: false, doc, roadSide: null }
+  }
+  const viewSide = oppositeSide(roadSide)
+  const lotAddress = resolveLotMarkIdentifier(bootstrap, opts?.address)
+  const oriented = setDirections(doc, {
+    driveway: roadSide,
+    front_door: roadSide,
+    view: viewSide,
+  })
+  const prevBaseDirs =
+    doc.source?.baseline_directions && typeof doc.source.baseline_directions === 'object'
+      ? doc.source.baseline_directions
+      : {}
+  const nextDoc: ConceptBubblesDocV1 = {
+    ...oriented,
+    source: {
+      ...doc.source,
+      baseline_directions: {
+        ...prevBaseDirs,
+        driveway: roadSide,
+        view: viewSide,
+        front_door: roadSide,
+        user_set: false,
+        lot_road_applied: {
+          address: lotAddress,
+          road_side: roadSide,
+          driveway: roadSide,
+          front_door: roadSide,
+          view: viewSide,
+        },
+      },
+    },
+  }
+  return { changed: true, doc: nextDoc, roadSide }
+}
+
 

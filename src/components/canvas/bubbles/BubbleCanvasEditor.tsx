@@ -28,6 +28,7 @@ import {
 import {
   buildBubbleLotUnderlay,
   computeBubbleDocHouseCenterFt,
+  orientStarterDocToLotRoadOnce,
   type BubbleLotUnderlay,
 } from '@/lib/concept-bubbles/site-lot'
 import type { SiteEditorBootstrap } from '@/lib/site-editor/types'
@@ -150,7 +151,7 @@ function computeDocViewBox(
       if (ly > maxY) maxY = ly
     }
   }
-  const pad = hasLotPoints ? 16 : 12
+  const pad = hasLotPoints ? 22 : 12
   minX -= pad
   minY -= pad
   maxX += pad
@@ -186,7 +187,7 @@ export interface BubbleCanvasEditorProps {
 }
 
 export function BubbleCanvasEditor({
-  doc,
+  doc: rawDoc,
   activeStorey,
   splitStoreys,
   conceptPlan,
@@ -205,13 +206,25 @@ export function BubbleCanvasEditor({
   const [zoomScale, setZoomScale] = useState(1)
   const [showSquaredWireframe, setShowSquaredWireframe] = useState(true)
   const [showLot, setShowLot] = useState(defaultShowLot)
-  const [initialAnchorFt] = useState<PointFt>(() => computeBubbleDocHouseCenterFt(doc))
+  const [initialAnchorFt] = useState<PointFt>(() => computeBubbleDocHouseCenterFt(rawDoc))
   const [frozenVb, setFrozenVb] = useState<ViewBoxFt | null>(null)
   const [dragState, setDragState] = useState<DragState | null>(null)
   /** R10: which label has its four North/East/South/West buttons open, if any. */
   const [directionChooser, setDirectionChooser] = useState<'driveway' | 'view' | 'front_door' | null>(null)
 
-  const effectiveAnchorFt = houseAnchorFt ?? initialAnchorFt
+  const preOrientAnchorFt = houseAnchorFt ?? initialAnchorFt
+  const doc = useMemo<ConceptBubblesDocV1>(() => {
+    if (!siteBootstrap) return rawDoc
+    return orientStarterDocToLotRoadOnce(rawDoc, siteBootstrap, {
+      hasSavedSitePlan,
+      houseAnchorFt: preOrientAnchorFt,
+    }).doc
+  }, [rawDoc, siteBootstrap, hasSavedSitePlan, preOrientAnchorFt])
+
+  const effectiveAnchorFt = useMemo<PointFt>(
+    () => houseAnchorFt ?? (doc !== rawDoc ? computeBubbleDocHouseCenterFt(doc) : initialAnchorFt),
+    [houseAnchorFt, doc, rawDoc, initialAnchorFt],
+  )
   const lotUnderlay = useMemo<BubbleLotUnderlay | null>(
     () => buildBubbleLotUnderlay(siteBootstrap, effectiveAnchorFt, { hasSavedSitePlan }),
     [siteBootstrap, effectiveAnchorFt, hasSavedSitePlan],
@@ -660,6 +673,7 @@ export function BubbleCanvasEditor({
               fillOpacity={0.62}
               stroke="#475569"
               strokeWidth={0.32 * s}
+              strokeLinejoin="miter"
             />
           )}
           {lot.road.centerlineFt.length >= 2 && (
@@ -680,6 +694,7 @@ export function BubbleCanvasEditor({
             y2={-lot.road.edgeFt[1][1]}
             stroke="#f59e0b"
             strokeWidth={0.95 * s}
+            strokeLinecap="butt"
           />
           <g
             transform={`translate(${lot.road.labelPosFt[0]}, ${-lot.road.labelPosFt[1]}) rotate(${lot.road.labelAngleDeg})`}

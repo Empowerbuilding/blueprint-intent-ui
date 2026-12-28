@@ -875,26 +875,8 @@ test('sitelot1 (4): the lot is drawn in feet under the bubbles (setbacks, road s
 // ============================================================================
 test('sitelot1 (5): the house dotted outline lies on the lot at (east_ft, north_ft, rotation_deg) of site_plan.house, and defaults to (0, 0, 0) when unplaced', () => {
   const doc = seedMichaelStarter()
-  const allHousePolys = [
-    doc.outlines.house.polygon_ft,
-    doc.outlines.garage.polygon_ft,
-    ...doc.outlines.patios.map((p) => p.polygon_ft),
-  ]
-  let minHx = Infinity,
-    minHy = Infinity,
-    maxHx = -Infinity,
-    maxHy = -Infinity
-  for (const poly of allHousePolys) {
-    for (const [x, y] of poly) {
-      if (x < minHx) minHx = x
-      if (y < minHy) minHy = y
-      if (x > maxHx) maxHx = x
-      if (y > maxHy) maxHy = y
-    }
-  }
-  const houseCenterBubbleFt = [(minHx + maxHx) * 0.5, (minHy + maxHy) * 0.5]
 
-  // Helper: recover the house's [east_ft, north_ft] and rotation_deg in lot space directly from the rendered SVG vertices!
+  // Helper: recover the rendered house dotted outline center and [east_ft, north_ft, rotation_deg] in lot space directly from the rendered SVG vertices!
   function measureRenderedHouseOnLot(bootstrap) {
     const html = renderToStaticMarkup(
       RealReact.createElement(BubbleCanvasEditor, {
@@ -908,6 +890,25 @@ test('sitelot1 (5): the house dotted outline lies on the lot at (east_ft, north_
         onUpdateDoc: () => {},
       }),
     )
+    // Measure the rendered dotted outline bounding box directly from the SVG markup
+    let minHx = Infinity,
+      minHy = Infinity,
+      maxHx = -Infinity,
+      maxHy = -Infinity
+    const outlineLayerIdx = html.indexOf('data-testid="outlines-layer-l1"')
+    const outlineEndIdx = html.indexOf('data-testid="direction-pill-', outlineLayerIdx)
+    const outlineHtml =
+      outlineLayerIdx >= 0 ? html.slice(outlineLayerIdx, outlineEndIdx > outlineLayerIdx ? outlineEndIdx : undefined) : html
+    for (const m of outlineHtml.matchAll(/<polygon[^>]*points="([^"]+)"/g)) {
+      for (const [x, y] of parseSvgPointsToBubbleFt(m[1])) {
+        if (x < minHx) minHx = x
+        if (y < minHy) minHy = y
+        if (x > maxHx) maxHx = x
+        if (y > maxHy) maxHy = y
+      }
+    }
+    const houseCenterBubbleFt = [(minHx + maxHx) * 0.5, (minHy + maxHy) * 0.5]
+
     const polyMatch = html.match(/data-testid="lot-parcel-polygon"[^>]*points="([^"]+)"/)
     ok(Boolean(polyMatch), 'rendered lot-parcel-polygon for placement check')
     const drawnVerts = parseSvgPointsToBubbleFt(polyMatch[1])

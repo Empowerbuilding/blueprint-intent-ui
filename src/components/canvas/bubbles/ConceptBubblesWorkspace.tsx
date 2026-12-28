@@ -30,6 +30,7 @@ import {
   cacheLotLookupInSession,
   computeBubbleDocHouseCenterFt,
   mergeRepullIntoBootstrap,
+  orientStarterDocToLotRoadOnce,
   resolveProjectAddressPresence,
   validateLotAddressForLookup,
   type LotAddressFields,
@@ -320,10 +321,25 @@ export function ConceptBubblesWorkspace({
   const [lookupFailedMessage, setLookupFailedMessage] = useState<string | null>(
     initialLookupFailedMessage,
   )
-  const [doc, setDoc] = useState<ConceptBubblesDocV1>(() => seedMichaelStarter())
-  const [houseAnchorFt, setHouseAnchorFt] = useState<[number, number]>(() =>
-    computeBubbleDocHouseCenterFt(seedMichaelStarter()),
-  )
+  const [doc, setDoc] = useState<ConceptBubblesDocV1>(() => {
+    const starter = seedMichaelStarter()
+    if (!initialSiteBootstrap) return starter
+    return orientStarterDocToLotRoadOnce(starter, initialSiteBootstrap, {
+      hasSavedSitePlan,
+      address: initialAddressState?.address ?? null,
+    }).doc
+  })
+  const [houseAnchorFt, setHouseAnchorFt] = useState<[number, number]>(() => {
+    const starter = seedMichaelStarter()
+    const initDoc = initialSiteBootstrap
+      ? orientStarterDocToLotRoadOnce(starter, initialSiteBootstrap, {
+          hasSavedSitePlan,
+          address: initialAddressState?.address ?? null,
+        }).doc
+      : starter
+    return computeBubbleDocHouseCenterFt(initDoc)
+  })
+  const [bubblesFetchSettled, setBubblesFetchSettled] = useState<boolean>(() => !projectId)
   const [seededFrom, setSeededFrom] = useState<string | null>(null)
   const [conceptPlan, setConceptPlan] = useState<ConceptPlanPreview | null>(null)
   const [activeStorey, setActiveStorey] = useState<'L1' | 'L2'>('L1')
@@ -339,6 +355,10 @@ export function ConceptBubblesWorkspace({
   const [statusNotice, setStatusNotice] = useState<{ tone: 'green' | 'amber' | 'red'; text: string } | null>(null)
 
   const userEditedRef = useRef(false)
+  const siteBootstrapRef = useRef<SiteEditorBootstrap | null>(siteBootstrap)
+  siteBootstrapRef.current = siteBootstrap
+  const savedAddressRef = useRef<Partial<LotAddressFields> | null>(savedAddress ?? partialAddress)
+  savedAddressRef.current = savedAddress ?? partialAddress
   const nextSeqRef = useRef(1)
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const unmountedRef = useRef(false)
@@ -354,9 +374,13 @@ export function ConceptBubblesWorkspace({
   // Load existing concept/bubbles or auto-seeded project basics on mount (0 disk writes on GET).
   useEffect(() => {
     unmountedRef.current = false
-    if (!projectId) return
+    if (!projectId) {
+      setBubblesFetchSettled(true)
+      return
+    }
     let cancelled = false
     userEditedRef.current = false
+    setBubblesFetchSettled(false)
     ;(async () => {
       try {
         const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/concept-bubbles`, {
@@ -374,13 +398,26 @@ export function ConceptBubblesWorkspace({
         }
         const loaded = data.bubblesDoc ?? data.bubbles_doc
         if (loaded && loaded.schema === 'concept-bubbles/1' && !userEditedRef.current && !cancelled) {
-          setDoc(loaded)
-          setHouseAnchorFt(computeBubbleDocHouseCenterFt(loaded))
+          const oriented = orientStarterDocToLotRoadOnce(loaded, siteBootstrapRef.current, {
+            hasSavedSitePlan,
+            address: savedAddressRef.current,
+          })
+          setDoc(oriented.doc)
+          setHouseAnchorFt(computeBubbleDocHouseCenterFt(oriented.doc))
           setConceptPlan(data.conceptPlan ?? data.concept_plan ?? null)
           setSeededFrom(data.seededFrom ?? data.seeded_from ?? loaded.source?.seeded_from ?? null)
+          if (oriented.changed && !locked) {
+            void fetch(`/api/projects/${encodeURIComponent(projectId)}/concept-bubbles`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ bubblesDoc: oriented.doc }),
+            }).catch(() => null)
+          }
         }
       } catch {
         // Offline fallback keeps the live local starter canvas open with 0 gate.
+      } finally {
+        if (!cancelled) setBubblesFetchSettled(true)
       }
     })()
     return () => {
@@ -389,7 +426,28 @@ export function ConceptBubblesWorkspace({
       pollRunIdRef.current += 1
       if (pollTimerRef.current) clearTimeout(pollTimerRef.current)
     }
-  }, [projectId])
+  }, [projectId, hasSavedSitePlan])
+
+  // When a lot arrives for the project (lookup answers, or initial/fetched siteBootstrap arrives)
+  // and the project's bubbles doc is still an untouched starting map, orient driveway & front door
+  // to the lot's road side and view opposite once, and persist the marked document.
+  useEffect(() => {
+    if (!bubblesFetchSettled || !siteBootstrap) return
+    const oriented = orientStarterDocToLotRoadOnce(doc, siteBootstrap, {
+      hasSavedSitePlan,
+      address: savedAddress ?? partialAddress,
+    })
+    if (!oriented.changed) return
+    setDoc(oriented.doc)
+    setHouseAnchorFt(computeBubbleDocHouseCenterFt(oriented.doc))
+    if (projectId && !locked) {
+      void fetch(`/api/projects/${encodeURIComponent(projectId)}/concept-bubbles`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ bubblesDoc: oriented.doc }),
+      }).catch(() => null)
+    }
+  }, [bubblesFetchSettled, siteBootstrap, doc, hasSavedSitePlan, savedAddress, partialAddress, projectId, locked])
 
   useEffect(() => {
     if (initialSiteBootstrap !== undefined) {
@@ -519,6 +577,21 @@ export function ConceptBubblesWorkspace({
         if (repullRes.ok && repullJson?.ok) {
           const merged = mergeRepullIntoBootstrap(siteBootstrap, repullJson)
           cacheLotLookupInSession(projectId, cleanAddr, repullJson)
+          const oriented = orientStarterDocToLotRoadOnce(doc, merged, {
+            hasSavedSitePlan,
+            address: cleanAddr,
+          })
+          if (oriented.changed) {
+            setDoc(oriented.doc)
+            setHouseAnchorFt(computeBubbleDocHouseCenterFt(oriented.doc))
+            if (!locked) {
+              void fetch(`/api/projects/${encodeURIComponent(projectId)}/concept-bubbles`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ bubblesDoc: oriented.doc }),
+              }).catch(() => null)
+            }
+          }
           setSiteBootstrap(merged)
           setLookupFailedMessage(null)
           setAddressCompletedInSession(true)
@@ -537,7 +610,7 @@ export function ConceptBubblesWorkspace({
         setLookupBusy(false)
       }
     },
-    [projectId, siteBootstrap, onProjectAddressResolved],
+    [projectId, siteBootstrap, doc, hasSavedSitePlan, locked, onProjectAddressResolved],
   )
 
   const handleContinueWithoutLotLines = useCallback(() => {
